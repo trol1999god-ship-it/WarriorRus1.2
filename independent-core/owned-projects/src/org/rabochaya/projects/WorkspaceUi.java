@@ -148,6 +148,7 @@ public final class WorkspaceUi {
    this.action=action;
    this.checked=checked;
   }
+  static Item section(String title){return new Item(title,null);}
   static Item toggle(String title, boolean checked, Runnable action) {
    return new Item(title,action,checked);
   }
@@ -178,7 +179,35 @@ public final class WorkspaceUi {
   popup.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
   popup.setOutsideTouchable(true);
   popup.setElevation(margin);
+  LinearLayout expanded=new LinearLayout(a);
+  expanded.setOrientation(LinearLayout.VERTICAL);
+  LinearLayout group=list;
+  Button disclose=null;
   for (Item item : items) {
+   if(item.action==null){
+    if(group==list){
+     disclose=new Button(a);
+     disclose.setText("Опции");
+     disclose.setTypeface(font(a));
+     disclose.setAllCaps(false);
+     disclose.setTextColor(TEXT);
+     int icon=a.getResources().getIdentifier("rk_menu_expand","drawable",a.getPackageName());
+     disclose.setCompoundDrawablesWithIntrinsicBounds(icon,0,0,0);
+     disclose.setTextSize(13);
+     list.addView(disclose,new LinearLayout.LayoutParams(-1,-2));
+     expanded.setVisibility(View.GONE);
+     list.addView(expanded,new LinearLayout.LayoutParams(-1,-2));
+     group=expanded;
+    }
+    TextView section=new TextView(a);
+    section.setText(item.title);
+    section.setTypeface(font(a));
+    section.setTextColor(TEXT);
+    section.setTextSize(13);
+    section.setPadding(dp(a,12),margin,dp(a,12),0);
+    group.addView(section);
+    continue;
+   }
    TextView row;
    if (item.checked != null) {
     CheckBox checkable=new CheckBox(a);
@@ -195,7 +224,7 @@ public final class WorkspaceUi {
    row.setMinHeight(dp(a, MapHud.TOUCH_DP));
    row.setFocusable(true);
    row.setBackgroundResource(android.R.drawable.list_selector_background);
-   list.addView(row, new LinearLayout.LayoutParams(-1, -2));
+   group.addView(row, new LinearLayout.LayoutParams(-1, -2));
    row.setOnClickListener(view -> {
     popup.dismiss();
     item.action.run();
@@ -217,6 +246,11 @@ public final class WorkspaceUi {
     popup.showAsDropDown(anchor, margin, yOffset, Gravity.LEFT);
    }
   };
+  if(disclose!=null)disclose.setOnClickListener(button->{
+   list.removeView(button);
+   expanded.setVisibility(View.VISIBLE);
+   resize.run();
+  });
   View.OnLayoutChangeListener reflow = (view, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
    if (right - left != oldRight - oldLeft || bottom - top != oldBottom - oldTop) resize.run();
   };

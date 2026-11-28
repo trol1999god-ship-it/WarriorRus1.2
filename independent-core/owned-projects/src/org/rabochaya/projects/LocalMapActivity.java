@@ -496,18 +496,25 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
  }
  private void compositionFont(View view){WorkspaceUi.applyFont(this,view);}
  private void mapsMenu(){
+  SharedPreferences prefs=getPreferences(0);
   boolean cacheOnly=!OnlineMapSettings.network(this);
   menu("Карты",item("Доступные карты",this::openMapCatalog),item("Карты на экране",()->openMapLayers(false)),
+    item("Сохранить участок карты",this::saveMapArea),
     item("Избранные карты и наборы карт",()->openMapLayers(true)),
     item("Подложка",this::chooseMap),
+    WorkspaceUi.Item.toggle("Индикаторы загрузки карты",prefs.getBoolean("tile_indicators",false),this::toggleTileIndicators),
+    item("Кеш / онлайн",this::onlineSettings),
+    item("Экспорт кеша MBTiles",()->{if(canLeave()){refreshMapOnResume=true;startActivity(new Intent(this,CacheExportActivity.class).putExtra("project",projectId));}}),
+    WorkspaceUi.Item.section("Опции"),
+    WorkspaceUi.Item.toggle("Использовать только сохранённый кэш карты",cacheOnly,()->setCacheOnly(!cacheOnly)),
+    WorkspaceUi.Item.section("Информеры"),
+    WorkspaceUi.Item.toggle("Название карты",prefs.getBoolean("show_map_name",true),
+      ()->setMapNameVisible(!prefs.getBoolean("show_map_name",true))),
     WorkspaceUi.Item.toggle("Масштаб карты",scaleValue.getVisibility()==View.VISIBLE,
       ()->showScaleValue(scaleValue.getVisibility()!=View.VISIBLE)),
-    WorkspaceUi.Item.toggle("Индикаторы загрузки карты",getPreferences(0).getBoolean("tile_indicators",false),
-      this::toggleTileIndicators),
-    WorkspaceUi.Item.toggle("Использовать только сохранённый кэш карты",cacheOnly,()->setCacheOnly(!cacheOnly)),
-    item("Сохранить участок карты",this::saveMapArea),
-    item("Кеш / онлайн",this::onlineSettings),
-    item("Экспорт кеша MBTiles",()->{if(canLeave()){refreshMapOnResume=true;startActivity(new Intent(this,CacheExportActivity.class).putExtra("project",projectId));}}));
+    WorkspaceUi.Item.toggle("Масштабная линейка",mapScale.getVisibility()==View.VISIBLE,
+      ()->setScaleBarVisible(mapScale.getVisibility()!=View.VISIBLE)));
+
  }
  private void toggleTileIndicators(){
   SharedPreferences prefs=getPreferences(0);
@@ -548,6 +555,15 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
   if(!canLeave())return;
   OnlineMapSettings.setNetwork(this,!cacheOnly);
   show(true);
+ }
+ private void setMapNameVisible(boolean visible){
+  String previous=normalMapStatus();
+  getPreferences(0).edit().putBoolean("show_map_name",visible).apply();
+  if(previous.contentEquals(status.getText()))status.setText(normalMapStatus());
+ }
+ private void setScaleBarVisible(boolean visible){
+  getPreferences(0).edit().putBoolean("show_scale_bar",visible).apply();
+  mapScale.setVisibility(visible?View.VISIBLE:View.GONE);
  }
  private void showScaleValue(boolean visible){
   getPreferences(0).edit().putBoolean("show_scale_value",visible).apply();
@@ -840,7 +856,8 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
   AlertDialog.Builder displayDialog=new AlertDialog.Builder(this).setTitle("Информеры")
     .setMultiChoiceItems(options, checked, (dialog, item, visible) -> {
      int visibility = visible ? View.VISIBLE : View.GONE;
-     String previousStatus=normalMapStatus();
+     if(item==2){setScaleBarVisible(visible);return;}
+     if(item==4){setMapNameVisible(visible);return;}
      preferences.edit().putBoolean(keys[item], visible).apply();
      switch (item) {
       case 0:
@@ -850,14 +867,8 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
        zoomButtons.setVisibility(visibility);
        mapDock.layoutControls();
        break;
-      case 2:
-       mapScale.setVisibility(visibility);
-       break;
       case 3:
        map.setLabelsVisible(visible);
-       break;
-      case 4:
-       if(previousStatus.contentEquals(status.getText()))status.setText(normalMapStatus());
        break;
       case 5:
        map.setGeographicGridVisible(visible);
