@@ -229,6 +229,7 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
  }
  private void updateMapInputLock() {
   map.setInputLocked(mapInputLocked);
+  mapDock.setMenuLocked(mapInputLocked);
   for(int i=0;i<zoomButtons.getChildCount();i++)zoomButtons.getChildAt(i).setEnabled(!mapInputLocked);
   if(zoomSlider!=null)zoomSlider.setEnabled(!mapInputLocked);
  }

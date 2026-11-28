@@ -16,6 +16,7 @@ final class MapDock extends LinearLayout {
  private final View attribution, zoom;
  private final HorizontalScrollView scroll;
  private final ImageButton toggle;
+ private ImageButton menuButton;
  private final SharedPreferences preferences;
  private final int touch, edge, bottom, toolsWidth, attributionBottom;
  private boolean navigationHidden;
@@ -42,6 +43,7 @@ final class MapDock extends LinearLayout {
   for (int i = 0; i < actions.length; i++) {
    WorkspaceUi.Item item = actions[i];
    ImageButton button = MapHud.button(activity, GLYPHS[i], item.title, item.action);
+   if("menu".equals(GLYPHS[i]))menuButton=button;
    MapHud.insetButton(activity, button, 3, 13);
    tools.addView(button, new LayoutParams(touch, -1));
   }
@@ -68,6 +70,10 @@ final class MapDock extends LinearLayout {
   zoom.addOnLayoutChangeListener((view, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
    if (right - left != oldRight - oldLeft) layoutControls();
   });
+ }
+
+ void setMenuLocked(boolean locked){
+  menuButton.setImageDrawable(MapHud.controlIcon((Activity)getContext(),locked?"menu_locked":"menu"));
  }
 
  void hideButtons(){setExpanded(false);}

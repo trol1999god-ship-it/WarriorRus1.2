@@ -2015,6 +2015,24 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
   check(files!=null&&!(files.getDrawable() instanceof android.graphics.drawable.BitmapDrawable),
       "file manager keeps its own folder glyph");
  }
+ void checkMenuImage(String name)throws Exception{
+  android.view.View decor=activity.getWindow().getDecorView();
+  final boolean[] matches={false};
+  runOnMainSync(()->{
+   ArrayList<android.view.View> controls=new ArrayList<>();
+   decor.findViewsWithText(controls,"Меню",android.view.View.FIND_VIEWS_WITH_CONTENT_DESCRIPTION);
+   int id=activity.getResources().getIdentifier("rk_hud_"+name,"drawable",activity.getPackageName());
+   for(android.view.View view:controls){
+    if(!(view instanceof android.widget.ImageButton)||!"Меню".contentEquals(view.getContentDescription()))continue;
+    android.graphics.drawable.Drawable image=((android.widget.ImageButton)view).getDrawable();
+    if(id==0||!(image instanceof android.graphics.drawable.BitmapDrawable))continue;
+    Bitmap drawn=((android.graphics.drawable.BitmapDrawable)image).getBitmap();
+    Bitmap expected=((android.graphics.drawable.BitmapDrawable)activity.getDrawable(id)).getBitmap();
+    matches[0]=drawn.sameAs(expected);
+   }
+  });
+  check(matches[0],"main menu displays density-selected "+name);
+ }
  void launcher()throws Exception{
   Context context=getTargetContext();installTileFixture();int networkBefore=requests.get();Object store=storeClass.getConstructor(Context.class).newInstance(context);long id=-1;
   android.content.SharedPreferences prefs=context.getSharedPreferences("workspace-session",0);long previous=prefs.getLong("last_project",-1);long legacyPrevious=context.getSharedPreferences("org.rabochaya.projects.OwnedHomeActivity",0).getLong("last_project",-1);boolean toolsPrevious=context.getSharedPreferences("org.rabochaya.projects.LocalMapActivity",0).getBoolean("show_tools",true);boolean coordinatesPrevious=context.getSharedPreferences("org.rabochaya.projects.LocalMapActivity",0).getBoolean("show_coordinates",true);context.getSharedPreferences("org.rabochaya.projects.LocalMapActivity",0).edit().putBoolean("show_coordinates",true).putBoolean("show_tools",true).commit();
@@ -2024,6 +2042,9 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
    staticCall("ProjectSession","remember",new Class[]{Context.class,long.class},context,id);
    int count=((List)call(store,"list",new Class[]{})).size();byte[] before=(byte[])call(doc,"xml",new Class[]{});
    launchWorkspace(id);check(activity.getIntent().getLongExtra("project",-1)==id,"launcher restores selected project");
+   checkMenuImage("menu");
+   clickDescription("Меню");click("Блокировать экран");checkMenuImage("menu_locked");
+   clickDescription("Меню");click("Разблокировать экран");checkMenuImage("menu");
    for(String label:new String[]{"Меню","Карты","Метки","Файловый менеджер","Ориентирование"})check(findDescription(getUiAutomation().getRootInActiveWindow(),label)!=null,"workspace exposes "+label);
    Object overview=Class.forName("org.rabochaya.projects.BundledTiles",true,context.getClassLoader()).getConstructor(android.content.res.AssetManager.class).newInstance(context.getAssets());
    for(int z=1;z<=3;z++){int n=1<<z;for(int x=0;x<n;x++)for(int y=0;y<n;y++){Bitmap tile=(Bitmap)call(overview,"tile",new Class[]{int.class,int.class,int.class},z,x,y);check(tile!=null&&tile.getWidth()==256&&tile.getHeight()==256,"bundled overview tile decodes "+z+"/"+x+"/"+y);tile.recycle();}}
