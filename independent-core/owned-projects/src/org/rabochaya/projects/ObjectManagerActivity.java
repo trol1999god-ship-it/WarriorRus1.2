@@ -23,6 +23,8 @@ public final class ObjectManagerActivity extends Activity {
  private LinearLayout transferBar;
  private Button moveAcross,copyAcross,singleMode,dualMode;
  private Bundle pendingOther;
+ private String breadcrumbRevision;
+ private AlertDialog breadcrumbDialog;
  private static final String FAST_SCROLL="manager_fast_scroll";
  private boolean busy,disposed,refreshOnResume;private String initialFolderId;private TextView status,path;private Button actions,up;private ListView list;private Rows adapter;
  public static void open(Activity parent,long project){parent.startActivity(new Intent(parent,ObjectManagerActivity.class).putExtra("project",project));}
@@ -35,11 +37,12 @@ public final class ObjectManagerActivity extends Activity {
   dual=viewPrefs().getBoolean("dual",false);
   rightActive=dual&&state!=null&&state.getBoolean("rightActive");
   pendingOther=state==null?null:state.getBundle("otherPane");
+  breadcrumbRevision=state==null?null:state.getString("breadcrumbRevision");
   restoreView();if(state!=null){if(state.getLong("viewProject",-1)==project){folder=state.getString("folder","");expected=state.getString("token");pendingSvg=state.getBundle("svg");pendingIconLibrary=state.getBundle("iconLibrary");}pendingEditor=readEditor(state.getBundle("editor"));pendingSelection=state.getBundle("selection");pendingForm=readForm(state.getBundle("form"));pendingMove=readMove(state.getBundle("move"));pendingChooser=readMove(state.getBundle("chooser"));if(state.getBundle("chooser")!=null){chooserFirst=Math.max(0,Math.min(9999,state.getBundle("chooser").getInt("first")));chooserTop=Math.max(-10000,Math.min(10000,state.getBundle("chooser").getInt("top")));chooserListState=state.getBundle("chooser").getParcelable("listState");}pendingConfirmation=readConfirmation(state.getBundle("confirmation"));}
   LinearLayout root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);root.setPadding(12,12,12,12);setContentView(root);watchFont(root);
   LinearLayout header=new LinearLayout(this);header.setOrientation(LinearLayout.VERTICAL);ScrollView headerScroll=new ScrollView(this){protected void onMeasure(int width,int height){int available=View.MeasureSpec.getSize(height);int limit=Math.max(WorkspaceUi.dp(ObjectManagerActivity.this,48),available-WorkspaceUi.dp(ObjectManagerActivity.this,192));super.onMeasure(width,View.MeasureSpec.makeMeasureSpec(limit,View.MeasureSpec.AT_MOST));}};headerScroll.addView(header);root.addView(headerScroll,new LinearLayout.LayoutParams(-1,-2));
   TextView title=new TextView(this);title.setText("Объекты проекта");title.setTextSize(21);header.addView(title);
-  path=new TextView(this);header.addView(path);viewInfo=new TextView(this);viewInfo.setMaxLines(2);viewInfo.setEllipsize(android.text.TextUtils.TruncateAt.END);header.addView(viewInfo);selectionInfo=new TextView(this);header.addView(selectionInfo);status=new TextView(this);header.addView(status);
+  path=breadcrumbView(()->openBreadcrumbs(activePane()));header.addView(path);viewInfo=new TextView(this);viewInfo.setMaxLines(2);viewInfo.setEllipsize(android.text.TextUtils.TruncateAt.END);header.addView(viewInfo);selectionInfo=new TextView(this);header.addView(selectionInfo);status=new TextView(this);header.addView(status);
   LinearLayout bar=new LinearLayout(this);root.addView(bar);up=button(bar,"Вверх",()->parent());actions=button(bar,"Действия",()->menu());button(bar,"Закрыть",()->finish());
   searchButton=button(header,"Поиск и фильтры",()->searchOptions());dateButton=button(header,"Даты KML",()->dateOptions());
   LinearLayout modeBar=new LinearLayout(this);
@@ -62,6 +65,7 @@ public final class ObjectManagerActivity extends Activity {
  private final class Pane {
   final LinearLayout body;
   final Button heading;
+  final TextView breadcrumb;
   final ListView files;
   final Rows cells;
   final boolean right;
@@ -75,6 +79,8 @@ public final class ObjectManagerActivity extends Activity {
    body.setOrientation(LinearLayout.VERTICAL);
    parent.addView(body,new LinearLayout.LayoutParams(0,-1,1));
    heading=button(body,right?"Куда":"Откуда",()->activate(this));
+   breadcrumb=breadcrumbView(()->openBreadcrumbs(this));
+   body.addView(breadcrumb);
    files=new ListView(ObjectManagerActivity.this);
    files.setFastScrollEnabled(viewPrefs().getBoolean(FAST_SCROLL,false));
    cells=new Rows(this);
@@ -117,6 +123,8 @@ public final class ObjectManagerActivity extends Activity {
  private void updatePaneControls(){
   rightPane.body.setVisibility(dual?View.VISIBLE:View.GONE);
   leftPane.heading.setVisibility(dual?View.VISIBLE:View.GONE);
+  leftPane.breadcrumb.setVisibility(dual?View.VISIBLE:View.GONE);
+  path.setVisibility(dual?View.GONE:View.VISIBLE);
   transferBar.setVisibility(dual?View.VISIBLE:View.GONE);
   singleMode.setEnabled(!busy&&dual);
   dualMode.setEnabled(!busy&&!dual);
@@ -152,11 +160,64 @@ public final class ObjectManagerActivity extends Activity {
   for(Pane pane:new Pane[]{leftPane,rightPane}){
    String here=pane==activePane()?folder:pane.location;
    String label=here.isEmpty()?"Корень проекта":listing.get(here).row.name;
+   pane.breadcrumb.setText(breadcrumbText(here));
    pane.heading.setText((pane.right?"Куда":"Откуда")+" · "+label);
    pane.heading.setTypeface(WorkspaceUi.font(this),pane==activePane()?android.graphics.Typeface.BOLD:android.graphics.Typeface.NORMAL);
    pane.heading.setSelected(pane==activePane());
   }
   other.cells.notifyDataSetChanged();
+ }
+ private TextView breadcrumbView(Runnable action){
+  TextView view=new TextView(this);
+  view.setGravity(Gravity.CENTER_VERTICAL);
+  view.setHeight(WorkspaceUi.dp(this,44));
+  view.setSingleLine(true);
+  view.setHorizontallyScrolling(true);
+  view.setFocusable(true);
+  view.setBackgroundResource(android.R.drawable.list_selector_background);
+  view.setOnClickListener(v->action.run());
+  return view;
+ }
+ private List<String> folderKeys(String location){
+  List<String> keys=new ArrayList<>();
+  while(!location.isEmpty()){
+   keys.add(location);
+   location=listing.get(location).row.parent;
+  }
+  keys.add("");
+  Collections.reverse(keys);
+  return keys;
+ }
+ private String folderName(String key){
+  return key.isEmpty()?"Корень проекта":listing.get(key).row.name;
+ }
+ private String breadcrumbText(String location){
+  List<String> labels=new ArrayList<>();
+  for(String key:folderKeys(location))labels.add(folderName(key));
+  return android.text.TextUtils.join("  ›  ",labels);
+ }
+ private void openBreadcrumbs(Pane pane){
+  if(busy||listing==null||breadcrumbDialog!=null)return;
+  activate(pane);
+  final List<String> keys=folderKeys(folder);
+  String[] labels=new String[keys.size()];
+  for(int i=0;i<labels.length;i++)labels[i]=folderName(keys.get(i));
+  final String token=expected;
+  breadcrumbRevision=token;
+  AlertDialog chooser=dialog().setTitle("Перейти к папке").setItems(labels,(d,index)->{
+   if(!busy&&token.equals(expected)&&pane==activePane())navigate(keys.get(index));
+  }).create();
+  breadcrumbDialog=chooser;
+  chooser.setOnDismissListener(d->{
+   if(breadcrumbDialog==chooser){breadcrumbDialog=null;breadcrumbRevision=null;}
+  });
+  chooser.show();
+  styleDialog(chooser);
+ }
+ private void restoreBreadcrumbs(){
+  String revision=breadcrumbRevision;
+  breadcrumbRevision=null;
+  if(revision!=null&&revision.equals(expected))openBreadcrumbs(activePane());
  }
  private void transfer(boolean cut){
   if(!dual||busy||snapshot==null)return;
@@ -204,7 +265,7 @@ public final class ObjectManagerActivity extends Activity {
  private AlertDialog.Builder dialog(){return new AlertDialog.Builder(this){public AlertDialog create(){AlertDialog dialog=super.create();dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);return dialog;}public AlertDialog show(){AlertDialog dialog=super.show();styleDialog(dialog);return dialog;}};}
  private Button button(LinearLayout parent,String title,Runnable action){Button b=new Button(this);b.setText(title);b.setAllCaps(false);parent.addView(b);b.setOnClickListener(v->{if(!busy)action.run();});return b;}
  private void enabled(boolean yes){busy=!yes;actions.setEnabled(yes&&snapshot!=null);up.setEnabled(yes&&!folder.isEmpty());list.setEnabled(yes);searchButton.setEnabled(yes&&listing!=null);dateButton.setEnabled(yes&&listing!=null);if(adapter!=null){adapter.notifyDataSetChanged();otherPane().cells.notifyDataSetChanged();otherPane().files.setEnabled(yes);updatePaneControls();}}
- private void load(){if(busy)return;final boolean needsClipboard=pendingConfirmation!=null&&pendingConfirmation.paste();enabled(false);status.setText("Чтение локального проекта…");worker.execute(()->{ProjectStore store=new ProjectStore(this);try{KmlProject p=store.load(project);final Element root=p.root();final List<ObjectTree.Row> data=ObjectTree.rows(root);final String token=ObjectTree.token(root);final ObjectListing index=ObjectListing.build(root,data);final String clipboard=needsClipboard?clipboardStamp(store):"";runOnUiThread(()->{if(disposed)return;if(expected==null||!expected.equals(token))folder="";snapshot=root;rows=data;listing=index;expected=token;applyInitialFolder(data);if(!folder.isEmpty()&&(listing.get(folder)==null||!listing.get(folder).row.folder))folder="";selected.clear();restoreSelection();restoreOtherPane();rememberView();render();enabled(true);status.setText("Флажки — выбор, долгое нажатие — действия, «Открыть» — вход в папку");restoreEditor();restoreForm();restoreMove();restoreConfirmation(clipboard);restoreChooser();applySelectedSvg();});}catch(Exception error){runOnUiThread(()->{if(disposed)return;enabled(true);status.setText(error.getMessage());dialog().setMessage("Не удалось открыть менеджер: "+error.getMessage()).setPositiveButton("Повторить",(d,w)->load()).setNegativeButton("Закрыть",(d,w)->finish()).show();});}finally{store.close();}});}
+ private void load(){if(busy)return;final boolean needsClipboard=pendingConfirmation!=null&&pendingConfirmation.paste();enabled(false);status.setText("Чтение локального проекта…");worker.execute(()->{ProjectStore store=new ProjectStore(this);try{KmlProject p=store.load(project);final Element root=p.root();final List<ObjectTree.Row> data=ObjectTree.rows(root);final String token=ObjectTree.token(root);final ObjectListing index=ObjectListing.build(root,data);final String clipboard=needsClipboard?clipboardStamp(store):"";runOnUiThread(()->{if(disposed)return;if(expected==null||!expected.equals(token))folder="";snapshot=root;rows=data;listing=index;expected=token;applyInitialFolder(data);if(!folder.isEmpty()&&(listing.get(folder)==null||!listing.get(folder).row.folder))folder="";selected.clear();restoreSelection();restoreOtherPane();rememberView();render();enabled(true);status.setText("Флажки — выбор, долгое нажатие — действия, «Открыть» — вход в папку");restoreEditor();restoreForm();restoreMove();restoreConfirmation(clipboard);restoreChooser();applySelectedSvg();restoreBreadcrumbs();});}catch(Exception error){runOnUiThread(()->{if(disposed)return;enabled(true);status.setText(error.getMessage());dialog().setMessage("Не удалось открыть менеджер: "+error.getMessage()).setPositiveButton("Повторить",(d,w)->load()).setNegativeButton("Закрыть",(d,w)->finish()).show();});}finally{store.close();}});}
  private void applyInitialFolder(List<ObjectTree.Row> data) {
   if (initialFolderId == null) return;
   folder = "";
@@ -235,8 +296,8 @@ public final class ObjectManagerActivity extends Activity {
  private List<ObjectTree.Row> visible=new ArrayList<>();
  private int outsideSelection(){int n=0;for(String key:selected)if(!shownKeys.contains(key))n++;return n;}
  private void selectionSummary(){selectionInfo.setText("Выбрано: "+selected.size()+" · вне списка: "+outsideSelection());}
- private void render(){visible=new ArrayList<>();shownKeys.clear();if(listing==null)return;for(ObjectListing.Item item:listing.select(folder,viewOptions)){visible.add(item.row);shownKeys.add(item.row.key);}String title=folder.isEmpty()?"Корень проекта":listing.get(folder).row.name;
-  dateButton.setText(viewOptions.dates.mode==0?"Даты KML":"Даты KML · "+KmlTimeFilter.MODES[viewOptions.dates.mode]+(viewOptions.dates.mode==2?" UTC: "+(viewOptions.dates.from.isEmpty()?"…":viewOptions.dates.from)+" — "+(viewOptions.dates.to.isEmpty()?"…":viewOptions.dates.to):""));path.setText(title+" · показано: "+visible.size());String summary=(viewOptions.query.isEmpty()?"":ObjectListing.SEARCH_FIELDS[viewOptions.searchField]+": «"+viewOptions.query+"». ")+ObjectListing.KINDS[viewOptions.kind]+" · "+ObjectListing.VISIBILITY[viewOptions.visibility]+" · "+(viewOptions.recursive?"С вложенными папками":"Эта папка")+" · "+ObjectListing.SORTS[viewOptions.sort]+(viewOptions.foldersFirst?" · Папки вначале":"");if(viewOptions.dates.mode!=0)summary+=" · "+KmlTimeFilter.MODES[viewOptions.dates.mode]+(viewOptions.dates.mode==2?" UTC: "+(viewOptions.dates.from.isEmpty()?"…":viewOptions.dates.from)+" — "+(viewOptions.dates.to.isEmpty()?"…":viewOptions.dates.to):"");viewInfo.setText(summary);viewInfo.setVisibility(viewOptions.filtered()||viewOptions.sort!=0||viewOptions.foldersFirst?View.VISIBLE:View.GONE);selectionSummary();status.setText("Выбрано: "+selected.size());renderPanes();up.setEnabled(!busy&&!folder.isEmpty());adapter.notifyDataSetChanged();}
+ private void render(){visible=new ArrayList<>();shownKeys.clear();if(listing==null)return;for(ObjectListing.Item item:listing.select(folder,viewOptions)){visible.add(item.row);shownKeys.add(item.row.key);}
+  dateButton.setText(viewOptions.dates.mode==0?"Даты KML":"Даты KML · "+KmlTimeFilter.MODES[viewOptions.dates.mode]+(viewOptions.dates.mode==2?" UTC: "+(viewOptions.dates.from.isEmpty()?"…":viewOptions.dates.from)+" — "+(viewOptions.dates.to.isEmpty()?"…":viewOptions.dates.to):""));path.setText(breadcrumbText(folder)+" · показано: "+visible.size());String summary=(viewOptions.query.isEmpty()?"":ObjectListing.SEARCH_FIELDS[viewOptions.searchField]+": «"+viewOptions.query+"». ")+ObjectListing.KINDS[viewOptions.kind]+" · "+ObjectListing.VISIBILITY[viewOptions.visibility]+" · "+(viewOptions.recursive?"С вложенными папками":"Эта папка")+" · "+ObjectListing.SORTS[viewOptions.sort]+(viewOptions.foldersFirst?" · Папки вначале":"");if(viewOptions.dates.mode!=0)summary+=" · "+KmlTimeFilter.MODES[viewOptions.dates.mode]+(viewOptions.dates.mode==2?" UTC: "+(viewOptions.dates.from.isEmpty()?"…":viewOptions.dates.from)+" — "+(viewOptions.dates.to.isEmpty()?"…":viewOptions.dates.to):"");viewInfo.setText(summary);viewInfo.setVisibility(viewOptions.filtered()||viewOptions.sort!=0||viewOptions.foldersFirst?View.VISIBLE:View.GONE);selectionSummary();status.setText("Выбрано: "+selected.size());renderPanes();up.setEnabled(!busy&&!folder.isEmpty());adapter.notifyDataSetChanged();}
  private void navigate(String key){folder=key;viewOptions=new ObjectListing.Options("",0,0,viewOptions.sort,false,viewOptions.foldersFirst);rememberView();render();}
  private void parent(){if(folder.isEmpty())return;int slash=folder.lastIndexOf('/');navigate(slash<0?"":folder.substring(0,slash));}
  private final class Rows extends BaseAdapter {
@@ -675,8 +736,8 @@ public final class ObjectManagerActivity extends Activity {
  }
 
  private void notice(String text){dialog().setMessage(text).setPositiveButton("Понятно",null).show();}
- protected void onSaveInstanceState(Bundle out){out.putBoolean("rightActive",rightActive);out.putBundle("otherPane",saveOtherPane());out.putString("initialFolderId",initialFolderId);super.onSaveInstanceState(out);out.putLong("viewProject",project);out.putString("folder",folder);out.putString("token",expected);out.putBundle("svg",pendingSvg);out.putBundle("iconLibrary",pendingIconLibrary);out.putBundle("editor",saveEditor());out.putBundle("selection",saveSelection());out.putBundle("form",saveForm());out.putBundle("move",saveMove());out.putBundle("chooser",saveChooser());out.putBundle("confirmation",saveConfirmation());rememberView();}
+ protected void onSaveInstanceState(Bundle out){out.putString("breadcrumbRevision",breadcrumbRevision);out.putBoolean("rightActive",rightActive);out.putBundle("otherPane",saveOtherPane());out.putString("initialFolderId",initialFolderId);super.onSaveInstanceState(out);out.putLong("viewProject",project);out.putString("folder",folder);out.putString("token",expected);out.putBundle("svg",pendingSvg);out.putBundle("iconLibrary",pendingIconLibrary);out.putBundle("editor",saveEditor());out.putBundle("selection",saveSelection());out.putBundle("form",saveForm());out.putBundle("move",saveMove());out.putBundle("chooser",saveChooser());out.putBundle("confirmation",saveConfirmation());rememberView();}
  protected void onResume(){super.onResume();if(refreshOnResume&&!busy){refreshOnResume=false;load();}}
  public void onBackPressed(){if(busy)return;if(viewOptions.filtered()){viewOptions=new ObjectListing.Options("",0,0,viewOptions.sort,false,viewOptions.foldersFirst);rememberView();render();return;}if(!folder.isEmpty())parent();else super.onBackPressed();}
- protected void onDestroy(){disposed=true;if(editorDialog!=null)editorDialog.dismiss();if(activeForm!=null)activeForm.dialog.dismiss();if(moveDialog!=null)moveDialog.dismiss();if(chooserDialog!=null)chooserDialog.dismiss();if(confirmationDialog!=null)confirmationDialog.dismiss();worker.shutdown();super.onDestroy();}
+ protected void onDestroy(){disposed=true;if(breadcrumbDialog!=null)breadcrumbDialog.dismiss();if(editorDialog!=null)editorDialog.dismiss();if(activeForm!=null)activeForm.dialog.dismiss();if(moveDialog!=null)moveDialog.dismiss();if(chooserDialog!=null)chooserDialog.dismiss();if(confirmationDialog!=null)confirmationDialog.dismiss();worker.shutdown();super.onDestroy();}
 }
