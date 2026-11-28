@@ -2031,39 +2031,27 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
  }
  private void checkWorkspaceGlyphs(Context context)throws Exception{
   android.view.View root=activity.getWindow().getDecorView();
-  String[][] controls={{"Меню","menu"},{"Карты","maps"},{"Метки","marks"},{"Ориентирование","compass"},{"+","plus"},{"−","minus"}};
+  String[][] controls={{"Меню","menu"},{"Карты","maps"},{"Метки","marks"},{"Ориентирование","compass"},{"+","plus"},{"−","minus"},{"Свернуть / развернуть координаты","collapse"}};
   for(String[] control:controls){
    android.widget.ImageButton button=(android.widget.ImageButton)workspaceButton(root,control[0]);
    check(button!=null&&button.getDrawable() instanceof android.graphics.drawable.BitmapDrawable,
        "workspace renders the saved bitmap for "+control[0]);
-   try(InputStream stream=context.getAssets().open("workspace-icons/"+control[1]+".png")){
-    Bitmap expected=BitmapFactory.decodeStream(stream);
-    check(expected!=null&&expected.sameAs(((android.graphics.drawable.BitmapDrawable)button.getDrawable()).getBitmap()),
-        "workspace preserves original bitmap pixels for "+control[0]);
-    if(expected!=null)expected.recycle();
-   }
+   HudReferenceChecks.check(context,control[1],((android.graphics.drawable.BitmapDrawable)button.getDrawable()).getBitmap());
   }
   android.widget.ImageButton files=(android.widget.ImageButton)workspaceButton(root,"Файловый менеджер");
   check(files!=null&&!(files.getDrawable() instanceof android.graphics.drawable.BitmapDrawable),
       "file manager keeps its own folder glyph");
  }
  void checkMenuImage(String name)throws Exception{
-  android.view.View decor=activity.getWindow().getDecorView();
-  final boolean[] matches={false};
+  final Bitmap[] image={null};
   runOnMainSync(()->{
-   ArrayList<android.view.View> controls=new ArrayList<>();
-   decor.findViewsWithText(controls,"Меню",android.view.View.FIND_VIEWS_WITH_CONTENT_DESCRIPTION);
-   int id=activity.getResources().getIdentifier("rk_hud_"+name,"drawable",activity.getPackageName());
-   for(android.view.View view:controls){
-    if(!(view instanceof android.widget.ImageButton)||!"Меню".contentEquals(view.getContentDescription()))continue;
-    android.graphics.drawable.Drawable image=((android.widget.ImageButton)view).getDrawable();
-    if(id==0||!(image instanceof android.graphics.drawable.BitmapDrawable))continue;
-    Bitmap drawn=((android.graphics.drawable.BitmapDrawable)image).getBitmap();
-    Bitmap expected=((android.graphics.drawable.BitmapDrawable)activity.getDrawable(id)).getBitmap();
-    matches[0]=drawn.sameAs(expected);
-   }
+   android.view.View view=workspaceButton(activity.getWindow().getDecorView(),"Меню");
+   if(!(view instanceof android.widget.ImageButton))return;
+   android.graphics.drawable.Drawable drawn=((android.widget.ImageButton)view).getDrawable();
+   if(drawn instanceof android.graphics.drawable.BitmapDrawable)image[0]=((android.graphics.drawable.BitmapDrawable)drawn).getBitmap();
   });
-  check(matches[0],"main menu displays density-selected "+name);
+  check(image[0]!=null,"main menu bitmap is available for "+name);
+  HudReferenceChecks.check(activity,name,image[0]);
  }
  void launcher()throws Exception{
   Context context=getTargetContext();installTileFixture();int networkBefore=requests.get();Object store=storeClass.getConstructor(Context.class).newInstance(context);long id=-1;
