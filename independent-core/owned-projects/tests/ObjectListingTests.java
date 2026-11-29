@@ -9,6 +9,9 @@ public final class ObjectListingTests {
   String token=ObjectTree.token(root);List<ObjectTree.Row> rows=ObjectTree.rows(root);ObjectListing index=ObjectListing.build(root,rows);ObjectListing.Options defaults=ObjectListing.Options.defaults();check(index.select("",defaults).size()==10);check(index.select("",opt("",0,0,0,true,false)).size()==14);
   List<ObjectListing.Item> found=index.select("",opt(" елКа ",0,0,0,true,false));check(found.size()==2);check(found.get(0).row.key.equals("0/0")&&found.get(1).row.key.equals("0/2/0"));check(found.get(1).path.equals("Корень проекта / Папка / Вложенная"));check(!found.get(0).visible&&!found.get(1).visible);
   check(index.select("",opt("елка",0,0,0,false,false)).isEmpty());check(index.select("0",opt("елка",0,0,0,false,false)).size()==1);check(index.select("0",opt("елка",0,0,0,true,false)).size()==2);check(index.select("0/2",opt("елка",0,0,0,true,false)).size()==1);check(index.select("0",opt("папка",0,0,0,true,false)).isEmpty());
+  check(index.select("",opt("ка ё?",0,0,0,true,false)).size()==2);
+  check(index.select("",opt("е*ка",0,0,0,true,false)).size()==2);
+  check(index.select("",opt("е.*ка",0,0,0,true,false)).isEmpty());
   int[] counts={14,3,4,2,1,1,1,2};for(int kind=0;kind<counts.length;kind++)check(index.select("",opt("",kind,0,0,true,false)).size()==counts[kind]);
   check(index.select("",opt("",0,1,0,true,false)).size()==9);check(index.select("",opt("",0,2,0,true,false)).size()==5);check(index.select("0",opt("",0,1,0,true,false)).isEmpty());check(index.select("",opt("елка",2,2,1,true,false)).size()==2);check(index.select("",opt("елка",2,1,1,true,false)).isEmpty());
   List<ObjectListing.Item> asc=index.select("",opt("",0,0,1,false,false)),desc=index.select("",opt("",0,0,2,false,false));check(asc.get(0).row.key.equals("1")&&asc.get(1).row.key.equals("8"));check(desc.get(desc.size()-2).row.key.equals("1")&&desc.get(desc.size()-1).row.key.equals("8"));check(index.get("1").row.name.equals("Альфа"));

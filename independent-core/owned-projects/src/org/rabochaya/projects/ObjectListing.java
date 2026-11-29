@@ -29,8 +29,8 @@ public final class ObjectListing {
  private static String breadcrumb(Item parent){if(parent==null)return "Корень проекта";String name=parent.row.name;if(name.length()>64){int end=63;if(Character.isHighSurrogate(name.charAt(end-1)))end--;name=name.substring(0,end)+"…";}String path=parent.path+" / "+name;if(path.length()>256){int start=path.length()-252;if(Character.isLowSurrogate(path.charAt(start)))start++;path="… / "+path.substring(start);}return path;}
  public Item get(String key){return byKey.get(key);}
  public List<Item> select(String folder,Options options){
-  if(folder==null||(!folder.isEmpty()&&(get(folder)==null||!get(folder).row.folder)))throw new IllegalArgumentException("Папка не найдена");List<Item> out=new ArrayList<>();String query=searchable(options.query);
-  for(Item item:items){boolean in=options.recursive?(folder.isEmpty()||item.row.key.startsWith(folder+"/")):item.row.parent.equals(folder);if(!in||!options.dates.matches(item.time)||(!query.isEmpty()&&!matches(item,query,options.searchField))||(options.kind!=0&&item.kind!=options.kind)||(options.visibility==1&&!item.visible)||(options.visibility==2&&item.visible))continue;out.add(item);}
+  if(folder==null||(!folder.isEmpty()&&(get(folder)==null||!get(folder).row.folder)))throw new IllegalArgumentException("Папка не найдена");List<Item> out=new ArrayList<>();String query=searchable(options.query);String[] terms=query.split(" ");
+  for(Item item:items){boolean in=options.recursive?(folder.isEmpty()||item.row.key.startsWith(folder+"/")):item.row.parent.equals(folder);if(!in||!options.dates.matches(item.time)||(!query.isEmpty()&&!matches(item,terms,options.searchField))||(options.kind!=0&&item.kind!=options.kind)||(options.visibility==1&&!item.visible)||(options.visibility==2&&item.visible))continue;out.add(item);}
   Collator collator=listingCollator();
   Collections.sort(out,(a,b)->{
    if(options.foldersFirst&&a.row.folder!=b.row.folder)return a.row.folder?-1:1;
@@ -48,7 +48,40 @@ public final class ObjectListing {
   if(sort==3 && leftKind!=rightKind)return Integer.compare(leftKind,rightKind);
   return sort==2?collator.compare(right,left):collator.compare(left,right);
  }
- private static boolean matches(Item item,String query,int field){return (field!=1&&item.search.contains(query))||(field!=0&&item.description.contains(query));}
+ private static boolean matches(Item item,String[] terms,int field){
+  return (field!=1&&matchesText(item.search,terms))||(field!=0&&matchesText(item.description,terms));
+ }
+ private static boolean matchesText(String text,String[] terms){
+  for(String term:terms){
+   if(term.indexOf('*')<0&&term.indexOf('?')<0){
+    if(!text.contains(term))return false;
+   }else if(!containsPattern(text,term))return false;
+  }
+  return true;
+ }
+ // Each run between stars must occur after the previous one. No regex backtracking.
+ private static boolean containsPattern(String text,String pattern){
+  int offset=0;
+  for(String run:pattern.split("[*]")){
+   if(run.isEmpty())continue;
+   boolean found=false;
+   while(offset<text.length()){
+    int end=offset;
+    int i=0;
+    while(i<run.length()&&end<text.length()){
+     int wanted=run.codePointAt(i),actual=text.codePointAt(end);
+     if(wanted!='?'&&wanted!=actual)break;
+     i+=Character.charCount(wanted);
+     end+=Character.charCount(actual);
+    }
+    if(i==run.length()){offset=end;found=true;break;}
+    offset+=Character.charCount(text.codePointAt(offset));
+   }
+   if(!found)return false;
+  }
+  return true;
+ }
+
  private static String searchable(String text){StringBuilder out=new StringBuilder();boolean space=false;for(int i=0;i<text.length();){int cp=text.codePointAt(i);i+=Character.charCount(cp);if(Character.isWhitespace(cp)||Character.isSpaceChar(cp)){space=out.length()>0;}else{if(space)out.append(' ');out.appendCodePoint(cp);space=false;}}return normalize(out.toString());}
  /** Text-only HTML projection. Never resolves links, loads images or executes markup.
   * Common entities and numeric references are decoded once; unknown entities remain literal.
