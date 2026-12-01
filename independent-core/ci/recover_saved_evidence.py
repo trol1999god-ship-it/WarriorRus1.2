@@ -1,6 +1,6 @@
 """Read original QA artifacts in Actions; never rebuild or rerun Android scenarios."""
 from pathlib import Path, PurePosixPath
-import argparse, hashlib, io, json, os, subprocess, urllib.request, urllib.error, zipfile
+import argparse, contextlib, hashlib, io, json, os, subprocess, urllib.request, urllib.error, zipfile
 from visual_evidence import emit_visual_evidence
 
 p=argparse.ArgumentParser();p.add_argument('--case',choices=['export','dem','launcher'],default='export');p.add_argument('--api',type=int,choices=[23,35],required=True);p.add_argument('--out',type=Path,required=True);a=p.parse_args()
@@ -37,7 +37,13 @@ if len(data)>64*1024*1024:raise RuntimeError('Artifact too large')
 digest='sha256:'+hashlib.sha256(data).hexdigest()
 if artifact.get('digest')!=digest:raise RuntimeError('Original archive digest mismatch')
 a.out.mkdir(parents=True,exist_ok=False)
-with zipfile.ZipFile(io.BytesIO(data)) as z:
+with contextlib.ExitStack() as archives:
+ z = archives.enter_context(zipfile.ZipFile(io.BytesIO(data)))
+ if 'results.json' not in z.namelist():
+  member = z.getinfo('android-evidence.zip')
+  if member.file_size > 64*1024*1024:
+   raise RuntimeError('Nested evidence archive exceeds the size limit')
+  z = archives.enter_context(zipfile.ZipFile(io.BytesIO(z.read(member))))
  def read(name):
   if z.getinfo(name).file_size>1024*1024:raise RuntimeError('Oversized evidence text')
   return z.read(name)
