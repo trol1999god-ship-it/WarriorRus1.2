@@ -995,7 +995,12 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
    check(prefs.getInt("map_render_mode",-1)==mode,"cancel preserves the chosen coefficient");
    activity=recreateForStateCheck(activity);waitText("видимых объектов");
    world=map().getClass().getDeclaredMethod("world");world.setAccessible(true);
-   check(Math.abs((Double)world.invoke(map())-nativeWorld*multiplier)<.001,"recreated map restores display coefficient and viewport");
+   double[] restoredView=(double[])call(map(),"viewport",new Class[]{});
+   check(restoredView[0]==before[0]&&restoredView[1]==before[1]&&restoredView[2]==(double)(float)before[2],
+       "recreated map preserves center and the supported float zoom storage");
+   double restoredWorld=256*Math.pow(2,restoredView[2])*multiplier;
+   check(Math.abs((Double)world.invoke(map())-restoredWorld)<.001,
+       "recreated map restores display coefficient and viewport");
    clickDescription("Карты");click("Индикаторы загрузки карты");
    Field indicator=activity.getClass().getDeclaredField("tileCoverage");indicator.setAccessible(true);
    check(prefs.getBoolean("tile_indicators",false)&&((android.view.View)indicator.get(activity)).getVisibility()==android.view.View.VISIBLE,
@@ -1128,12 +1133,14 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
  void mapAppearance()throws Exception{
   Context context=getTargetContext();Object store=storeClass.getConstructor(Context.class).newInstance(context);long id=-1;
   SharedPreferences prefs=context.getSharedPreferences("org.rabochaya.projects.LocalMapActivity",0);
+  boolean hadNativeSize=prefs.contains("map_panel_size_mode"),hadNativeColor=prefs.contains("map_panel_background_argb");
+  int nativeSize=prefs.getInt("map_panel_size_mode",3),nativeColor=prefs.getInt("map_panel_background_argb",0xf2232d1d);
   int oldSize=prefs.getInt("map_panel_size",0),oldColor=prefs.getInt("map_panel_color",0);
   boolean oldBorder=prefs.getBoolean("map_marker_borders",true),oldShadow=prefs.getBoolean("map_marker_shadows",true);
   boolean oldLocked=prefs.getBoolean("map_show_locked",false);
   long previousProject=context.getSharedPreferences("workspace-session",0).getLong("last_project",-1);
   try{
-   prefs.edit().putInt("map_panel_size",0).putInt("map_panel_color",0).putBoolean("map_marker_borders",true)
+   prefs.edit().remove("map_panel_size_mode").remove("map_panel_background_argb").putInt("map_panel_size",0).putInt("map_panel_color",0).putBoolean("map_marker_borders",true)
      .putBoolean("map_marker_shadows",false).putBoolean("map_show_locked",false).commit();
    Object doc=codec.getMethod("parse",byte[].class).invoke(null,(Object)XML.getBytes("UTF-8"));
    id=(Long)call(store,"insert",new Class[]{codec,String.class},doc,"QA_MAP_APPEARANCE");
@@ -1153,12 +1160,56 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
    if(android.os.Build.VERSION.SDK_INT<27)
     check((activity.getWindow().getAttributes().flags&android.view.WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED)!=0,
       "Android 23 uses the map window flag without changing system keyguard");
+   clickDescription("Карты");click("Опции");click("Настройки");
+   clickPreference("Стиль статус-панелей");click("Очень мелкий");
+   check(prefs.getInt("map_panel_size_mode",0)==1,"reference smallest size saves immediately");
+   check(Math.abs(panel.getTextSize()-9*context.getResources().getDisplayMetrics().scaledDensity)<.01,
+       "smallest size changes the actual map readout");
+   click("Цвет");clickDescription("Красный");
+   check(prefs.getInt("map_panel_background_argb",0)==0xffee1010,"short palette tap commits original red");
+   click("Цвет");
+   android.view.accessibility.AccessibilityNodeInfo blue=findDescription(getUiAutomation().getRootInActiveWindow(),"Синий");
+   check(blue!=null&&blue.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_LONG_CLICK),
+       "long palette tap edits the draft");
+   waitForIdleSync();
+   check(prefs.getInt("map_panel_background_argb",0)==0xffee1010,"long palette tap preserves committed color");
+   click("Отмена");
+   check(prefs.getInt("map_panel_background_argb",0)==0xffee1010,"cancel leaves saved color intact");
+   click("Цвет");
+   blue=findDescription(getUiAutomation().getRootInActiveWindow(),"Синий");
+   check(blue!=null&&blue.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_LONG_CLICK),"edit blue draft");
+   waitForIdleSync();
+   android.view.View dialog=activeDialogRoot();
+   int alphaId=context.getResources().getIdentifier("canvas_color_alpha","id",context.getPackageName());
+   android.widget.SeekBar alpha=(android.widget.SeekBar)dialog.findViewById(alphaId);
+   check(alpha!=null,"opacity control is available");
+   runOnMainSync(()->alpha.setProgress(128));
+   activity=recreateForStateCheck(activity);geometryReady();waitText("Цвет");
+   click("Сохранить");
+   check(prefs.getInt("map_panel_background_argb",0)==0x800064ff,"RGB and alpha draft survive activity recreation");
+   field=activity.getClass().getDeclaredField("coordinates");field.setAccessible(true);
+   panel=(TextView)field.get(activity);
+   check(panel.getBackground() instanceof android.graphics.drawable.ColorDrawable
+       &&((android.graphics.drawable.ColorDrawable)panel.getBackground()).getColor()==0x800064ff,
+       "chosen ARGB reaches the map panel");
+   capture("reference-panel-color");
+   click("Цвет");click("Сбросить");
+   int defaultColor=0xf2232d1d;
+   check(prefs.getInt("map_panel_background_argb",0)==defaultColor,"color reset restores the original themed background");
+   click("Крупный");click("Сбросить");
+   check(prefs.getInt("map_panel_size_mode",0)==3
+       &&prefs.getInt("map_panel_background_argb",0)==defaultColor,"panel reset restores size and background together");
+   sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK);
   }finally{
    if(activity!=null){Activity owner=activity;runOnMainSync(owner::finish);}
    if(id>0){call(store,"remove",new Class[]{long.class},id);staticCall("LocalMapActivity","cleanupDeletedProject",new Class[]{Context.class,long.class},context,id);}
    call(store,"close",new Class[]{});
    prefs.edit().putInt("map_panel_size",oldSize).putInt("map_panel_color",oldColor).putBoolean("map_marker_borders",oldBorder)
      .putBoolean("map_marker_shadows",oldShadow).putBoolean("map_show_locked",oldLocked).commit();
+   SharedPreferences.Editor nativeRestore=prefs.edit();
+   if(hadNativeSize)nativeRestore.putInt("map_panel_size_mode",nativeSize);else nativeRestore.remove("map_panel_size_mode");
+   if(hadNativeColor)nativeRestore.putInt("map_panel_background_argb",nativeColor);else nativeRestore.remove("map_panel_background_argb");
+   nativeRestore.commit();
    context.getSharedPreferences("workspace-session",0).edit().putLong("last_project",previousProject).commit();
   }
  }

@@ -406,11 +406,13 @@ public final class LocalMapView extends View {
  }
  void setTileDetail(int detail){
   displayResolutionScale=1;
+  paint.setFilterBitmap(true);
   tileDetail=Math.max(-1,Math.min(1,detail));
   invalidate();
  }
  void setDisplayResolution(int mode){
   displayResolutionScale=MapDisplayResolution.ratio(mode);
+  paint.setFilterBitmap(displayResolutionScale!=Math.floor(displayResolutionScale));
   tileDetail=0;
   invalidate();
  }
@@ -457,7 +459,6 @@ public final class LocalMapView extends View {
    }
    if(tileIndicators){visibleReady++;if(tile.stored)visibleStored++;}
    paint.setColor(-1);paint.setAlpha(255);paint.setStyle(Paint.Style.FILL);
-   paint.setFilterBitmap(displayResolutionScale!=Math.floor(displayResolutionScale));
    if(!elliptical){float py=(float)(getHeight()/2.0+(y-cy*n)*tileSize);canvas.drawBitmap(b,null,new RectF(px,py,(float)(px+tileSize+.5),(float)(py+tileSize+.5)),paint);}
    else { // Warp horizontal strips from EPSG:3395 to the shared WGS84/Web Mercator scene.
     int strip=Math.max(1,b.getHeight()/16);for(int row=0;row<b.getHeight();row+=strip){int end=Math.min(b.getHeight(),row+strip);double y0=MapMath.y(TileProjection.latitude((y+row/(double)b.getHeight())/n,true)),y1=MapMath.y(TileProjection.latitude((y+end/(double)b.getHeight())/n,true));float py=(float)(getHeight()/2.0+(y0-cy)*world()),bottomY=(float)(getHeight()/2.0+(y1-cy)*world());canvas.drawBitmap(b,new Rect(0,row,b.getWidth(),end),new RectF(px,py,(float)(px+tileSize+.5),bottomY+.5f),paint);}

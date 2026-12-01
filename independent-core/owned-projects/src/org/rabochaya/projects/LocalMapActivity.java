@@ -546,7 +546,7 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
   ScrollView scroll=new ScrollView(this);scroll.addView(form);
   return new AlertDialog.Builder(this).setTitle("Стиль статус-панелей")
    .setView(scroll).setPositiveButton("Сохранить",(dialog,which)->{
-    SharedPreferences.Editor edit=prefs.edit().putInt("map_panel_size",size.getSelectedItemPosition()).putInt("map_panel_color",color.getSelectedItemPosition());
+    SharedPreferences.Editor edit=prefs.edit().remove(CanvasPanelStyle.SIZE_MODE).remove(CanvasPanelStyle.BACKGROUND_ARGB).putInt("map_panel_size",size.getSelectedItemPosition()).putInt("map_panel_color",color.getSelectedItemPosition());
     if(markerControls)edit.putInt("map_marker_size",markers.getSelectedItemPosition()).putInt("map_marker_color",markerColor.getSelectedItemPosition())
        .putBoolean("map_marker_borders",borders.isChecked()).putBoolean("map_marker_shadows",shadows.isChecked());
     edit.apply();
@@ -557,18 +557,33 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
   if(theme==0)return WorkspaceUi.panel(this);
   return WorkspaceUi.panel(this,theme==1?0xf2eaf5ff:0xf2151b22,theme==1?0xff5b86a7:0xff708497,6);
  }
- private void applyMapAppearance(){
+ int panelDefaultBackground(){return CanvasPanelStyle.DEFAULT_BACKGROUND;}
+ int panelBackgroundColor(){
   SharedPreferences prefs=getPreferences(0);
   int theme=prefs.getInt("map_panel_color",0);
-  int size=11+2*Math.max(0,Math.min(2,prefs.getInt("map_panel_size",0)));
-  int ink=theme==2?MapHud.INK:WorkspaceUi.TEXT;
+  int legacy=theme==1?0xf2eaf5ff:theme==2?0xf2151b22:WorkspaceUi.PANEL;
+  return CanvasPanelStyle.backgroundColor(prefs,legacy);
+ }
+ private android.graphics.drawable.Drawable panelBackground(){
+  SharedPreferences prefs=getPreferences(0);
+  if(prefs.contains(CanvasPanelStyle.BACKGROUND_ARGB)||!prefs.contains("map_panel_color"))
+   return new android.graphics.drawable.ColorDrawable(panelBackgroundColor());
+  return statusBackground(prefs.getInt("map_panel_color",0));
+ }
+ void mapPanelStyleChanged(){if(map!=null)applyMapAppearance();}
+ private void applyMapAppearance(){
+  SharedPreferences prefs=getPreferences(0);
+  int size=CanvasPanelStyle.textSize(prefs);
+  int background=panelBackgroundColor();
+  int ink=(android.graphics.Color.red(background)*299+android.graphics.Color.green(background)*587
+      +android.graphics.Color.blue(background)*114)<128000?MapHud.INK:WorkspaceUi.TEXT;
   for(TextView view:new TextView[]{coordinates,targetStatus,tileCoverage,scaleValue,status}){
-   view.setBackground(statusBackground(theme));
+   view.setBackground(panelBackground());
    view.setTextColor(ink);
    view.setTextSize(size);
   }
-  mapScale.setAppearance(size-1,ink,statusBackground(theme));
-  compassPanel.setBackground(statusBackground(theme));
+  mapScale.setAppearance(size-1,ink,panelBackground());
+  compassPanel.setBackground(panelBackground());
   compassArrow.setTextColor(ink);
   compassCourse.setTextColor(ink);
   compassCourse.setTextSize(size+1);

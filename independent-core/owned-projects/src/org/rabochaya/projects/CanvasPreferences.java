@@ -81,7 +81,30 @@ public final class CanvasPreferences extends PreferenceFragment {
     public static final class Editor extends DialogFragment {
         @Override public Dialog onCreateDialog(Bundle state) {
             LocalMapActivity activity = (LocalMapActivity) getActivity();
+            if ("Map_Box_TxtSize".equals(getArguments().getString("key"))) {
+                return CanvasPanelStyle.createDialog(activity, activity.getPreferences(0),
+                        activity.panelDefaultBackground(), activity.panelBackgroundColor(),
+                        activity::mapPanelStyleChanged, this::chooseColor);
+            }
             return activity.canvasEditor(getArguments().getString("key"));
+        }
+
+        private void chooseColor() {
+            if (getChildFragmentManager().findFragmentByTag("color") != null) return;
+            LocalMapActivity activity = (LocalMapActivity) getActivity();
+            ColorEditor editor = new ColorEditor();
+            Bundle arguments = new Bundle();
+            arguments.putInt("initial", activity.panelBackgroundColor());
+            editor.setArguments(arguments);
+            editor.show(getChildFragmentManager(), "color");
+        }
+
+        void refreshColorPreview() {
+            if (getDialog() == null) return;
+            android.widget.TextView row = (android.widget.TextView) getDialog().getWindow().getDecorView()
+                    .findViewWithTag("panel_color_preview");
+            if (row != null) CanvasPanelStyle.updateColorPreview(row,
+                    ((LocalMapActivity) getActivity()).panelBackgroundColor());
         }
 
         @Override public void onStart() {
@@ -90,4 +113,21 @@ public final class CanvasPreferences extends PreferenceFragment {
             WorkspaceUi.applyFont(getActivity(), dialog.getWindow().getDecorView());
         }
     }
+    public static final class ColorEditor extends DialogFragment {
+        @Override public Dialog onCreateDialog(Bundle state) {
+            LocalMapActivity activity = (LocalMapActivity) getActivity();
+            return CanvasColorChooser.createDialog(activity, getArguments().getInt("initial"),
+                    activity.panelDefaultBackground(), color -> {
+                        CanvasPanelStyle.setBackgroundColor(activity.getPreferences(0), color);
+                        activity.mapPanelStyleChanged();
+                        ((Editor) getParentFragment()).refreshColorPreview();
+                    });
+        }
+
+        @Override public void onStart() {
+            super.onStart();
+            WorkspaceUi.applyFont(getActivity(), getDialog().getWindow().getDecorView());
+        }
+    }
+
 }
