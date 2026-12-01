@@ -589,6 +589,19 @@ public final class MapAndroidChecks extends Instrumentation {
   }finally{staticCall("ObjectClipboardWrites","clear",new Class[]{storeClass},store);if(activity!=null){final Activity last=activity;runOnMainSync(new Runnable(){public void run(){last.finish();}});}call(store,"remove",new Class[]{long.class},id);call(store,"close",new Class[]{});prefs.edit().clear().commit();}
  }
 
+ void clickPreference(String title)throws Exception{
+  waitText(title);
+  for(int index=0;index<16&&!visibleText(title);index++){
+   if(!scrollNode(getUiAutomation().getRootInActiveWindow(),index<8
+       ?AccessibilityNodeInfo.ACTION_SCROLL_FORWARD:AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD))break;
+   Thread.sleep(300);
+  }
+  AccessibilityNodeInfo node=waitText(title);
+  while(node!=null&&!node.isClickable())node=node.getParent();
+  check(node!=null&&node.isEnabled()&&node.isVisibleToUser()
+      &&node.performAction(AccessibilityNodeInfo.ACTION_CLICK),"click preference row "+title);
+  waitForIdleSync();Thread.sleep(600);
+ }
  void mapMenuGroups()throws Exception{
   Context ctx=getTargetContext();
   Object store=storeClass.getConstructor(Context.class).newInstance(ctx);
@@ -617,27 +630,27 @@ public final class MapAndroidChecks extends Instrumentation {
    capture("expanded-map-menu");
    click("Настройки");
    waitText("Экран");
-   click("Управление масштабом");
+   clickPreference("Управление масштабом");
    waitText("Кнопки");
    sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK);
    waitText("Экран");
    boolean pinch=activity.getPreferences(0).getBoolean("zoom_pinch",true);
-   click("Масштабирование жестом");
+   clickPreference("Масштабирование жестом");
    waitForIdleSync();
    check(activity.getPreferences(0).getBoolean("zoom_pinch",true)!=pinch,"canvas gesture updates the map preference");
    sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK);
    clickDescription("Карты");click("Опции");click("Настройки");
-   click("Масштабирование жестом");waitForIdleSync();
+   clickPreference("Масштабирование жестом");waitForIdleSync();
    check(activity.getPreferences(0).getBoolean("zoom_pinch",true)==pinch,"reopened category preserves gesture selection");
    int density=activity.getPreferences(0).getInt("grid_density",1);
    boolean labels=activity.getPreferences(0).getBoolean("grid_minor_labels",true);
-   click("Вид координатных сеток");waitText("Уровень плотности");
+   clickPreference("Вид координатных сеток");waitText("Уровень плотности");
    click("Высокий");waitForIdleSync();
    check(activity.getPreferences(0).getInt("grid_density",1)==2,"reference grid density is saved immediately");
    click("Отобразить надписи на вспомогательных линиях");waitForIdleSync();
    check(activity.getPreferences(0).getBoolean("grid_minor_labels",true)!=labels,"reference minor labels save immediately");
    sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK);
-   click("Вид координатных сеток");waitText("Уровень плотности");
+   clickPreference("Вид координатных сеток");waitText("Уровень плотности");
    android.view.accessibility.AccessibilityNodeInfo high=waitText("Высокий");
    check(high.isCheckable()&&high.isChecked(),"grid density survives closing the editor");
    String[] densities={"Низкий","Средний","Высокий"};
