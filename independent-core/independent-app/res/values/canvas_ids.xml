@@ -1,0 +1,8 @@
+<resources>
+    <item type="id" name="canvas_zoom_scroll" />
+    <item type="id" name="canvas_grid_density" />
+    <item type="id" name="canvas_grid_pattern" />
+    <item type="id" name="canvas_grid_labels" />
+    <item type="id" name="canvas_panel_size" />
+    <item type="id" name="canvas_panel_color" />
+</resources>

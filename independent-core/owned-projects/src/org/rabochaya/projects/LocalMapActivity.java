@@ -313,7 +313,7 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
   addZoomCheck(form,"Автоматическая подгонка масштаба к ближайшему уровню при масштабировании жестом или слайдером","zoom_snap",prefs.getBoolean("zoom_snap",false));
   addZoomCheck(form,"Изменять уровень детализации карты удерживанием кнопок масштабирования +/-","zoom_hold_detail",prefs.getBoolean("zoom_hold_detail",false));
   ScrollView scroll=new ScrollView(this);
-  scroll.setId(1);
+  scroll.setId(canvasViewId("canvas_zoom_scroll"));
   scroll.addView(form);
   return new AlertDialog.Builder(this).setTitle("Управление масштабом").setView(scroll)
       .setPositiveButton("Закрыть",null).create();
@@ -376,7 +376,9 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
   labels.setText("Отобразить надписи на вспомогательных линиях");
   labels.setChecked(prefs.getBoolean("grid_minor_labels",false));
   form.addView(labels);
-  density.setId(1);pattern.setId(2);labels.setId(3);
+  density.setId(canvasViewId("canvas_grid_density"));
+  pattern.setId(canvasViewId("canvas_grid_pattern"));
+  labels.setId(canvasViewId("canvas_grid_labels"));
   ScrollView viewport=new ScrollView(this);
   viewport.addView(form);
   return new AlertDialog.Builder(this).setTitle("Вид координатных сеток")
@@ -459,7 +461,8 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
   Spinner size=gridChoice(form,"Размер статус-панелей",new String[]{"Обычный","Средний","Крупный"},prefs.getInt("map_panel_size",0));
   form.addView(coordinateCaption("Цвет фона"));
   Spinner color=gridChoice(form,"Цвет фона",new String[]{"Синий","Светлый","Тёмный"},prefs.getInt("map_panel_color",0));
-  size.setId(1);color.setId(2);
+  size.setId(canvasViewId("canvas_panel_size"));
+  color.setId(canvasViewId("canvas_panel_color"));
   LinearLayout markerForm=coordinateForm();
   if(markerControls)form.addView(markerForm);
   CheckBox borders=new CheckBox(this),shadows=new CheckBox(this);
@@ -545,6 +548,7 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
   if(mapDock!=null)mapDock.setNavigationHidden((flags&View.SYSTEM_UI_FLAG_HIDE_NAVIGATION)!=0);
  }
  private void compositionFont(View view){WorkspaceUi.applyFont(this,view);}
+ int canvasViewId(String name){return getResources().getIdentifier(name,"id",getPackageName());}
  private boolean canvasPreferencesOpen(){
   return getFragmentManager().findFragmentByTag(CanvasPreferences.TAG)!=null;
  }
