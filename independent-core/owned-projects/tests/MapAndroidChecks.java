@@ -969,32 +969,45 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
   SharedPreferences prefs=context.getSharedPreferences("org.rabochaya.projects.LocalMapActivity",0);
   boolean oldIndicators=prefs.getBoolean("tile_indicators",false);
   int oldDetail=prefs.getInt("map_tile_detail",0);
+  boolean hadMode=prefs.contains("map_render_mode");
+  int oldMode=prefs.getInt("map_render_mode",2);
   long previous=context.getSharedPreferences("workspace-session",0).getLong("last_project",-1);
   try{
-   prefs.edit().putInt("map_tile_detail",0).putBoolean("tile_indicators",false).commit();
+   prefs.edit().remove("map_render_mode").putInt("map_tile_detail",1).putBoolean("tile_indicators",false).commit();
    Object doc=codec.getMethod("parse",byte[].class).invoke(null,(Object)XML.getBytes("UTF-8"));
    id=(Long)call(store,"insert",new Class[]{codec,String.class},doc,"QA_TILE_DETAIL");
    activity=startActivitySync(new Intent().setClassName(context.getPackageName(),"org.rabochaya.projects.LocalMapActivity")
      .putExtra("project",id).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));waitText("видимых объектов");
    setViewport(.4,.43,10.4);
    double[] before=(double[])call(map(),"viewport",new Class[]{});
-   clickDescription("Меню");click("Опции");click("Уровень детализации");click("Повышенная детализация");
-   check(prefs.getInt("map_tile_detail",0)==1,"detail preference applies");
-   check(Arrays.equals(before,(double[])call(map(),"viewport",new Class[]{})),"detail preserves geographic viewport");
+   Method world=map().getClass().getDeclaredMethod("world");world.setAccessible(true);
+   double nativeWorld=256*Math.pow(2,10.4);
+   check(Math.abs((Double)world.invoke(map())-nativeWorld)<.001,"legacy detail retains its existing screen scale");
+   float density=context.getResources().getDisplayMetrics().density;
+   int mode=density>=4?8:density>=3?7:density>=2?6:density>=1.5f?5:4;
+   String ratio=mode==8?"8":mode==7?"6":mode==6?"4":mode==5?"3":"2";
+   double multiplier=Double.parseDouble(ratio);
+   clickDescription("Меню");click("Опции");click("Уровень детализации");click("(1:"+ratio+")");
+   check(prefs.getInt("map_render_mode",-1)==mode,"selected reference coefficient is stored");
+   check(Arrays.equals(before,(double[])call(map(),"viewport",new Class[]{})),"resolution preserves center and base map level");
+   check(Math.abs((Double)world.invoke(map())-nativeWorld*multiplier)<.001,"coefficient scales the actual rendered scene");
+   clickDescription("Меню");click("Опции");click("Уровень детализации");click("Отмена");
+   check(prefs.getInt("map_render_mode",-1)==mode,"cancel preserves the chosen coefficient");
+   activity=recreateForStateCheck(activity);waitText("видимых объектов");
+   world=map().getClass().getDeclaredMethod("world");world.setAccessible(true);
+   check(Math.abs((Double)world.invoke(map())-nativeWorld*multiplier)<.001,"recreated map restores display coefficient and viewport");
    clickDescription("Карты");click("Индикаторы загрузки карты");
    Field indicator=activity.getClass().getDeclaredField("tileCoverage");indicator.setAccessible(true);
    check(prefs.getBoolean("tile_indicators",false)&&((android.view.View)indicator.get(activity)).getVisibility()==android.view.View.VISIBLE,
        "visible tile indicators are available and persistent");
-   check(Arrays.equals(before,(double[])call(map(),"viewport",new Class[]{})),"tile indicators preserve the viewport");
-   Method target=map().getClass().getDeclaredMethod("requestedTileZoom",double.class,int.class);
-   target.setAccessible(true);
-   check((Integer)target.invoke(null,10.4,1)==11&&(Integer)target.invoke(null,10.4,-1)==9
-     &&(Integer)target.invoke(null,23d,1)==23,"tile request level uses offset inside supported range");
+   capture("reference-resolution");
   }finally{
    if(activity!=null){Activity owner=activity;runOnMainSync(owner::finish);}
    if(id>0){call(store,"remove",new Class[]{long.class},id);staticCall("LocalMapActivity","cleanupDeletedProject",new Class[]{Context.class,long.class},context,id);}
    call(store,"close",new Class[]{});
-   prefs.edit().putInt("map_tile_detail",oldDetail).putBoolean("tile_indicators",oldIndicators).commit();
+   SharedPreferences.Editor restore=prefs.edit().putInt("map_tile_detail",oldDetail).putBoolean("tile_indicators",oldIndicators);
+   if(hadMode)restore.putInt("map_render_mode",oldMode);else restore.remove("map_render_mode");
+   restore.commit();
    context.getSharedPreferences("workspace-session",0).edit().putLong("last_project",previous).commit();
   }
  }

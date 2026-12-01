@@ -146,11 +146,12 @@ public final class LocalMapView extends View {
  private void openComposition(final Context context,final File map,final MapComposition composition){worker.execute(()->{ArrayList<RasterLayer> ready=new ArrayList<>();ArrayList<String> errors=new ArrayList<>();for(MapComposition.Layer item:composition.layers){if(disposed)break;if(!item.visible||item.opacity==0)continue;RasterLayer layer=new RasterLayer(item);try{if("local".equals(item.kind)){if(map==null||!map.isFile())throw new IOException("MBTiles проекта не найден");layer.offline=new OfflineTiles(map);}else if("bundled".equals(item.kind))layer.bundled=new BundledTiles(context.getAssets());else{TileSource source=item.source();if(source==null)throw new IOException("Источник отсутствует в каталоге");TileSource[] children=source.leafs();layer.online=new OnlineTiles[children.length];for(int i=0;i<children.length;i++)layer.online[i]=new OnlineTiles(context,children[i]);}ready.add(layer);}catch(Exception e){layer.close();errors.add(item.name+": "+e.getMessage());}}
   if(disposed){for(RasterLayer layer:ready)layer.close();return;}compositionLayers=ready.toArray(new RasterLayer[ready.size()]);mapReady=true;post(()->{if(disposed)return;if(!errors.isEmpty())listener.error(errors.get(0));invalidate();});});}
  private ArrayList<double[]> draft;private String draftType;
- private double world(){return 256*Math.pow(2,zoom);}
+ private double world(){return 256*Math.pow(2,zoom)*displayResolutionScale;}
+ double displayZoom(){return zoom+Math.log(displayResolutionScale)/Math.log(2);}
  public void restore(double x,double y,double z){if(Double.isNaN(x)||Double.isInfinite(x)||Double.isNaN(y)||Double.isInfinite(y)||Double.isNaN(z)||Double.isInfinite(z))return;cx=MapMath.wrap(x);cy=MapMath.clamp(y,0,1);zoom=MapMath.clamp(z,0,23);restored=true;fitted=true;changed();settle();}
  public double[] viewport(){return new double[]{cx,cy,zoom};}
- public void fit(){if(getWidth()<1||getHeight()<1){fitted=false;restored=false;return;}ArrayList<double[]> points=new ArrayList<double[]>();for(KmlProject.Feature f:features)for(KmlProject.Geometry g:f.shapes)for(List<double[]> ring:displayedRings(g))points.addAll(ring);double[] v=MapMath.fit(points.toArray(new double[points.size()][]),getWidth(),getHeight());cx=v[0];cy=v[1];zoom=points.isEmpty()&&bundled!=null?MapMath.overviewZoom(getHeight()):v[2];fitted=true;changed();settle();}
- public void focus(KmlProject.Feature feature){ArrayList<double[]> points=new ArrayList<>();for(KmlProject.Geometry geometry:feature.shapes)for(List<double[]> ring:displayedRings(geometry))points.addAll(ring);double[] v=MapMath.fit(points.toArray(new double[points.size()][]),Math.max(1,getWidth()),Math.max(1,getHeight()));restore(v[0],v[1],v[2]);}
+ public void fit(){if(getWidth()<1||getHeight()<1){fitted=false;restored=false;return;}ArrayList<double[]> points=new ArrayList<double[]>();for(KmlProject.Feature f:features)for(KmlProject.Geometry g:f.shapes)for(List<double[]> ring:displayedRings(g))points.addAll(ring);double[] v=MapMath.fit(points.toArray(new double[points.size()][]),getWidth(),getHeight());cx=v[0];cy=v[1];zoom=MapMath.clamp((points.isEmpty()&&bundled!=null?MapMath.overviewZoom(getHeight()):v[2])-Math.log(displayResolutionScale)/Math.log(2),0,23);fitted=true;changed();settle();}
+ public void focus(KmlProject.Feature feature){ArrayList<double[]> points=new ArrayList<>();for(KmlProject.Geometry geometry:feature.shapes)for(List<double[]> ring:displayedRings(geometry))points.addAll(ring);double[] v=MapMath.fit(points.toArray(new double[points.size()][]),Math.max(1,getWidth()),Math.max(1,getHeight()));restore(v[0],v[1],v[2]-Math.log(displayResolutionScale)/Math.log(2));}
  protected void onSizeChanged(int w,int h,int oldw,int oldh){super.onSizeChanged(w,h,oldw,oldh);if(!fitted&&!restored)fit();else changed();}
  public void step(double amount){cancelPendingTap();zoomAt(amount,getWidth()/2f,getHeight()/2f);settle();}
  private void zoomAt(double amount,float px,float py){double before=world(),next=MapMath.clamp(zoom+amount,0,23);double wx=cx+(px-getWidth()/2.0)/before,wy=cy+(py-getHeight()/2.0)/before;zoom=next;double after=world();cx=MapMath.wrap(wx-(px-getWidth()/2.0)/after);cy=MapMath.clamp(wy-(py-getHeight()/2.0)/after,0,1);changed();}
@@ -404,7 +405,13 @@ public final class LocalMapView extends View {
   return rings==null?geometry.rings:rings;
  }
  void setTileDetail(int detail){
+  displayResolutionScale=1;
   tileDetail=Math.max(-1,Math.min(1,detail));
+  invalidate();
+ }
+ void setDisplayResolution(int mode){
+  displayResolutionScale=MapDisplayResolution.ratio(mode);
+  tileDetail=0;
   invalidate();
  }
  static int requestedTileZoom(double zoom,int detail){
@@ -450,6 +457,7 @@ public final class LocalMapView extends View {
    }
    if(tileIndicators){visibleReady++;if(tile.stored)visibleStored++;}
    paint.setColor(-1);paint.setAlpha(255);paint.setStyle(Paint.Style.FILL);
+   paint.setFilterBitmap(displayResolutionScale!=Math.floor(displayResolutionScale));
    if(!elliptical){float py=(float)(getHeight()/2.0+(y-cy*n)*tileSize);canvas.drawBitmap(b,null,new RectF(px,py,(float)(px+tileSize+.5),(float)(py+tileSize+.5)),paint);}
    else { // Warp horizontal strips from EPSG:3395 to the shared WGS84/Web Mercator scene.
     int strip=Math.max(1,b.getHeight()/16);for(int row=0;row<b.getHeight();row+=strip){int end=Math.min(b.getHeight(),row+strip);double y0=MapMath.y(TileProjection.latitude((y+row/(double)b.getHeight())/n,true)),y1=MapMath.y(TileProjection.latitude((y+end/(double)b.getHeight())/n,true));float py=(float)(getHeight()/2.0+(y0-cy)*world()),bottomY=(float)(getHeight()/2.0+(y1-cy)*world());canvas.drawBitmap(b,new Rect(0,row,b.getWidth(),end),new RectF(px,py,(float)(px+tileSize+.5),bottomY+.5f),paint);}
@@ -492,6 +500,7 @@ public final class LocalMapView extends View {
  }
 
  private int tileDetail;
+ private double displayResolutionScale=1;
  private float bearing, pendingBearing;
  private boolean touchInProgress, manualRotationEnabled, compassRotationEnabled;
  private float manualBearing;

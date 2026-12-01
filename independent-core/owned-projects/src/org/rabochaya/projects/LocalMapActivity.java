@@ -63,7 +63,7 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
   map.setPitchEnabled(getPreferences(0).getBoolean("map_pitch",true));
   map.setTrackPreprocessing(getPreferences(0).getBoolean("preprocess_gpx_tracks",false));
   applyTrackAnnotations();
-  map.setTileDetail(getPreferences(0).getInt("map_tile_detail",0));
+  applyDisplayResolution();
   int control=WorkspaceUi.dp(this,MapHud.TOUCH_DP),edge=WorkspaceUi.dp(this,4),dockHeight=control;
   LinearLayout mapReadout=new LinearLayout(this);
   mapReadout.setOrientation(LinearLayout.VERTICAL);
@@ -194,7 +194,7 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
   button.setEnabled(!mapInputLocked);
   button.setOnLongClickListener(view->{
    if(mapInputLocked||!getPreferences(0).getBoolean("zoom_hold_detail",false))return false;
-   changeTileDetail(getPreferences(0).getInt("map_tile_detail",0)+step);
+   changeTileDetail(step);
    return true;
   });
   MapHud.insetButton(this,button,6,11);
@@ -465,19 +465,48 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
     }).setNegativeButton("Отмена",null));
  }
  private void tileDetail(){WorkspaceUi.showDialog(this,tileDetailDialog());}
- private AlertDialog tileDetailDialog(){
+ private int displayResolutionMode(){
   SharedPreferences prefs=getPreferences(0);
-  int selected=Math.max(0,Math.min(2,prefs.getInt("map_tile_detail",0)+1));
+  int fallback=MapDisplayResolution.defaultMode(getResources().getDisplayMetrics().density);
+  int mode=prefs.getInt("map_render_mode",fallback);
+  return mode>=0&&mode<=8?mode:fallback;
+ }
+ private void applyDisplayResolution(){
+  SharedPreferences prefs=getPreferences(0);
+  if(!prefs.contains("map_render_mode")&&prefs.contains("map_tile_detail"))
+   map.setTileDetail(prefs.getInt("map_tile_detail",0));
+  else map.setDisplayResolution(displayResolutionMode());
+ }
+ private AlertDialog tileDetailDialog(){
+  float density=getResources().getDisplayMetrics().density;
+  int[] modes=MapDisplayResolution.availableModes(density);
+  CharSequence[] choices=new CharSequence[modes.length];
+  boolean legacy=getPreferences(0).contains("map_tile_detail")&&!getPreferences(0).contains("map_render_mode");
+  int selected=-1;
+  for(int index=0;index<modes.length;index++){
+   int mode=modes[index];
+   choices[index]=android.text.Html.fromHtml(MapDisplayResolution.title(density,mode)
+       +" <small>("+MapDisplayResolution.description(density,mode)+")</small>");
+   if(!legacy&&mode==displayResolutionMode())selected=index;
+  }
   return new AlertDialog.Builder(this).setTitle("Уровень детализации")
-   .setSingleChoiceItems(new String[]{"Уменьшенная детализация","Стандартная детализация","Повышенная детализация"},selected,(dialog,index)->{
-     changeTileDetail(index-1);
+   .setSingleChoiceItems(choices,selected,(dialog,index)->{
+     setDisplayResolutionMode(modes[index]);
      dialog.dismiss();
    }).setNegativeButton("Отмена",null).create();
  }
+ private void setDisplayResolutionMode(int mode){
+  getPreferences(0).edit().putInt("map_render_mode",mode).apply();
+  if(map!=null){
+   map.setDisplayResolution(mode);
+   double[] view=map.viewport();
+   center(MapMath.lat(view[1]),MapMath.lon(view[0]),view[2]);
+  }
+ }
  private void changeTileDetail(int detail){
-  int normalized=Math.max(-1,Math.min(1,detail));
-  getPreferences(0).edit().putInt("map_tile_detail",normalized).apply();
-  if(map!=null)map.setTileDetail(normalized);
+  int[] modes=MapDisplayResolution.availableModes(getResources().getDisplayMetrics().density);
+  int mode=displayResolutionMode()-Integer.signum(detail);
+  setDisplayResolutionMode(Math.max(modes[modes.length-1],Math.min(modes[0],mode)));
  }
 
  @Override public boolean dispatchKeyEvent(KeyEvent event){
@@ -1171,12 +1200,13 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
   if(zoomSlider!=null&&!draggingZoomSlider)zoomSlider.setProgress((int)Math.round(zoom*10));
   TextView panel = coordinates;
   if (panel == null) return;
-  if (mapScale != null) mapScale.update(lat, zoom);
+  double displayZoom=map==null?zoom:map.displayZoom();
+  if (mapScale != null) mapScale.update(lat, displayZoom);
   if (scaleValue != null && scaleValue.getVisibility()==View.VISIBLE){
    // Use the physical x-axis density, with Android's logical density as fallback.
    android.util.DisplayMetrics metrics=getResources().getDisplayMetrics();
    double dpi=metrics.xdpi>0 && !Float.isInfinite(metrics.xdpi)?metrics.xdpi:metrics.densityDpi;
-   double ratio=MapScaleView.metresPerPixel(lat,zoom)*dpi/0.0254;
+   double ratio=MapScaleView.metresPerPixel(lat,displayZoom)*dpi/0.0254;
    String scale=String.format(Locale.US,"1 : %,.0f",Math.max(1,ratio)).replace(',', '\u00a0');
    if(!scale.contentEquals(scaleValue.getText())){
     scaleValue.setText(scale);
