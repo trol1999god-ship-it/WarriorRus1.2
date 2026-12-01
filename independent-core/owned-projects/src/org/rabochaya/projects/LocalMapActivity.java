@@ -150,7 +150,7 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
   drawingRow=null;if(pendingDrawType!=null&&pendingDrawPoints!=null){String type=pendingDrawType;ArrayList<double[]> points=pendingDrawPoints;pendingDrawType=null;pendingDrawPoints=null;if(("LineString".equals(type)||"Polygon".equals(type))&&points.size()<=2000){startDrawing(type);for(double[] c:points)if(c!=null&&c.length>=2)map.addDrawingPoint(c[0],c[1]);}}
   if(restore){SharedPreferences p=getPreferences(0);String key="view_"+projectId+"_";if(p.contains(key+"x"))try{map.restore(Double.parseDouble(p.getString(key+"x",".5")),Double.parseDouble(p.getString(key+"y",".5")),p.getFloat(key+"z",2));}catch(RuntimeException ignored){}}
  }
- public void longPressed(double lat,double lon){if(busy)return;if(mapOnly||getPreferences(0).getBoolean("long_press_map_only",false)){mapOnly=!mapOnly;applyMapOnly();return;}menu(String.format(Locale.US,"%.6f, %.6f",lat,lon),item("Задать цель здесь",()->setTarget(lat,lon)),item("Создать метку здесь",()->{creationPoint=new double[]{lon,lat};editObject(null,"Point");}),item("Начать маршрут здесь",()->{startDrawing("LineString");map.addDrawingPoint(lon,lat);}),item("Начать область здесь",()->{startDrawing("Polygon");map.addDrawingPoint(lon,lat);}),item("В центр карты",()->{double[] v=map.viewport();map.restore(MapMath.x(lon),MapMath.y(lat),v[2]);}));}
+ public void longPressed(double lat,double lon){if(busy)return;if(mapOnly||getPreferences(0).getBoolean("long_press_map_only",true)){mapOnly=!mapOnly;applyMapOnly();return;}menu(String.format(Locale.US,"%.6f, %.6f",lat,lon),item("Задать цель здесь",()->setTarget(lat,lon)),item("Создать метку здесь",()->{creationPoint=new double[]{lon,lat};editObject(null,"Point");}),item("Начать маршрут здесь",()->{startDrawing("LineString");map.addDrawingPoint(lon,lat);}),item("Начать область здесь",()->{startDrawing("Polygon");map.addDrawingPoint(lon,lat);}),item("В центр карты",()->{double[] v=map.viewport();map.restore(MapMath.x(lon),MapMath.y(lat),v[2]);}));}
  private void rebuildZoomControls(){
   zoomButtons.removeAllViews();
   zoomSlider=null;
@@ -253,7 +253,7 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
   SharedPreferences prefs=getPreferences(0);
   return new AlertDialog.Builder(this).setTitle("Долгое нажатие на карту")
       .setSingleChoiceItems(new String[]{"Контекстное меню","Показать только карту"},
-          prefs.getBoolean("long_press_map_only",false)?1:0,(dialog,index)->{
+          prefs.getBoolean("long_press_map_only",true)?1:0,(dialog,index)->{
            prefs.edit().putBoolean("long_press_map_only",index==1).apply();
            dialog.dismiss();
           }).setNegativeButton("Отмена",null).create();
