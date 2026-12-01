@@ -11,7 +11,7 @@ if not changed or changed-allowed:raise RuntimeError('Evidence-only commit conta
 sources = {
  'dem': (43007479633, '48ca40b9f56a816f8a5415e4c1722f55c1e15e72', 'failure'),
  'export': (42074949288, 'c230680b2ba03080e37c82e2cdc063225efde7d2', 'success'),
- 'launcher': (46550941818, 'e5bd10b19e8bf1adee8cccab53de2bd33ae8aabb', 'failure'),
+ 'launcher': (46763889979, '1919ba61279f04dde900180bcc767f6f56e947f9', 'failure'),
 }
 run_id, expected_sha, expected_conclusion = sources[a.case]
 if a.case == 'launcher' and a.api != 35:
