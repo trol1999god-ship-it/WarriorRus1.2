@@ -136,8 +136,9 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
   scene.addView(tileNotice,noticeLayout);
   zoomButtons.addOnLayoutChangeListener((view,left,top,right,edgeBottom,oldLeft,oldTop,oldRight,oldBottom)->{
    int height=edgeBottom-top;
-   if(noticeLayout.bottomMargin!=bottom+height){
-    noticeLayout.bottomMargin=bottom+height;
+   int zoomBottom=((FrameLayout.LayoutParams)zoomButtons.getLayoutParams()).bottomMargin;
+   if(noticeLayout.bottomMargin!=zoomBottom+height){
+    noticeLayout.bottomMargin=zoomBottom+height;
     tileNotice.setLayoutParams(noticeLayout);
    }
   });

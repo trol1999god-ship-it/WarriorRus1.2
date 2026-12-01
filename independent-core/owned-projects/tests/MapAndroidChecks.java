@@ -1903,7 +1903,11 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
     android.widget.HorizontalScrollView scroll=(android.widget.HorizontalScrollView)dock.getChildAt(0);
     android.widget.LinearLayout tools=(android.widget.LinearLayout)scroll.getChildAt(0);
     check(tools.getChildCount()==5,"dock contains exactly five primary tools");
-    check(dock.getHeight()==Math.round(48*density)&&mapView.getBottom()-dock.getBottom()==Math.round(2*density),"dock has compact 48 dp height and a 2 dp bottom inset");
+    android.view.WindowInsets insets=mapView.getRootWindowInsets();
+    boolean hidden=(owner.getWindow().getDecorView().getSystemUiVisibility()&android.view.View.SYSTEM_UI_FLAG_HIDE_NAVIGATION)!=0;
+    int bottomInset=Math.round(2*density)+(hidden&&insets!=null?insets.getStableInsetBottom():0);
+    check(dock.getHeight()==Math.round(48*density)&&mapView.getBottom()-dock.getBottom()==bottomInset,
+        "dock retains 48 dp controls and the immersive navigation inset");
     for(int i=0;i<tools.getChildCount();i++){
      android.widget.ImageButton button=(android.widget.ImageButton)tools.getChildAt(i);
      check(button.getWidth()>=Math.round(48*density)&&button.getHeight()>=Math.round(48*density)
@@ -1962,11 +1966,15 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
   check(menuPosition[1]+content.getHeight()<=controlPosition[1],reason);
  }
  void checkMapControlBounds(android.view.View dock,android.view.View zoom,android.view.View status) {
+  android.graphics.Rect[] bounds=new android.graphics.Rect[3];
   runOnMainSync(()->{
-   check(dock.getBottom()==zoom.getBottom(),"zoom out and shortcuts share the bottom inset");
-   check(dock.getRight()<=zoom.getLeft(),"tool buttons do not overlap zoom targets");
-   check(status.getRight()<zoom.getLeft()&&status.getBottom()<dock.getTop(),"attribution clears both control areas");
+   bounds[0]=new android.graphics.Rect(dock.getLeft(),dock.getTop(),dock.getRight(),dock.getBottom());
+   bounds[1]=new android.graphics.Rect(zoom.getLeft(),zoom.getTop(),zoom.getRight(),zoom.getBottom());
+   bounds[2]=new android.graphics.Rect(status.getLeft(),status.getTop(),status.getRight(),status.getBottom());
   });
+  check(bounds[0].bottom==bounds[1].bottom,"zoom and shortcuts share the bottom inset: "+bounds[0]+" / "+bounds[1]);
+  check(bounds[0].right<=bounds[1].left,"tool buttons do not overlap zoom targets");
+  check(bounds[2].right<bounds[1].left&&bounds[2].bottom<bounds[0].top,"attribution clears both control areas");
  }
  void waitForMapOrientation(int orientation)throws Exception {
   long until=android.os.SystemClock.uptimeMillis()+15000;

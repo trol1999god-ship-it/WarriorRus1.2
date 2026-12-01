@@ -121,6 +121,11 @@ final class MapDock extends LinearLayout {
   scroll.setVisibility(expanded ? VISIBLE : GONE);
   FrameLayout.LayoutParams dock=(FrameLayout.LayoutParams)getLayoutParams();
   int dockBottom=effectiveBottom();
+  FrameLayout.LayoutParams zoomParams=(FrameLayout.LayoutParams)zoom.getLayoutParams();
+  if(zoomParams.bottomMargin!=dockBottom){
+   zoomParams.bottomMargin=dockBottom;
+   zoom.setLayoutParams(zoomParams);
+  }
   if(dock.width!=strip||dock.bottomMargin!=dockBottom){
    dock.width=strip;
    dock.bottomMargin=dockBottom;
