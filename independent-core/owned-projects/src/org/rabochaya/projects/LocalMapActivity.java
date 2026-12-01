@@ -362,9 +362,49 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
  private void applyGridAppearance() {
   SharedPreferences prefs=getPreferences(0);
   map.setGridAppearance(prefs.getInt("grid_density",1),prefs.getInt("grid_pattern",0),
-    prefs.getBoolean("grid_minor_labels",false));
+    prefs.getBoolean("grid_minor_labels",true));
  }
  private void gridAppearance(){WorkspaceUi.showDialog(this,gridAppearanceDialog());}
+ private AlertDialog canvasGridDialog(){
+  SharedPreferences prefs=getPreferences(0);
+  LinearLayout form=coordinateForm();
+  form.addView(coordinateCaption("Уровень плотности"));
+  android.widget.RadioGroup density=new android.widget.RadioGroup(this);
+  String[] titles={"Низкий","Средний","Высокий"};
+  String[] ids={"canvas_grid_low","canvas_grid_medium","canvas_grid_high"};
+  int selected=Math.max(0,Math.min(2,prefs.getInt("grid_density",1)));
+  for(int index=0;index<titles.length;index++){
+   android.widget.RadioButton button=new android.widget.RadioButton(this);
+   button.setId(canvasViewId(ids[index]));
+   button.setText(titles[index]);
+   density.addView(button);
+   button.setChecked(index==selected);
+  }
+  density.setOnCheckedChangeListener((group,checkedId)->{
+   for(int index=0;index<ids.length;index++){
+    if(checkedId==canvasViewId(ids[index])){
+     prefs.edit().putInt("grid_density",index).apply();
+     if(map!=null)applyGridAppearance();
+     return;
+    }
+   }
+  });
+  form.addView(density);
+  form.addView(coordinateCaption("Опции"));
+  CheckBox labels=new CheckBox(this);
+  labels.setId(canvasViewId("canvas_grid_labels"));
+  labels.setText("Отобразить надписи на вспомогательных линиях");
+  labels.setChecked(prefs.getBoolean("grid_minor_labels",true));
+  labels.setOnCheckedChangeListener((button,enabled)->{
+   prefs.edit().putBoolean("grid_minor_labels",enabled).apply();
+   if(map!=null)applyGridAppearance();
+  });
+  form.addView(labels);
+  ScrollView viewport=new ScrollView(this);
+  viewport.addView(form);
+  return new AlertDialog.Builder(this).setTitle("Вид координатных сеток")
+      .setView(viewport).setPositiveButton("Закрыть",null).create();
+ }
  private AlertDialog gridAppearanceDialog(){
   SharedPreferences prefs=getPreferences(0);
   LinearLayout form=coordinateForm();
@@ -374,7 +414,7 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
   Spinner pattern=gridChoice(form,"Стиль линий",new String[]{"По типу сетки","Сплошные","Штриховые"},prefs.getInt("grid_pattern",0));
   CheckBox labels=new CheckBox(this);
   labels.setText("Отобразить надписи на вспомогательных линиях");
-  labels.setChecked(prefs.getBoolean("grid_minor_labels",false));
+  labels.setChecked(prefs.getBoolean("grid_minor_labels",true));
   form.addView(labels);
   density.setId(canvasViewId("canvas_grid_density"));
   pattern.setId(canvasViewId("canvas_grid_pattern"));
@@ -575,7 +615,7 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
   switch(key){
    case "Canvas_Render3":return tileDetailDialog();
    case "Map_Box_TxtSize":return mapAppearanceDialog(false);
-   case "Canvas_Grds":return gridAppearanceDialog();
+   case "Canvas_Grds":return canvasGridDialog();
    case "Canvas_LPAction":return longPressOptionsDialog();
    case "Zoom_Ctrl_Type":return canvasZoomDialog();
    default:throw new IllegalArgumentException(key);

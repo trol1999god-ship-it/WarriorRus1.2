@@ -5,4 +5,7 @@
     <item type="id" name="canvas_grid_labels" />
     <item type="id" name="canvas_panel_size" />
     <item type="id" name="canvas_panel_color" />
+    <item type="id" name="canvas_grid_low" />
+    <item type="id" name="canvas_grid_medium" />
+    <item type="id" name="canvas_grid_high" />
 </resources>

@@ -629,6 +629,21 @@ public final class MapAndroidChecks extends Instrumentation {
    clickDescription("Карты");click("Опции");click("Настройки");
    click("Масштабирование жестом");waitForIdleSync();
    check(activity.getPreferences(0).getBoolean("zoom_pinch",true)==pinch,"reopened category preserves gesture selection");
+   int density=activity.getPreferences(0).getInt("grid_density",1);
+   boolean labels=activity.getPreferences(0).getBoolean("grid_minor_labels",true);
+   click("Вид координатных сеток");waitText("Уровень плотности");
+   click("Высокий");waitForIdleSync();
+   check(activity.getPreferences(0).getInt("grid_density",1)==2,"reference grid density is saved immediately");
+   click("Отобразить надписи на вспомогательных линиях");waitForIdleSync();
+   check(activity.getPreferences(0).getBoolean("grid_minor_labels",true)!=labels,"reference minor labels save immediately");
+   sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK);
+   click("Вид координатных сеток");waitText("Уровень плотности");
+   android.view.accessibility.AccessibilityNodeInfo high=waitText("Высокий");
+   check(high.isCheckable()&&high.isChecked(),"grid density survives closing the editor");
+   String[] densities={"Низкий","Средний","Высокий"};
+   click(densities[density]);click("Отобразить надписи на вспомогательных линиях");
+   click("Закрыть");
+
    sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK);
 
   }finally{
