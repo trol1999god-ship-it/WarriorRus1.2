@@ -615,6 +615,22 @@ public final class MapAndroidChecks extends Instrumentation {
    check(!activity.getPreferences(0).getBoolean("show_map_name",true),"map name switch updates the shared display setting");
    clickDescription("Карты");click("Опции");waitText("Информеры");
    capture("expanded-map-menu");
+   click("Настройки");
+   waitText("Экран");
+   click("Управление масштабом");
+   waitText("Кнопки");
+   sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK);
+   waitText("Экран");
+   boolean pinch=activity.getPreferences(0).getBoolean("zoom_pinch",true);
+   click("Масштабирование жестом");
+   waitForIdleSync();
+   check(activity.getPreferences(0).getBoolean("zoom_pinch",true)!=pinch,"canvas gesture updates the map preference");
+   sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK);
+   clickDescription("Карты");click("Опции");click("Настройки");
+   click("Масштабирование жестом");waitForIdleSync();
+   check(activity.getPreferences(0).getBoolean("zoom_pinch",true)==pinch,"reopened category preserves gesture selection");
+   sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK);
+
   }finally{
    if(activity!=null){Activity owner=activity;runOnMainSync(owner::finish);}
    if(id>0)call(store,"remove",new Class[]{long.class},id);

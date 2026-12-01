@@ -178,12 +178,17 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
      map.zoomFromSlider(bar.getProgress()/10d,true);
     }
    });
-  }else{
+  }
+  if(zoomButtonControlsEnabled()){
    zoomButtons.addView(zoomButton("plus","+",1),new LinearLayout.LayoutParams(width,width));
    zoomButtons.addView(zoomButton("minus","−",-1),new LinearLayout.LayoutParams(width,width));
   }
  }
 
+ private boolean zoomButtonControlsEnabled(){
+  SharedPreferences prefs=getPreferences(0);
+  return prefs.getBoolean("zoom_buttons",!prefs.getBoolean("zoom_slider",false));
+ }
  private ImageButton zoomButton(String icon, String label, int step) {
   ImageButton button=MapHud.button(this,icon,label,()->map.step(step));
   button.setEnabled(!mapInputLocked);
@@ -243,14 +248,15 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
     WorkspaceUi.Item.toggle("Предварительная обработка треков",
         getPreferences(0).getBoolean("preprocess_gpx_tracks",false),this::toggleTrackPreprocessing));
  }
- private void longPressOptions(){
+ private void longPressOptions(){WorkspaceUi.showDialog(this,longPressOptionsDialog());}
+ private AlertDialog longPressOptionsDialog(){
   SharedPreferences prefs=getPreferences(0);
-  WorkspaceUi.showDialog(this,new AlertDialog.Builder(this).setTitle("Долгое нажатие на карту")
+  return new AlertDialog.Builder(this).setTitle("Долгое нажатие на карту")
       .setSingleChoiceItems(new String[]{"Контекстное меню","Показать только карту"},
           prefs.getBoolean("long_press_map_only",false)?1:0,(dialog,index)->{
            prefs.edit().putBoolean("long_press_map_only",index==1).apply();
            dialog.dismiss();
-          }).setNegativeButton("Отмена",null));
+          }).setNegativeButton("Отмена",null).create();
  }
 
  private void applyMapOnly(){
@@ -277,10 +283,10 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
           ()->toggleZoomGesture("zoom_pinch",true)),
       WorkspaceUi.Item.toggle("Подгонять масштаб к ближайшему уровню",prefs.getBoolean("zoom_snap",false),
           ()->toggleZoomGesture("zoom_snap",false)),
-      WorkspaceUi.Item.toggle("Быстрые двойные касания",prefs.getBoolean("zoom_double_tap",false),
-          ()->toggleZoomGesture("zoom_double_tap",false)),
-      WorkspaceUi.Item.toggle("Масштабировать кнопками громкости",prefs.getBoolean("zoom_volume",false),
-          ()->toggleZoomGesture("zoom_volume",false)),
+      WorkspaceUi.Item.toggle("Быстрые двойные касания",prefs.getBoolean("zoom_double_tap",true),
+          ()->toggleZoomGesture("zoom_double_tap",true)),
+      WorkspaceUi.Item.toggle("Масштабировать кнопками громкости",prefs.getBoolean("zoom_volume",true),
+          ()->toggleZoomGesture("zoom_volume",true)),
       WorkspaceUi.Item.toggle("Удерживание +/- меняет детализацию",prefs.getBoolean("zoom_hold_detail",false),
           ()->toggleZoomGesture("zoom_hold_detail",false)));
  }
@@ -290,11 +296,46 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
   WorkspaceUi.showDialog(this,new AlertDialog.Builder(this).setTitle("Управление масштабом")
       .setSingleChoiceItems(new String[]{"Кнопки","Слайдер"},prefs.getBoolean("zoom_slider",false)?1:0,
           (dialog,index)->{
-           prefs.edit().putBoolean("zoom_slider",index==1).apply();
+           prefs.edit().putBoolean("zoom_slider",index==1).remove("zoom_buttons").apply();
            rebuildZoomControls();
            if(mapDock!=null)mapDock.layoutControls();
            dialog.dismiss();
           }).setNegativeButton("Отмена",null));
+ }
+
+ private AlertDialog canvasZoomDialog(){
+  SharedPreferences prefs=getPreferences(0);
+  LinearLayout form=coordinateForm();
+  addZoomCheck(form,"Кнопки","zoom_buttons",zoomButtonControlsEnabled());
+  addZoomCheck(form,"Слайдер","zoom_slider",prefs.getBoolean("zoom_slider",false));
+  form.addView(coordinateCaption("Двойное касание карты в одной точке для увеличения масштаба.\nДвойное касание карты в разных точках для уменьшения масштаба."));
+  addZoomCheck(form,"Масштабировать кнопками громкости","zoom_volume",prefs.getBoolean("zoom_volume",true));
+  addZoomCheck(form,"Автоматическая подгонка масштаба к ближайшему уровню при масштабировании жестом или слайдером","zoom_snap",prefs.getBoolean("zoom_snap",false));
+  addZoomCheck(form,"Изменять уровень детализации карты удерживанием кнопок масштабирования +/-","zoom_hold_detail",prefs.getBoolean("zoom_hold_detail",false));
+  ScrollView scroll=new ScrollView(this);
+  scroll.setId(1);
+  scroll.addView(form);
+  return new AlertDialog.Builder(this).setTitle("Управление масштабом").setView(scroll)
+      .setPositiveButton("Закрыть",null).create();
+ }
+ private void addZoomCheck(LinearLayout form,String label,String key,boolean selected){
+  CheckBox box=new CheckBox(this);
+  box.setText(label);
+  box.setChecked(selected);
+  form.addView(box);
+  box.setOnCheckedChangeListener((button,enabled)->{
+   SharedPreferences prefs=getPreferences(0);
+   SharedPreferences.Editor edit=prefs.edit();
+   // Old installations store only the slider flag. Preserve their current buttons choice.
+   if("zoom_slider".equals(key)&&!prefs.contains("zoom_buttons"))
+    edit.putBoolean("zoom_buttons",zoomButtonControlsEnabled());
+   edit.putBoolean(key,enabled).apply();
+   if(map==null)return;
+   if("zoom_slider".equals(key)||"zoom_buttons".equals(key)){
+    rebuildZoomControls();
+    if(mapDock!=null)mapDock.layoutControls();
+   }else applyZoomGestureSettings();
+  });
  }
 
  private void toggleZoomGesture(String key,boolean initial){
@@ -306,7 +347,7 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
  private void applyZoomGestureSettings(){
   SharedPreferences prefs=getPreferences(0);
   map.setZoomGestures(prefs.getBoolean("zoom_pinch",true),prefs.getBoolean("zoom_snap",false),
-      prefs.getBoolean("zoom_double_tap",false));
+      prefs.getBoolean("zoom_double_tap",true));
  }
 
  private void toggleTrackPreprocessing(){
@@ -323,7 +364,8 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
   map.setGridAppearance(prefs.getInt("grid_density",1),prefs.getInt("grid_pattern",0),
     prefs.getBoolean("grid_minor_labels",false));
  }
- private void gridAppearance() {
+ private void gridAppearance(){WorkspaceUi.showDialog(this,gridAppearanceDialog());}
+ private AlertDialog gridAppearanceDialog(){
   SharedPreferences prefs=getPreferences(0);
   LinearLayout form=coordinateForm();
   form.addView(coordinateCaption("Плотность линий"));
@@ -334,15 +376,16 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
   labels.setText("Отобразить надписи на вспомогательных линиях");
   labels.setChecked(prefs.getBoolean("grid_minor_labels",false));
   form.addView(labels);
+  density.setId(1);pattern.setId(2);labels.setId(3);
   ScrollView viewport=new ScrollView(this);
   viewport.addView(form);
-  WorkspaceUi.showDialog(this,new AlertDialog.Builder(this).setTitle("Вид координатных сеток")
+  return new AlertDialog.Builder(this).setTitle("Вид координатных сеток")
    .setView(viewport).setPositiveButton("Сохранить",(dialog,which)->{
      prefs.edit().putInt("grid_density",density.getSelectedItemPosition())
        .putInt("grid_pattern",pattern.getSelectedItemPosition())
        .putBoolean("grid_minor_labels",labels.isChecked()).apply();
-     applyGridAppearance();
-   }).setNegativeButton("Отмена",null));
+     if(map!=null)applyGridAppearance();
+   }).setNegativeButton("Отмена",null).create();
  }
  private Spinner gridChoice(LinearLayout form,String label,String[] choices,int selected) {
   Spinner spinner=new Spinner(this);
@@ -379,25 +422,26 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
      refreshCompassPanel();
     }).setNegativeButton("Отмена",null));
  }
- private void tileDetail(){
+ private void tileDetail(){WorkspaceUi.showDialog(this,tileDetailDialog());}
+ private AlertDialog tileDetailDialog(){
   SharedPreferences prefs=getPreferences(0);
   int selected=Math.max(0,Math.min(2,prefs.getInt("map_tile_detail",0)+1));
-  WorkspaceUi.showDialog(this,new AlertDialog.Builder(this).setTitle("Уровень детализации")
+  return new AlertDialog.Builder(this).setTitle("Уровень детализации")
    .setSingleChoiceItems(new String[]{"Уменьшенная детализация","Стандартная детализация","Повышенная детализация"},selected,(dialog,index)->{
      changeTileDetail(index-1);
      dialog.dismiss();
-   }).setNegativeButton("Отмена",null));
+   }).setNegativeButton("Отмена",null).create();
  }
  private void changeTileDetail(int detail){
   int normalized=Math.max(-1,Math.min(1,detail));
   getPreferences(0).edit().putInt("map_tile_detail",normalized).apply();
-  map.setTileDetail(normalized);
+  if(map!=null)map.setTileDetail(normalized);
  }
 
  @Override public boolean dispatchKeyEvent(KeyEvent event){
   int key=event.getKeyCode();
   if((key==KeyEvent.KEYCODE_VOLUME_UP||key==KeyEvent.KEYCODE_VOLUME_DOWN)
-      &&map!=null&&!busy&&!mapInputLocked&&getPreferences(0).getBoolean("zoom_volume",false)){
+      &&map!=null&&!busy&&!mapInputLocked&&!canvasPreferencesOpen()&&getPreferences(0).getBoolean("zoom_volume",true)){
    if(event.getAction()==KeyEvent.ACTION_DOWN)map.step(key==KeyEvent.KEYCODE_VOLUME_UP?1:-1);
    return true;
   }
@@ -407,30 +451,35 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
  private static final float[] MARKER_SIZES={.8f,1f,1.25f,1.5f};
  private static final int[] MARKER_COLORS={KmlComponentStyle.DEFAULT_COLOR,0xff7edbff,0xffffb438,0xffff7180,0xffb4e88b};
 
- private void mapAppearance(){
+ private void mapAppearance(){WorkspaceUi.showDialog(this,mapAppearanceDialog(true));}
+ private AlertDialog mapAppearanceDialog(boolean markerControls){
   SharedPreferences prefs=getPreferences(0);
   LinearLayout form=coordinateForm();
   form.addView(coordinateCaption("Размер статус-панелей"));
   Spinner size=gridChoice(form,"Размер статус-панелей",new String[]{"Обычный","Средний","Крупный"},prefs.getInt("map_panel_size",0));
   form.addView(coordinateCaption("Цвет фона"));
   Spinner color=gridChoice(form,"Цвет фона",new String[]{"Синий","Светлый","Тёмный"},prefs.getInt("map_panel_color",0));
+  size.setId(1);color.setId(2);
+  LinearLayout markerForm=coordinateForm();
+  if(markerControls)form.addView(markerForm);
   CheckBox borders=new CheckBox(this),shadows=new CheckBox(this);
-  borders.setText("Контуры меток");borders.setChecked(prefs.getBoolean("map_marker_borders",true));form.addView(borders);
-  shadows.setText("Тени от меток");shadows.setChecked(prefs.getBoolean("map_marker_shadows",true));form.addView(shadows);
-  form.addView(coordinateCaption("Размер меток"));
-  Spinner markers=gridChoice(form,"Размер меток",new String[]{"Мелкий","Обычный","Средний","Крупный"},
+  borders.setText("Контуры меток");borders.setChecked(prefs.getBoolean("map_marker_borders",true));markerForm.addView(borders);
+  shadows.setText("Тени от меток");shadows.setChecked(prefs.getBoolean("map_marker_shadows",true));markerForm.addView(shadows);
+  markerForm.addView(coordinateCaption("Размер меток"));
+  Spinner markers=gridChoice(markerForm,"Размер меток",new String[]{"Мелкий","Обычный","Средний","Крупный"},
       prefs.getInt("map_marker_size",1));
-  form.addView(coordinateCaption("Цвет меток"));
-  Spinner markerColor=gridChoice(form,"Цвет меток",new String[]{"По умолчанию","Голубой","Янтарный","Коралловый","Салатовый"},
+  markerForm.addView(coordinateCaption("Цвет меток"));
+  Spinner markerColor=gridChoice(markerForm,"Цвет меток",new String[]{"По умолчанию","Голубой","Янтарный","Коралловый","Салатовый"},
       prefs.getInt("map_marker_color",0));
   ScrollView scroll=new ScrollView(this);scroll.addView(form);
-  WorkspaceUi.showDialog(this,new AlertDialog.Builder(this).setTitle("Стиль статус-панелей")
+  return new AlertDialog.Builder(this).setTitle("Стиль статус-панелей")
    .setView(scroll).setPositiveButton("Сохранить",(dialog,which)->{
-    prefs.edit().putInt("map_panel_size",size.getSelectedItemPosition()).putInt("map_panel_color",color.getSelectedItemPosition())
-       .putInt("map_marker_size",markers.getSelectedItemPosition()).putInt("map_marker_color",markerColor.getSelectedItemPosition())
-       .putBoolean("map_marker_borders",borders.isChecked()).putBoolean("map_marker_shadows",shadows.isChecked()).apply();
-    applyMapAppearance();
-   }).setNegativeButton("Отмена",null));
+    SharedPreferences.Editor edit=prefs.edit().putInt("map_panel_size",size.getSelectedItemPosition()).putInt("map_panel_color",color.getSelectedItemPosition());
+    if(markerControls)edit.putInt("map_marker_size",markers.getSelectedItemPosition()).putInt("map_marker_color",markerColor.getSelectedItemPosition())
+       .putBoolean("map_marker_borders",borders.isChecked()).putBoolean("map_marker_shadows",shadows.isChecked());
+    edit.apply();
+    if(map!=null)applyMapAppearance();
+   }).setNegativeButton("Отмена",null).create();
  }
  private android.graphics.drawable.Drawable statusBackground(int theme){
   if(theme==0)return WorkspaceUi.panel(this);
@@ -485,7 +534,8 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
   int mask = View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
     | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY;
   int flags = window.getDecorView().getSystemUiVisibility() & ~mask;
-  if(mapOnly)flags|=View.SYSTEM_UI_FLAG_FULLSCREEN|View.SYSTEM_UI_FLAG_HIDE_NAVIGATION|View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY;
+  if(canvasPreferencesOpen())mainMenuOpen=true;
+  if(mapOnly&&!mainMenuOpen)flags|=View.SYSTEM_UI_FLAG_FULLSCREEN|View.SYSTEM_UI_FLAG_HIDE_NAVIGATION|View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY;
   else if (!mainMenuOpen && screenOption(preferences, 0)) {
    flags |= View.SYSTEM_UI_FLAG_FULLSCREEN;
    if (screenOption(preferences, 1))
@@ -495,6 +545,38 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
   if(mapDock!=null)mapDock.setNavigationHidden((flags&View.SYSTEM_UI_FLAG_HIDE_NAVIGATION)!=0);
  }
  private void compositionFont(View view){WorkspaceUi.applyFont(this,view);}
+ private boolean canvasPreferencesOpen(){
+  return getFragmentManager().findFragmentByTag(CanvasPreferences.TAG)!=null;
+ }
+ private void openCanvasPreferences(){
+  if(!canvasPreferencesOpen())getFragmentManager().beginTransaction()
+      .add(android.R.id.content,new CanvasPreferences(),CanvasPreferences.TAG)
+      .addToBackStack(CanvasPreferences.TAG).commit();
+ }
+ void setCanvasPreferencesVisible(boolean visible){
+  if(root!=null)root.setVisibility(visible?View.INVISIBLE:View.VISIBLE);
+  applyMapScreenOptions(visible);
+ }
+ void applyCanvasGesture(String key,boolean enabled){
+  getPreferences(0).edit().putBoolean(key,enabled).apply();
+  if(map==null)return;
+  switch(key){
+   case "zoom_pinch":applyZoomGestureSettings();break;
+   case "rotate_map_touch":map.setManualRotation(enabled);break;
+   case "map_pitch":map.setPitchEnabled(enabled);break;
+   default:throw new IllegalArgumentException(key);
+  }
+ }
+ AlertDialog canvasEditor(String key){
+  switch(key){
+   case "Canvas_Render3":return tileDetailDialog();
+   case "Map_Box_TxtSize":return mapAppearanceDialog(false);
+   case "Canvas_Grds":return gridAppearanceDialog();
+   case "Canvas_LPAction":return longPressOptionsDialog();
+   case "Zoom_Ctrl_Type":return canvasZoomDialog();
+   default:throw new IllegalArgumentException(key);
+  }
+ }
  private void mapsMenu(){
   SharedPreferences prefs=getPreferences(0);
   boolean cacheOnly=!OnlineMapSettings.network(this);
@@ -506,6 +588,7 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
     item("Кеш / онлайн",this::onlineSettings),
     item("Экспорт кеша MBTiles",()->{if(canLeave()){refreshMapOnResume=true;startActivity(new Intent(this,CacheExportActivity.class).putExtra("project",projectId));}}),
     WorkspaceUi.Item.section("Опции"),
+    item("Настройки",this::openCanvasPreferences),
     WorkspaceUi.Item.toggle("Использовать только сохранённый кэш карты",cacheOnly,()->setCacheOnly(!cacheOnly)),
     WorkspaceUi.Item.section("Информеры"),
     WorkspaceUi.Item.toggle("Название карты",prefs.getBoolean("show_map_name",true),
@@ -1159,7 +1242,7 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
   WorkspaceUi.showDialog(this,new AlertDialog.Builder(this).setMessage("Выйти из приложения?")
     .setPositiveButton("Выйти",(dialog,which)->finish()).setNegativeButton("Отмена",null));
  }
- public void onBackPressed(){if(mapOnly){mapOnly=false;applyMapOnly();return;}if(map!=null&&map.drawingType()!=null)discardDrawing(true);else requestMapExit();}
+ public void onBackPressed(){if(canvasPreferencesOpen()){getFragmentManager().popBackStackImmediate();applyMapScreenOptions(false);return;}if(mapOnly){mapOnly=false;applyMapOnly();return;}if(map!=null&&map.drawingType()!=null)discardDrawing(true);else requestMapExit();}
  protected void onSaveInstanceState(Bundle state){
   state.putBoolean("map_input_locked",mapInputLocked);
   state.putBoolean("map_only",mapOnly);
