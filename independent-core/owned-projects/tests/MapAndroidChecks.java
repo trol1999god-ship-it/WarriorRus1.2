@@ -1332,8 +1332,36 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
    clickDescription("Ориентирование");click("Барометр");waitText("Барометр");
    clickDescription("Давление");click("Миллиметры ртутного столба");
    check(prefs.getInt("unit",-1)==1,"pressure units saved");
-   click("Закрыть");
    Class<?> math=context.getClassLoader().loadClass("org.rabochaya.projects.BarometerDialog");
+   Field barometerField=activity.getClass().getDeclaredField("barometer");
+   barometerField.setAccessible(true);
+   Object barometer=barometerField.get(activity);
+   Field pressure=math.getDeclaredField("pressure");
+   pressure.setAccessible(true);
+   Field calibrate=math.getDeclaredField("calibrate");
+   calibrate.setAccessible(true);
+   android.widget.Button calibrateButton=(android.widget.Button)calibrate.get(barometer);
+   runOnMainSync(()->{
+    try{pressure.setDouble(barometer,900d);}
+    catch(IllegalAccessException error){throw new IllegalStateException(error);}
+    calibrateButton.setEnabled(true);
+   });
+   click("Калибровать");
+   waitText("Для получения точных показаний барометр необходимо откалибровать.");
+   waitText("и введите значение высоты в качестве эталонного.");
+   String[] elevationHint={null};
+   runOnMainSync(()->{
+    List<android.widget.EditText> fields=new ArrayList<>();
+    collectInputs(activeDialogRoot(),fields);
+    if(fields.size()==1)elevationHint[0]=fields.get(0).getHint().toString();
+   });
+   check("Текущая высота".equals(elevationHint[0]),"barometer calibration uses the reference elevation hint");
+   mapEvidence("barometer-calibration","after","Калибровать","reference instructions and elevation field");
+   inputs("1200");
+   float previousBaseline=prefs.getFloat("sea_level_hpa",0);
+   click("Отмена");
+   check(prefs.getFloat("sea_level_hpa",0)==previousBaseline,"cancelled reference calibration text flow leaves baseline unchanged");
+   click("Закрыть");
    Method convert=math.getDeclaredMethod("convert",double.class,int.class);convert.setAccessible(true);
    check(Math.abs((Double)convert.invoke(null,1013.25,1)-760)<.01,"standard atmosphere converts to 760 mmHg");
    check(Math.abs((Double)convert.invoke(null,1013.25,0)-1013.25)<.01
@@ -1571,7 +1599,18 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
    waitText("Формат местоположения");
    waitText("Доп. формат местоположения");
    mapEvidence("coordinate-formats","before","Настройки координат центра","coordinate format dialog opened");
-   clickDescription("Основной формат координат");click("MGRS · WGS 84");clickDescription("Дополнительный формат координат");click("WGS 84 · градусы, минуты, секунды");click("Сохранить");check(settings.getInt("primary",-1)==4&&settings.getInt("secondary",-1)==2,"UI persists both coordinate formats");waitText("MGRS:");waitText("55°45′00.00″ N");double[] viewport=(double[])call(map(),"viewport",new Class[]{});check(Math.abs(viewport[0]-wx)<1e-10&&Math.abs(viewport[1]-wy)<1e-10,"changing coordinate formats does not move map");
+   clickDescription("Основной формат координат");
+   waitText("Широта/Долгота (Град.)");
+   waitText("Широта/Долгота (Град. Мин.)");
+   waitText("Широта/Долгота (Град. Мин. Сек.)");
+   mapEvidence("primary-location-formats","after","Основной формат координат","reference WGS 84 labels in primary list");
+   click("MGRS · WGS 84");
+   clickDescription("Дополнительный формат координат");
+   waitText("Широта/Долгота (Град.)");
+   waitText("Широта/Долгота (Град. Мин.)");
+   waitText("Широта/Долгота (Град. Мин. Сек.)");
+   mapEvidence("secondary-location-formats","after","Дополнительный формат координат","reference WGS 84 labels in secondary list");
+   click("Широта/Долгота (Град. Мин. Сек.)");click("Сохранить");check(settings.getInt("primary",-1)==4&&settings.getInt("secondary",-1)==2,"UI persists both coordinate formats");waitText("MGRS:");waitText("55°45′00.00″ N");double[] viewport=(double[])call(map(),"viewport",new Class[]{});check(Math.abs(viewport[0]-wx)<1e-10&&Math.abs(viewport[1]-wy)<1e-10,"changing coordinate formats does not move map");
    final Activity first=activity;runOnMainSync(new Runnable(){public void run(){first.finish();}});waitForIdleSync();activity=startActivitySync(intent);waitText("MGRS:");waitText("55°45′00.00″ N");check(settings.getInt("primary",-1)==4,"format survives activity reopen");
    double markerX=(Double)staticCall("MapMath","x",new Class[]{double.class},10.0);
    double markerY=(Double)staticCall("MapMath","y",new Class[]{double.class},10.0);

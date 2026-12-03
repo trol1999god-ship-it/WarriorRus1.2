@@ -113,10 +113,10 @@ final class BarometerDialog implements SensorEventListener {
         final double reference=pressure;
         EditText input=new EditText(owner);
         input.setSingleLine(true);
-        input.setHint("Текущая высота, м");
+        input.setHint("Текущая высота");
         input.setInputType(InputType.TYPE_CLASS_NUMBER|InputType.TYPE_NUMBER_FLAG_DECIMAL|InputType.TYPE_NUMBER_FLAG_SIGNED);
         calibration=new AlertDialog.Builder(owner).setTitle("Калибровать")
-            .setMessage("Введите известную высоту в метрах.")
+            .setMessage("Для получения точных показаний барометр необходимо откалибровать.\nВстаньте на каком-либо заранее известном возвышенном месте (можно использовать GNSS высоту) и введите значение высоты в качестве эталонного.")
             .setView(input).setPositiveButton("Сохранить",null).setNegativeButton("Отмена",null).create();
         calibration.setOnShowListener(ignored->calibration.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(view->{
             try{

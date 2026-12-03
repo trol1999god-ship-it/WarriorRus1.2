@@ -3,6 +3,13 @@ import android.content.*;
 /** Shared coordinate presentation only; project XML always remains WGS84. */
 public final class CoordinateSettings {
  private CoordinateSettings(){}
+ static String[] locationFormatNames(){
+  String[] names=Coordinates.names();
+  names[Coordinates.DD]="Широта/Долгота (Град.)";
+  names[Coordinates.DM]="Широта/Долгота (Град. Мин.)";
+  names[Coordinates.DMS]="Широта/Долгота (Град. Мин. Сек.)";
+  return names;
+ }
  public static SharedPreferences prefs(Context context){return context.getSharedPreferences("coordinate-display",0);}
  public static int primary(Context context){return valid(prefs(context).getInt("primary",Coordinates.DD),Coordinates.DD);}
  public static int secondary(Context context){return valid(prefs(context).getInt("secondary",Coordinates.UTM),Coordinates.UTM);}

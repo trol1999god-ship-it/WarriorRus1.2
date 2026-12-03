@@ -8,6 +8,23 @@
     "sha256_status": "VERIFIED"
   },
   "evidence": {
+    "location_formats_and_barometer": {
+      "reference_evidence": "RESOURCE_STRINGS",
+      "location_formats": [
+        "settings_display_location_wgs84_degree",
+        "settings_display_location_wgs84_minute",
+        "settings_display_location_wgs84_second"
+      ],
+      "barometer_calibration": [
+        "barometer_calibrate_text",
+        "barometer_calibrate_elevation"
+      ],
+      "reference_frame_pair": "OPEN",
+      "qa_scenarios": [
+        "coordinates",
+        "barometer"
+      ]
+    },
     "explorer_empty_folder": {
       "resource_id": "core_explorer_cell_empty",
       "reference_text": "Папка пуста.",
