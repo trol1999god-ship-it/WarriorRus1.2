@@ -16,6 +16,18 @@
         "https://github.com/trol1999god-ship-it/WarriorRus1.2/actions/runs/46765571377"
       ],
       "android_tests_rerun": false,
+      "current_ci": {
+        "source_commit": "4b3d1e953ff37743a9b61ad0f85b96dc2691b123",
+        "url": "https://github.com/trol1999god-ship-it/WarriorRus1.2/actions/runs/47190564138",
+        "coordinates_assertions": {
+          "api23": 147,
+          "api35": 147
+        },
+        "launcher_compact_status": "FAILED",
+        "launcher_compact_observation": "При 290 dp, 13 px и области текста 226 px суффикс z18.0 переносится, давая четыре строки.",
+        "reference_caption_evidence": "RESOURCE_STRINGS_AND_QA_UI_XML",
+        "reference_frame_pair": "OPEN"
+      },
       "launcher_open": {
         "api23": "Отказ проверки ширины свёрнутого дока или высоты карты.",
         "api35": "Отказ проверки трёх строк табло при ширине 290 dp.",

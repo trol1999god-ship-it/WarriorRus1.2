@@ -10,6 +10,8 @@
 
 Локально прошли JVM-проверки, сборка APK приложения и инструментации, проверка подписей v1/v2/v3 и аудит privacy для APK. QA-профиль `development-nondebug`, пакет `org.rabochaya.karta`, minSdk 23. SHA-256 подписанного APK `ac30564a129900117b3002eeab458f4926a764f77bfd19f134c34f6703548348`. Целевой профиль CI `compact-coordinates-qa` проверяет `launcher` и `coordinates` на API 23 и 35.
 
+На `4b3d1e9` сценарий `coordinates` прошёл по 147 проверок на API 23 и 35. Кадры и UI XML подтверждают дословные подписи и их порядок в QA. `launcher` на обоих API дошёл до окна 290 dp и остановился на проверке трёх строк. При шрифте 13 px и ширине текста 226 px суффикс `z18.0` переносится, давая четыре строки. Широкое состояние API 35 снято при 720×900 px и 160 dpi. [CI #356](https://github.com/trol1999god-ship-it/WarriorRus1.2/actions/runs/47190564138)
+
 ## История — 1 декабря 2026
 
 Падение launcher API35 установлено по сохранённому logcat из 46550941818, восстановленному в evidence-only 46763534949. Причина — AssertionError «zoom out and shortcuts share the bottom inset» на UI-потоке. MapDock сдвигал dock на stableInsetBottom при скрытой навигации, а zoom оставался у края. Исправлен общий нижний отступ zoom/dock и положение индикатора ошибки. Bounds-проверка теперь выполняет assertions на instrumentation-потоке; компактный режим учитывает фактический stable inset. Нужно подтвердить reference-detail CI на API23/35/37, включая исправленное ожидание float-zoom в tiledetail.
