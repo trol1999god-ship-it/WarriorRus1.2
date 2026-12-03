@@ -65,7 +65,7 @@ public final class ObjectManagerActivity extends Activity {
  private final class Pane {
   final LinearLayout body;
   final Button heading;
-  final TextView breadcrumb;
+  final TextView breadcrumb,emptyFolder;
   final ListView files;
   final Rows cells;
   final boolean right;
@@ -85,7 +85,16 @@ public final class ObjectManagerActivity extends Activity {
    files.setFastScrollEnabled(viewPrefs().getBoolean(FAST_SCROLL,false));
    cells=new Rows(this);
    files.setAdapter(cells);
-   body.addView(files,new LinearLayout.LayoutParams(-1,0,1));
+   FrameLayout content=new FrameLayout(ObjectManagerActivity.this);
+   body.addView(content,new LinearLayout.LayoutParams(-1,0,1));
+   content.addView(files,new FrameLayout.LayoutParams(-1,-1));
+   emptyFolder=new TextView(ObjectManagerActivity.this);
+   emptyFolder.setText("Папка пуста.");
+   emptyFolder.setVisibility(View.GONE);
+   content.addView(emptyFolder,new FrameLayout.LayoutParams(-1,-2));
+  }
+  void showEmptyFolder(boolean empty, ObjectListing.Options viewOptions){
+   emptyFolder.setVisibility(empty&&!viewOptions.filtered()?View.VISIBLE:View.GONE);
   }
  }
  private Pane activePane(){return rightActive?rightPane:leftPane;}
@@ -136,6 +145,7 @@ public final class ObjectManagerActivity extends Activity {
  }
  private void renderPanes(){
   updatePaneControls();
+  activePane().showEmptyFolder(visible.isEmpty(),viewOptions);
   if(!dual)return;
   Pane other=otherPane();
   if(!expected.equals(other.revision)){
@@ -165,6 +175,7 @@ public final class ObjectManagerActivity extends Activity {
    pane.heading.setTypeface(WorkspaceUi.font(this),pane==activePane()?android.graphics.Typeface.BOLD:android.graphics.Typeface.NORMAL);
    pane.heading.setSelected(pane==activePane());
   }
+  other.showEmptyFolder(other.contents.isEmpty(),other.options);
   other.cells.notifyDataSetChanged();
  }
  private TextView breadcrumbView(Runnable action){

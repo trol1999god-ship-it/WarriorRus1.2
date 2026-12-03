@@ -8,6 +8,14 @@
     "sha256_status": "VERIFIED"
   },
   "evidence": {
+    "explorer_empty_folder": {
+      "resource_id": "core_explorer_cell_empty",
+      "reference_text": "Папка пуста.",
+      "scope": "Объектный проводник: один список и отдельное пустое состояние двух панелей.",
+      "reference_caption_evidence": "RESOURCE_STRINGS",
+      "reference_frame_pair": "OPEN",
+      "qa_scenario": "explorerpanes"
+    },
     "map_hud_reference_evidence": {
       "source_commit": "1919ba61279f04dde900180bcc767f6f56e947f9",
       "source_ci": "https://github.com/trol1999god-ship-it/WarriorRus1.2/actions/runs/46763889979",

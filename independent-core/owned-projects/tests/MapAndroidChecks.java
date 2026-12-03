@@ -714,6 +714,8 @@ public final class MapAndroidChecks extends Instrumentation {
    clickDescription("Открыть · QA_A");
    clickDescription("Открыть · QA_B");
    check((Boolean)managerField("rightActive")&&"1".equals(managerField("folder")),"second pane owns its folder");
+   check(waitText("Папка пуста.")!=null,"empty destination shows the reference caption");
+   mapEvidence("explorer-empty-dual","after","Открыть · QA_B","empty destination beside populated source");
    click("Откуда · QA_A");
    click("QA_ITEM");
    click("Копировать →");
@@ -726,6 +728,9 @@ public final class MapAndroidChecks extends Instrumentation {
    click("Вставить");
    geometryReady();
    check((Boolean)managerField("rightActive")&&managerKeys("visible").size()==1,"copy appears in the destination pane");
+   waitForIdleSync();
+   check(find(getUiAutomation().getRootInActiveWindow(),"Папка пуста.",true)==null,
+      "the empty caption clears when copying populates the destination");
    click("Откуда · QA_A");
    check(managerKeys("visible").size()==1&&"0".equals(managerField("folder")),"copy retains original source and path");
    click("Куда · QA_B");
@@ -740,6 +745,20 @@ public final class MapAndroidChecks extends Instrumentation {
    capture("explorer-two-panes");
    click("1 список");
    check(!(Boolean)managerField("dual")&&"0".equals(managerField("folder")),"single list retains left folder");
+   setListingForm("QA_NO_MATCH",0,0,0,false,false);
+   check(managerKeys("visible").isEmpty(),"search has no matches in the populated folder");
+   waitForIdleSync();
+   check(find(getUiAutomation().getRootInActiveWindow(),"Папка пуста.",true)==null,
+      "filtered results do not describe the folder as empty");
+   resetListing();
+   click("Вверх");
+   openManagerFolder("QA_B");
+   check(waitText("Папка пуста.")!=null,"single list shows the same empty folder caption");
+   mapEvidence("explorer-empty-single","after","Открыть · QA_B","empty folder in single list");
+   click("Вверх");
+   waitForIdleSync();
+   check(find(getUiAutomation().getRootInActiveWindow(),"Папка пуста.",true)==null,
+      "returning to the populated root clears the empty caption");
   }finally{
    if(activity!=null){Activity owner=activity;runOnMainSync(owner::finish);}
    if(id>0)call(store,"remove",new Class[]{long.class},id);
