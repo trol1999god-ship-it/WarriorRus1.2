@@ -8,6 +8,16 @@
     "sha256_status": "VERIFIED"
   },
   "evidence": {
+    "catalog_source_actions": {
+      "reference_evidence": "RESOURCE_STRINGS",
+      "resource_ids": [
+        "maps_context_menu_layer",
+        "maps_online_clear_data",
+        "maps_online_clear_data_confirm"
+      ],
+      "reference_frame_pair": "OPEN",
+      "qa_scenario": "catalogscreen"
+    },
     "location_formats_and_barometer": {
       "reference_evidence": "RESOURCE_STRINGS",
       "location_formats": [

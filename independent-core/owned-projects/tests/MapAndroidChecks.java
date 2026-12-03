@@ -2534,7 +2534,26 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
   ActivityMonitor monitor=addMonitor("org.rabochaya.projects.MapCatalogActivity",null,false);runOnMainSync(new Runnable(){public void run(){activity.recreate();}});Activity reopened=waitForMonitorWithTimeout(monitor,45000);removeMonitor(monitor);check(reopened!=null,"catalogue recreates after configuration change");activity=reopened;waitText("Кеш: 1 тайлов");check(getTargetContext().getSharedPreferences("catalog-ui",0).getBoolean("expanded_ESRI Community Maps",false),"expanded groups survive activity recreation");
   clickDescription("Действия каталога");click("Показать только карты с кешем");waitText("Показаны карты с сохранёнными тайлами");check(findDescription(getUiAutomation().getRootInActiveWindow(),"Google Maps")==null,"cached-only filter hides group without cache");check(findDescription(getUiAutomation().getRootInActiveWindow(),"ESRI Community Maps")!=null,"cached-only filter retains cached group");
   clickDescription("Действия каталога");click("Свернуть все группы");check(findDescription(getUiAutomation().getRootInActiveWindow(),"Действия: ESRI — спутник")==null,"collapse all hides cards without removing data");clickDescription("ESRI Community Maps");waitText("Кеш: 1 тайлов");clickDescription("Действия: ESRI — спутник");click("Сведения об источнике");waitText("Масштабы:");click("Закрыть");check(requests.get()==before,"details and cache filter stay offline");capture("catalogscreen-restored");
+  clickDescription("Действия: ESRI — спутник");
+  waitText("Очистить кэш");
+  mapEvidence("catalog-cache-action","after","Действия: ESRI — спутник","reference cache action");
+  click("Очистить кэш");
+  waitText("Удалить все сохранённые данные этой карты?");
+  mapEvidence("catalog-cache-confirmation","after","Очистить кэш","reference confirmation text");
+  click("Отмена");
+  waitText("Кеш: 1 тайлов");
+  cache=onlineCache(imagery);
+  try{check(((long[])call(cache,"stats",new Class[]{}))[0]==1,"cancelling cache clear preserves tile data");}
+  finally{call(cache,"close",new Class[]{});}
   clickDescription("ESRI — спутник");waitForIdleSync();check("ESRI_WORLD_IMAGERY".equals(getTargetContext().getSharedPreferences("online-map",0).getString("catalog","")),"map card selects original source identifier");check(requests.get()==before,"selection alone in catalogue does not download tiles");
+  activity=startActivitySync(new Intent(intent).putExtra("layer_pick",true));
+  waitText("Кеш: 1 тайлов");
+  clickDescription("Действия: ESRI — спутник");
+  waitText("Добавить как слой");
+  mapEvidence("catalog-layer-action","after","Действия: ESRI — спутник","reference action in the layer picker");
+  click("Отмена");
+  clickDescription("Закрыть онлайн-карты");
+  check(requests.get()==before,"returning from layer source actions stays offline");
   final Activity panel=startActivitySync(new Intent().setClassName(getTargetContext().getPackageName(),"org.rabochaya.projects.OnlineMapActivity").putExtra("project",project).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));activity=panel;monitor=addMonitor("org.rabochaya.projects.MapCatalogActivity",null,false);click("Все исходные карты и наборы");activity=waitForMonitorWithTimeout(monitor,45000);removeMonitor(monitor);check(activity!=null,"cache screen opens restored catalogue");waitText("Кеш: 1 тайлов");clickDescription("Действия: ESRI — спутник");monitor=addMonitor("org.rabochaya.projects.CacheExportActivity",null,false);click("Экспорт кеша MBTiles");final Activity exporter=waitForMonitorWithTimeout(monitor,45000);removeMonitor(monitor);check(exporter!=null,"card export action reaches actual exporter");activity=exporter;check(!waitText("Сохранить MBTiles").isEnabled(),"restricted source visibly blocks the file picker");check(requests.get()==before,"export action opening has no network side effects");cache=onlineCache(imagery);check(((long[])call(cache,"stats",new Class[]{}))[0]==1,"catalogue actions preserve cached tile");call(cache,"close",new Class[]{});runOnMainSync(new Runnable(){public void run(){exporter.finish();panel.finish();}});
   allDnsFailure=true;
   activity=startActivitySync(new Intent().setClassName(getTargetContext().getPackageName(),
