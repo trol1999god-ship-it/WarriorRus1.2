@@ -14,7 +14,22 @@
       "scope": "Объектный проводник: один список и отдельное пустое состояние двух панелей.",
       "reference_caption_evidence": "RESOURCE_STRINGS",
       "reference_frame_pair": "OPEN",
-      "qa_scenario": "explorerpanes"
+      "qa_scenario": "explorerpanes",
+      "qa_result": {
+        "source_commit": "d0f14047ddf5269a523e51aac785f008d6bcdff4",
+        "url": "https://github.com/trol1999god-ship-it/WarriorRus1.2/actions/runs/47196573419",
+        "assertions": {
+          "api23": 40,
+          "api35": 40,
+          "api37": 40
+        },
+        "frame_sizes_px": {
+          "api23": "320×640",
+          "api35": "720×900",
+          "api37": "720×900"
+        },
+        "caption_confirmed_in_qa_xml": true
+      }
     },
     "map_hud_reference_evidence": {
       "source_commit": "1919ba61279f04dde900180bcc767f6f56e947f9",
