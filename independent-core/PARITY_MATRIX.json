@@ -8,6 +8,21 @@
     "sha256_status": "VERIFIED"
   },
   "evidence": {
+    "map_hud_reference_evidence": {
+      "source_commit": "1919ba61279f04dde900180bcc767f6f56e947f9",
+      "source_ci": "https://github.com/trol1999god-ship-it/WarriorRus1.2/actions/runs/46763889979",
+      "evidence_only_ci": [
+        "https://github.com/trol1999god-ship-it/WarriorRus1.2/actions/runs/46763534949",
+        "https://github.com/trol1999god-ship-it/WarriorRus1.2/actions/runs/46765571377"
+      ],
+      "android_tests_rerun": false,
+      "launcher_open": {
+        "api23": "Отказ проверки ширины свёрнутого дока или высоты карты.",
+        "api35": "Отказ проверки трёх строк табло при ширине 290 dp.",
+        "api37": "Отказ проверки трёх строк табло при ширине 290 dp, подтверждён logcat сохранённого архива."
+      },
+      "reference_scope": "Подписи двух форматов сверены по строковым ресурсам. Парные кадры открытого табло, свёрнутого дока и диалога форматов на Fold5 требуются."
+    },
     "baseline_ci": "https://github.com/trol1999god-ship-it/WarriorRus1.2/actions/runs/44913000694",
     "fold5_owner_capture": "https://chatgpt.com/library?file_id=libfile_5d56799011288191b2165449d7745a51&account_id=personal",
     "current_ci": "https://github.com/trol1999god-ship-it/WarriorRus1.2/actions/runs/44915066071",
@@ -795,8 +810,8 @@
         "maps_submenu_favorites_title": "Карты → Избранные карты и наборы карт",
         "orientation_submenu_title": "Ориентирование",
         "orientation_submenu_compass": "Ориентирование → Компас",
-        "settings_display_location_title": "Настройки координат → Основной формат",
-        "settings_display_location_secondary_title": "Настройки координат → Дополнительный формат",
+        "settings_display_location_title": "Настройки координат → Формат местоположения",
+        "settings_display_location_secondary_title": "Настройки координат → Доп. формат местоположения",
         "core_submenu_title_options": "Меню → Опции: координаты, настройки кэша и информеры",
         "landmarks_submenu_displayed_landmarks": "Метки → Метки на экране → карточка видимого объекта",
         "maps_submenu_display_scale_value": "Карты → Масштаб карты: численный масштаб по центру и плотности экрана"

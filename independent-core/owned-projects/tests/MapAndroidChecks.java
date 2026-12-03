@@ -1548,7 +1548,11 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
    setViewport(.5,.25,11);check(awaitDescription("Масштаб карты: 2 км"),"scale follows the latitude at the centre");
    byte[] before=(byte[])call(call(store,"load",new Class[]{long.class},id),"xml",new Class[]{});
    double wx=(Double)staticCall("MapMath","x",new Class[]{double.class},37.6),wy=(Double)staticCall("MapMath","y",new Class[]{double.class},55.75);setViewport(wx,wy,8);waitText("55.750000, 37.600000");waitText("UTM:");
-   clickDescription("Настройки координат центра");clickDescription("Основной формат координат");click("MGRS · WGS 84");clickDescription("Дополнительный формат координат");click("WGS 84 · градусы, минуты, секунды");click("Сохранить");check(settings.getInt("primary",-1)==4&&settings.getInt("secondary",-1)==2,"UI persists both coordinate formats");waitText("MGRS:");waitText("55°45′00.00″ N");double[] viewport=(double[])call(map(),"viewport",new Class[]{});check(Math.abs(viewport[0]-wx)<1e-10&&Math.abs(viewport[1]-wy)<1e-10,"changing coordinate formats does not move map");
+   clickDescription("Настройки координат центра");
+   waitText("Формат местоположения");
+   waitText("Доп. формат местоположения");
+   mapEvidence("coordinate-formats","before","Настройки координат центра","coordinate format dialog opened");
+   clickDescription("Основной формат координат");click("MGRS · WGS 84");clickDescription("Дополнительный формат координат");click("WGS 84 · градусы, минуты, секунды");click("Сохранить");check(settings.getInt("primary",-1)==4&&settings.getInt("secondary",-1)==2,"UI persists both coordinate formats");waitText("MGRS:");waitText("55°45′00.00″ N");double[] viewport=(double[])call(map(),"viewport",new Class[]{});check(Math.abs(viewport[0]-wx)<1e-10&&Math.abs(viewport[1]-wy)<1e-10,"changing coordinate formats does not move map");
    final Activity first=activity;runOnMainSync(new Runnable(){public void run(){first.finish();}});waitForIdleSync();activity=startActivitySync(intent);waitText("MGRS:");waitText("55°45′00.00″ N");check(settings.getInt("primary",-1)==4,"format survives activity reopen");
    double markerX=(Double)staticCall("MapMath","x",new Class[]{double.class},10.0);
    double markerY=(Double)staticCall("MapMath","y",new Class[]{double.class},10.0);
@@ -1931,13 +1935,22 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
    Field coordinateField=owner.getClass().getDeclaredField("coordinates");
    coordinateField.setAccessible(true);
    android.widget.TextView compactCoordinates=(android.widget.TextView)coordinateField.get(owner);
-   runOnMainSync(()->check(compactCoordinates.getLineCount()==3,
-     "default coordinate formats and height fit on three lines at compact width"));
-   checkMapControlBounds(dock,zoom,status);
    waitText("Карты на экране");
    capture("map-resize-menu-compact");
+   int[] lineCount={0};
+   String[] coordinateLayout={null};
+   runOnMainSync(()->{
+    android.text.Layout layout=compactCoordinates.getLayout();
+    lineCount[0]=compactCoordinates.getLineCount();
+    float[] lineWidths=new float[lineCount[0]];
+    for(int line=0;line<lineWidths.length;line++)lineWidths[line]=layout.getLineWidth(line);
+    coordinateLayout[0]="windowPx="+mapView.getWidth()+" textPx="+compactCoordinates.getTextSize()
+      +" contentPx="+(layout==null?0:layout.getWidth())+" linesPx="+Arrays.toString(lineWidths);
+   });
    runOnMainSync(mapMenu::dismiss);
    capture("map-resize-compact");
+   check(lineCount[0]==3,"default coordinate formats and height fit on three lines at compact width: "+coordinateLayout[0]);
+   checkMapControlBounds(dock,zoom,status);
    runOnMainSync(()->owner.getWindow().setLayout(Math.round(320*density),-1));
    Thread.sleep(350);
    runOnMainSync(()->{
@@ -2120,7 +2133,9 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
  }
  void referenceWorkspaceActions(Context context)throws Exception{
   clickDescription("Меню");click("Опции");click("Координаты центра экрана");
-  waitText("Основной формат");click("Отмена");stableMainMap();
+  waitText("Формат местоположения");
+  waitText("Доп. формат местоположения");
+  click("Отмена");stableMainMap();
 
   clickDescription("Карты");click("Опции");click("Масштаб карты");
   Field scaleField=activity.getClass().getDeclaredField("scaleValue");
