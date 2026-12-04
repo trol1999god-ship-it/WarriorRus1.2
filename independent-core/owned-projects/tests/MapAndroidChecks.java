@@ -2534,17 +2534,25 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
   ActivityMonitor monitor=addMonitor("org.rabochaya.projects.MapCatalogActivity",null,false);runOnMainSync(new Runnable(){public void run(){activity.recreate();}});Activity reopened=waitForMonitorWithTimeout(monitor,45000);removeMonitor(monitor);check(reopened!=null,"catalogue recreates after configuration change");activity=reopened;waitText("Кеш: 1 тайлов");check(getTargetContext().getSharedPreferences("catalog-ui",0).getBoolean("expanded_ESRI Community Maps",false),"expanded groups survive activity recreation");
   clickDescription("Действия каталога");click("Показать только карты с кешем");waitText("Показаны карты с сохранёнными тайлами");check(findDescription(getUiAutomation().getRootInActiveWindow(),"Google Maps")==null,"cached-only filter hides group without cache");check(findDescription(getUiAutomation().getRootInActiveWindow(),"ESRI Community Maps")!=null,"cached-only filter retains cached group");
   clickDescription("Действия каталога");click("Свернуть все группы");check(findDescription(getUiAutomation().getRootInActiveWindow(),"Действия: ESRI — спутник")==null,"collapse all hides cards without removing data");clickDescription("ESRI Community Maps");waitText("Кеш: 1 тайлов");clickDescription("Действия: ESRI — спутник");click("Сведения об источнике");waitText("Масштабы:");click("Закрыть");check(requests.get()==before,"details and cache filter stay offline");capture("catalogscreen-restored");
+  File imageryCache=new File(directory,imagery.getClass().getField("id").get(imagery)+".mbtiles");
+  byte[] beforeCancel=hash(imageryCache);
   clickDescription("Действия: ESRI — спутник");
   waitText("Очистить кэш");
   mapEvidence("catalog-cache-action","after","Действия: ESRI — спутник","reference cache action");
   click("Очистить кэш");
-  waitText("Удалить все сохранённые данные этой карты?");
+  String question="Удалить все сохранённые данные этой карты?";
+  String message=waitText(question).getText().toString();
+  check(question.equals(message.split("\n",2)[0]),"cache confirmation starts with the exact reference question");
   mapEvidence("catalog-cache-confirmation","after","Очистить кэш","reference confirmation text");
   click("Отмена");
   waitText("Кеш: 1 тайлов");
+  check(Arrays.equals(beforeCancel,hash(imageryCache)),"cancelling cache clear preserves identical cache bytes");
   cache=onlineCache(imagery);
-  try{check(((long[])call(cache,"stats",new Class[]{}))[0]==1,"cancelling cache clear preserves tile data");}
-  finally{call(cache,"close",new Class[]{});}
+  try{
+   check((Boolean)call(cache,"contains",new Class[]{int.class,int.class,int.class},3,4,3),
+      "the same cached tile remains at z=3, x=4, y=3");
+  }finally{call(cache,"close",new Class[]{});}
+  check(requests.get()==before,"cancelling cache clear does not fetch another tile");
   clickDescription("ESRI — спутник");waitForIdleSync();check("ESRI_WORLD_IMAGERY".equals(getTargetContext().getSharedPreferences("online-map",0).getString("catalog","")),"map card selects original source identifier");check(requests.get()==before,"selection alone in catalogue does not download tiles");
   activity=startActivitySync(new Intent(intent).putExtra("layer_pick",true));
   waitText("Кеш: 1 тайлов");
