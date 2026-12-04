@@ -16,7 +16,31 @@
         "maps_online_clear_data_confirm"
       ],
       "reference_frame_pair": "OPEN",
-      "qa_scenario": "catalogscreen"
+      "qa_scenario": "catalogscreen",
+      "qa_result": {
+        "source_commit": "7d50e7d61834f1441889e6062378c872d479c8ca",
+        "url": "https://github.com/trol1999god-ship-it/WarriorRus1.2/actions/runs/47394380808",
+        "assertions": {
+          "api23": 60,
+          "api35": 60,
+          "api37": 60
+        },
+        "resource_text_confirmed_in_qa_xml": true,
+        "cache_clear_cancel": {
+          "cache_file_sha256_unchanged": true,
+          "xyz_tile": [
+            4,
+            3,
+            3
+          ],
+          "repeat_requests": 0
+        },
+        "frame_sizes_px": {
+          "api23": "320×640",
+          "api35": "720×900",
+          "api37": "720×900"
+        }
+      }
     },
     "location_formats_and_barometer": {
       "reference_evidence": "RESOURCE_STRINGS",
