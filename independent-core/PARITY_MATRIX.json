@@ -8,11 +8,32 @@
     "sha256_status": "VERIFIED"
   },
   "evidence": {
+    "map_target_context_caption": {
+      "resource_id": "landmarks_context_menu_target_set",
+      "reference_evidence": "RESOURCE_STRINGS",
+      "reference_frame_pair": "OPEN",
+      "reference_behavior": "Требуется сверка состава и доступности команды для пустой карты и выбранного объекта.",
+      "qa_scenario": "maptargetmenu",
+      "qa_ci": "https://github.com/trol1999god-ship-it/WarriorRus1.2/actions/runs/47556233385",
+      "qa_result": {
+        "source_commit": "7c5f2df6937d51ae31ca1e19a4ad4bf0b907a873",
+        "assertions": {
+          "api23": 7,
+          "api35": 7
+        },
+        "caption_confirmed_in_qa_xml": true,
+        "back_preserves_viewport_and_leaves_target_unset": true,
+        "frame_sizes_px": {
+          "api23": "320×640",
+          "api35": "320×640"
+        }
+      }
+    },
     "map_favorites_apply_warning": {
       "resource_id": "maps_favorites_unsaved_list_s",
       "reference_evidence": "RESOURCE_STRINGS",
       "reference_frame_pair": "OPEN",
-      "reference_behavior": "Требуется сверка условий показа предупреждения и предложения сохранить текущую конфигурацию.",
+      "reference_behavior": "Для предложения сохранить текущую конфигурацию подтверждён ресурс maps_favorites_ask_save_list_s. Нужен предикат вызова диалога из v26.1 или два наблюдения с различным состоянием текущей конфигурации.",
       "qa_scenario": "mapapplywarning",
       "qa_ci": "https://github.com/trol1999god-ship-it/WarriorRus1.2/actions/runs/47539235413",
       "qa_result": {
