@@ -11,6 +11,53 @@ final class CompositionPresetChecks {
  Object save(long id,Object library,Object composition,String name)throws Exception{return m.staticCall("MapCompositionSettings","savePreset",new Class[]{Context.class,long.class,m.owned("MapCompositionSettings$PresetsSnapshot"),m.owned("MapCompositionSettings$Snapshot"),String.class},m.getTargetContext(),id,library,composition,name);}
  Object delete(long id,Object library,String name)throws Exception{return m.staticCall("MapCompositionSettings","deletePreset",new Class[]{Context.class,long.class,m.owned("MapCompositionSettings$PresetsSnapshot"),String.class},m.getTargetContext(),id,library,name);}
  void open(String name,String action)throws Exception{m.click("Избранные карты и наборы карт");m.click(name);m.click(action);}
+ void applyWarning()throws Exception{
+  Context context=m.getTargetContext();
+  Object store=m.storeClass.getConstructor(Context.class).newInstance(context);
+  long id=-1;
+  android.app.Activity map=null,manager=null;
+  try{
+   Object doc=m.codec.getMethod("parse",byte[].class).invoke(null,(Object)MapAndroidChecks.XML.getBytes("UTF-8"));
+   id=(Long)m.call(store,"insert",new Class[]{m.codec,String.class},doc,"QA_MAP_PRESET_WARNING");
+   String preset="QA_SAVED_SET";
+   Object original=layers.stored(id);
+   save(id,library(id),original,preset);
+   Object composition=layers.f(original,"composition");
+   String layerId=(String)layers.f(((List)layers.f(composition,"layers")).get(0),"id");
+   Object changed=m.call(composition,"opacity",new Class[]{String.class,int.class},layerId,35);
+   m.staticCall("MapCompositionSettings","save",
+       new Class[]{Context.class,long.class,m.owned("MapCompositionSettings$Snapshot"),m.owned("MapComposition"),boolean.class},
+       context,id,original,changed,false);
+   byte[] before=layers.encoded(changed),presetsBefore=bytes(library(id));
+   map=layers.main(id);manager=layers.manager();
+   open(preset,"Применить набор");
+   m.waitText("Применить набор?");
+   String warning="Конфигурация отображаемых в данный момент карт будет заменена и утеряна.";
+   CharSequence message=m.waitText(warning).getText();
+   m.check(message!=null&&message.toString().startsWith(preset+"\n"+warning),
+       "apply confirmation displays the reference warning for the current unsaved composition");
+   m.mapEvidence("preset-apply-warning","after","Применить набор","reference warning for the unsaved current composition");
+   m.click("Отмена");
+   m.waitText("Использовать композицию слоёв");
+   Object after=layers.stored(id);
+   m.check(Arrays.equals(before,layers.encoded(layers.f(after,"composition")))&&!(Boolean)layers.f(after,"enabled"),
+       "cancel keeps the changed current composition and its disabled state");
+   m.check(Arrays.equals(presetsBefore,bytes(library(id))),"cancel keeps the stored preset");
+   m.mapEvidence("preset-apply-cancel","after","Отмена","returned to unchanged layers");
+   m.click("К карте");m.activity=map;m.stableMainMap();
+  }finally{
+   android.app.Activity layerOwner=manager,mapOwner=map;
+   m.runOnMainSync(()->{
+    if(layerOwner!=null&&!layerOwner.isFinishing())layerOwner.finish();
+    if(mapOwner!=null&&!mapOwner.isFinishing())mapOwner.finish();
+   });
+   if(id>0){
+    m.call(store,"remove",new Class[]{long.class},id);
+    m.staticCall("LocalMapActivity","cleanupDeletedProject",new Class[]{Context.class,long.class},context,id);
+   }
+   m.call(store,"close",new Class[]{});
+  }
+ }
  void run(Object store,long id,long other)throws Exception{try(ManagerVisualChecks.KeyboardScope keyboard=visual.keyboardScope()){runWithKeyboard(store,id,other);}}
  void runWithKeyboard(Object store,long id,long other)throws Exception{Context c=m.getTargetContext();String name="QA_Набор 😀";byte[] original=layers.encoded(layers.model());boolean enabled=(Boolean)layers.f(layers.snapshot(),"enabled");SharedPreferences preferences=c.getSharedPreferences("map-compositions",0);Map<String,?> before=new HashMap<>(preferences.getAll());
   m.click("Избранные карты и наборы карт");m.click("Сохранить в избранные");m.inputs(name);visual.keyboard();visual.snapshot("layers-preset-name",true);m.click("Отмена");m.check(before.equals(preferences.getAll())&&Arrays.equals(original,layers.encoded(layers.model())),"preset name Cancel never creates settings or alters current composition");
