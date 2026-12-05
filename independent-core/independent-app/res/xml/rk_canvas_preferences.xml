@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android">
+    <PreferenceCategory android:key="category_canvas" android:title="Экран">
+        <Preference
+            android:key="Canvas_Render3"
+            android:title="Уровень детализации"
+            android:summary="Выбрать размер карты на экране."
+            android:persistent="false" />
+        <Preference
+            android:key="Map_Box_TxtSize"
+            android:title="Стиль статус-панелей"
+            android:summary="Выбрать размер и цвет фона статус-панелей на карте."
+            android:persistent="false" />
+        <Preference
+            android:key="Canvas_Grds"
+            android:title="Вид координатных сеток"
+            android:summary="Выбрать плотность и стиль отображения координатных сеток на карте."
+            android:persistent="false" />
+        <Preference
+            android:key="Canvas_LPAction"
+            android:title="Долгое нажатие на карту"
+            android:summary="Назначить действие на долгое нажатие."
+            android:persistent="false" />
+        <Preference
+            android:key="Zoom_Ctrl_Type"
+            android:title="Управление масштабом"
+            android:summary="Выбрать инструменты управления масштабом карты."
+            android:persistent="false" />
+        <CheckBoxPreference
+            android:key="Canvas_Multi_Zoom"
+            android:title="Масштабирование жестом"
+            android:summary="Масштабировать карту пальцами."
+            android:defaultValue="true"
+            android:persistent="false" />
+        <CheckBoxPreference
+            android:key="Canvas_Multi_Rotate"
+            android:title="Поворот карты жестом"
+            android:summary="Изменить ориентацию вращением карты пальцами."
+            android:defaultValue="true"
+            android:persistent="false" />
+        <CheckBoxPreference
+            android:key="Canvas_Multi_Pitch"
+            android:title="Перспективный вид карты"
+            android:summary="Изменить угол наклона смещением карты пальцами по вертикали."
+            android:defaultValue="true"
+            android:persistent="false" />
+    </PreferenceCategory>
+</PreferenceScreen>
