@@ -1,0 +1,19 @@
+<resources>
+    <item type="id" name="canvas_zoom_scroll" />
+    <item type="id" name="canvas_grid_density" />
+    <item type="id" name="canvas_grid_pattern" />
+    <item type="id" name="canvas_grid_labels" />
+    <item type="id" name="canvas_panel_size" />
+    <item type="id" name="canvas_panel_color" />
+    <item type="id" name="canvas_grid_low" />
+    <item type="id" name="canvas_grid_medium" />
+    <item type="id" name="canvas_grid_high" />
+    <item type="id" name="canvas_panel_mode_1" />
+    <item type="id" name="canvas_panel_mode_2" />
+    <item type="id" name="canvas_panel_mode_3" />
+    <item type="id" name="canvas_panel_mode_4" />
+    <item type="id" name="canvas_panel_mode_5" />
+    <item type="id" name="canvas_color_field" />
+    <item type="id" name="canvas_color_alpha" />
+    <item type="id" name="canvas_color_scroll" />
+</resources>
