@@ -131,8 +131,8 @@ public final class GeometryEditorActivity extends Activity {
             titles.add("Изменить координаты");operations.add("replace");
             if(!"Point".equals(type)){
                 titles.add("Вставить перед");operations.add("before");titles.add("Вставить после");operations.add("after");
-                if(index>0){titles.add("Выше в списке");operations.add("up");}
-                if(index+1<rows.size()){titles.add("Ниже в списке");operations.add("down");}
+                if(index>0){titles.add("Переместить вверх");operations.add("up");}
+                if(index+1<rows.size()){titles.add("Переместить вниз");operations.add("down");}
                 titles.add("Удалить вершину");operations.add("delete");
                 if(canSplitLine && !dirty() && index>0 && index+1<rows.size()){
                     titles.add("Разделить здесь");operations.add("split");

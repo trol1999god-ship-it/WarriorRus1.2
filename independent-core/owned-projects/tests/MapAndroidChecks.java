@@ -1495,7 +1495,18 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
    byte[] beforeVertices=(byte[])call(doc,"xml",new Class[]{});
    click("Действия");click("Редактировать вершины");click("1. 20.0 10.0 30.0");click("Изменить координаты");inputs("91 0");click("Применить");check(geometryInput().equals("20 10 30\n21 11 40"),"invalid vertex dialog leaves editor input intact");check(find(getUiAutomation().getRootInActiveWindow(),"Применить",true)!=null,"invalid vertex dialog stays open");inputs("22 32 42");click("Применить");check(geometryInput().startsWith("22.0 32.0 42.0"),"selected vertex updated in unsaved text");
    click("Действия");click("Редактировать вершины");click("1. 22.0 32.0 42.0");click("Вставить после");inputs("23 33 43");click("Применить");check(geometryInput().split("\\n").length==3,"vertex insertion adds one row");
-   click("Действия");click("Редактировать вершины");click("2. 23.0 33.0 43.0");click("Выше в списке");check(geometryInput().startsWith("23.0 33.0 43.0"),"vertex move changes ordering");
+   String beforeMove=geometryInput();
+   click("Действия");click("Редактировать вершины");click("2. 23.0 33.0 43.0");
+   AccessibilityNodeInfo moveUp=waitText("Переместить вверх"),moveDown=waitText("Переместить вниз");
+   check("Переместить вверх".contentEquals(moveUp.getText())
+       &&"Переместить вниз".contentEquals(moveDown.getText()),"vertex menu displays both reference move labels");
+   mapEvidence("vertex-move-menu","after","Вершина 2","both move actions in the middle vertex menu");
+   click("Отмена");
+   check(beforeMove.equals(geometryInput()),"cancelling the vertex menu retains unsaved vertex order");
+   mapEvidence("vertex-move-return","after","Отмена","returned to unchanged geometry editor");
+   click("Действия");click("Редактировать вершины");click("2. 23.0 33.0 43.0");
+   click("Переместить вверх");
+   check(geometryInput().startsWith("23.0 33.0 43.0"),"vertex move changes ordering");
    click("Действия");click("Редактировать вершины");click("1. 23.0 33.0 43.0");click("Удалить вершину");click("Отмена");check(geometryInput().split("\\n").length==3,"cancelled deletion retains vertex");
    click("Действия");click("Редактировать вершины");click("1. 23.0 33.0 43.0");click("Удалить вершину");click("Удалить");check(geometryInput().split("\\n").length==2,"confirmed deletion removes selected vertex");check(Arrays.equals(beforeVertices,(byte[])call(call(store,"load",new Class[]{long.class},id),"xml",new Class[]{})),"vertex actions do not commit before save");
    String outerBefore=kmlCoordinate(doc,"qa_outer"),holeBefore=kmlCoordinate(doc,"qa_hole");inputs("22 32 42\n23 33 43\n24 34 44");click("Сохранить");geometryReady();doc=call(store,"load",new Class[]{long.class},id);check(kmlCoordinate(doc,"qa_route").contains("32.0,22.0,42.0"),"route vertices saved to SQLite");check(kmlCoordinate(doc,"qa_outer").equals(outerBefore)&&kmlCoordinate(doc,"qa_hole").equals(holeBefore),"route edit preserves polygon and hole");check(Arrays.equals((byte[])((Map)codec.getField("assets").get(doc)).get("attachments/keep.bin"),new byte[]{7,8,9}),"editing preserves attachment payload");byte[] committed=(byte[])call(doc,"xml",new Class[]{});
