@@ -8,6 +8,29 @@
     "sha256_status": "VERIFIED"
   },
   "evidence": {
+    "map_favorites_apply_warning": {
+      "resource_id": "maps_favorites_unsaved_list_s",
+      "reference_evidence": "RESOURCE_STRINGS",
+      "reference_frame_pair": "OPEN",
+      "reference_behavior": "Требуется сверка условий показа предупреждения и предложения сохранить текущую конфигурацию.",
+      "qa_scenario": "mapapplywarning",
+      "qa_ci": "https://github.com/trol1999god-ship-it/WarriorRus1.2/actions/runs/47539235413",
+      "qa_result": {
+        "source_commit": "a371cb743583fc9343d087b81b0800562f42bdf3",
+        "assertions": {
+          "api23": 13,
+          "api35": 13,
+          "api37": 13
+        },
+        "warning_confirmed_in_qa_xml": true,
+        "cancel_preserves_current_composition_and_preset": true,
+        "frame_sizes_px": {
+          "api23": "320×640",
+          "api35": "720×900",
+          "api37": "720×900"
+        }
+      }
+    },
     "map_favorites_save_action": {
       "resource_id": "maps_favorites_save_as",
       "reference_evidence": "RESOURCE_STRINGS",
