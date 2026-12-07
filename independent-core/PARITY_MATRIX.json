@@ -8,6 +8,41 @@
     "sha256_status": "VERIFIED"
   },
   "evidence": {
+    "map_center_short_press": {
+      "reference_evidence": "USER_DESCRIPTION_AND_RETAINED_STRINGS",
+      "reference_frame_pair": "OPEN",
+      "provided_reference_filenames": [
+        "1000116016.mp4",
+        "1000115998.jpg",
+        "1000116000.jpg",
+        "1000116006.jpg",
+        "1000116002.jpg",
+        "1000116008.jpg"
+      ],
+      "reference_behavior_open": [
+        "Инструменты…",
+        "Назначение правых кнопок",
+        "Переход «Новая метка…»",
+        "Приоритет попадания в прицел поверх объекта"
+      ],
+      "qa_commit": "39af92ab1129e7844ab27c3c651164d7602bbd85",
+      "qa_ci": "https://github.com/trol1999god-ship-it/WarriorRus1.2/actions/runs/47886483009",
+      "qa_scenarios": [
+        "maptargetmenu",
+        "geometryedit"
+      ],
+      "qa_result": {
+        "api": 35,
+        "assertions": {
+          "maptargetmenu": 30,
+          "geometryedit": 80
+        },
+        "frame_size_px": "720×900",
+        "apk_sha256": "19ab2ef41935fd1314bb2a0cbccf4967e8cfb94d64977670d2229713301d3e44",
+        "vertex_caption_evidence": "RESOURCE_STRINGS_AND_QA_UI_XML",
+        "vertex_reference_frame_pair": "OPEN"
+      }
+    },
     "map_target_context_caption": {
       "resource_id": "landmarks_context_menu_target_set",
       "reference_evidence": "RESOURCE_STRINGS",
