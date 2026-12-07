@@ -2,7 +2,8 @@ package org.rabochaya.projects;
 import android.content.*;import android.graphics.*;import android.os.Handler;import android.os.Looper;import android.util.LruCache;import android.view.*;import java.io.*;import java.util.*;import java.util.concurrent.*;
 /** Independent raster map + KML geometry, sharing one Web Mercator viewport. */
 public final class LocalMapView extends View {
- public interface Listener {void center(double lat,double lon,double zoom);void picked(KmlProject.Feature feature);void error(String message);default void tileError(String message){error(message);}default void tileCoverage(int ready,int stored,int loading,int missing){}void settled(double x,double y,double zoom);void draftChanged(int count);void longPressed(double lat,double lon);}
+ public interface Listener {void center(double lat,double lon,double zoom);void picked(KmlProject.Feature feature);void error(String message);default void tileError(String message){error(message);}default void tileCoverage(int ready,int stored,int loading,int missing){}void settled(double x,double y,double zoom);void draftChanged(int count);void longPressed(double lat,double lon);default void centerTapped(){} }
+ static final float CENTER_MARKER_RADIUS_DP=6f;
  private double[] localTarget;
  private boolean localTargetLine;
  private int localTargetColor;
@@ -293,10 +294,10 @@ public final class LocalMapView extends View {
   paint.setStyle(Paint.Style.STROKE);
   paint.setStrokeWidth(3*density);
   paint.setColor(MapHud.INK);
-  canvas.drawCircle(x,y,6f*density,paint);
+  canvas.drawCircle(x,y,CENTER_MARKER_RADIUS_DP*density,paint);
   paint.setStrokeWidth(1.5f*density);
   paint.setColor(WorkspaceUi.TEXT);
-  canvas.drawCircle(x,y,6f*density,paint);
+  canvas.drawCircle(x,y,CENTER_MARKER_RADIUS_DP*density,paint);
   paint.setStyle(Paint.Style.FILL);
  }
  private void drawTiles(Canvas canvas,int layer,TileSource source){drawTiles(canvas,layer,source,null);}
@@ -751,6 +752,9 @@ public final class LocalMapView extends View {
    }
   }
   if(picked!=null)listener.picked(picked);
+  else if(Math.hypot(x-getWidth()/2f,y-getHeight()/2f)
+      <=(CENTER_MARKER_RADIUS_DP+1.5f)*getResources().getDisplayMetrics().density)
+   listener.centerTapped();
  }
 
  private boolean handleMapTouch(MotionEvent event){

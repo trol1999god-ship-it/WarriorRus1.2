@@ -157,6 +157,10 @@ public final class WorkspaceUi {
   return menu(a, anchor, dock, title, null, items);
  }
 
+ static PopupWindow centerMenu(Activity a, LocalMapView anchor, Item... items) {
+  return menu(a,anchor,null,null,null,items);
+ }
+
  static PopupWindow menu(Activity a, View anchor, MapDock dock, String title, Runnable onDismiss,
                          Item... items) {
   LinearLayout list = new LinearLayout(a);
@@ -165,13 +169,15 @@ public final class WorkspaceUi {
   list.setPadding(margin, margin, margin, margin);
   list.setBackground(panel(a));
 
-  TextView heading = new TextView(a);
-  heading.setTypeface(font(a), Typeface.BOLD);
-  heading.setText(title);
-  heading.setTextSize(18);
-  heading.setTextColor(TEXT);
-  heading.setPadding(dp(a, 12), margin, dp(a, 12), margin);
-  list.addView(heading);
+  if(title!=null){
+   TextView heading = new TextView(a);
+   heading.setTypeface(font(a), Typeface.BOLD);
+   heading.setText(title);
+   heading.setTextSize(18);
+   heading.setTextColor(TEXT);
+   heading.setPadding(dp(a, 12), margin, dp(a, 12), margin);
+   list.addView(heading);
+  }
 
   ScrollView scroll = new ScrollView(a);
   scroll.addView(list);
@@ -232,18 +238,26 @@ public final class WorkspaceUi {
   }
 
   Runnable resize = () -> {
-   int width = Math.max(1, Math.min(dp(a, 320), anchor.getWidth() - 2 * margin));
+   int widthLimit = Math.max(1, Math.min(dp(a, 320), anchor.getWidth() - 2 * margin));
+   int width=widthLimit,xOffset=margin;
+   int clearance;
+   if(dock==null){
+    list.measure(View.MeasureSpec.makeMeasureSpec(widthLimit,View.MeasureSpec.AT_MOST),
+      View.MeasureSpec.makeMeasureSpec(0,View.MeasureSpec.UNSPECIFIED));
+    width=Math.max(1,list.getMeasuredWidth());
+    xOffset=(anchor.getWidth()-width)/2;
+    clearance=(anchor.getHeight()+1)/2+dp(a,LocalMapView.CENTER_MARKER_RADIUS_DP);
+   }else clearance=dock.menuClearance(anchor.getWidth());
    list.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
      View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
-   int clearance = dock.menuClearance(anchor.getWidth());
    int height = Math.max(1, Math.min(list.getMeasuredHeight(), anchor.getHeight() - clearance - margin));
    int yOffset = -height - clearance;
    if (popup.isShowing()) {
-    popup.update(anchor, margin, yOffset, width, height);
+    popup.update(anchor, xOffset, yOffset, width, height);
    } else {
     popup.setWidth(width);
     popup.setHeight(height);
-    popup.showAsDropDown(anchor, margin, yOffset, Gravity.LEFT);
+    popup.showAsDropDown(anchor, xOffset, yOffset, Gravity.LEFT);
    }
   };
   if(disclose!=null)disclose.setOnClickListener(button->{

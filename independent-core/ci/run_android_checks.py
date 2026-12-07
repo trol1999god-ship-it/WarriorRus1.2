@@ -155,7 +155,7 @@ for mode in a.modes:
    'maplayersreopen':[('layers-reopen','after')],
    'mapfavorites':[(step,'after') for step in ('map-favorites','map-favorites-name','layer-favorites')],
    'mapapplywarning':[(step,'after') for step in ('preset-apply-warning','preset-apply-cancel')],
-   'maptargetmenu':[(step,'after') for step in ('map-target-menu','map-target-return')],
+   'maptargetmenu':[(step,'after') for step in ('map-target-menu','map-target-return','map-center-menu','map-center-point','map-main-entry','map-layer-entry')],
   }
   if mode in actions:
    trace=adb('logcat','-d','-s','RK_MAP_UI:I','*:S',required=False)

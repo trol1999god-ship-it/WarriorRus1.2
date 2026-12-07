@@ -1877,11 +1877,78 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
        "Back returns to the same map without creating a target");
    check(Arrays.equals(before,(double[])call(surface,"viewport",new Class[]{})),"Back preserves the viewport");
    mapEvidence("map-target-return","after","Назад","map restored without a target");
+
+   tapLocal(surface.getWidth()/2f,surface.getHeight()/2f);
+   waitText("Новая метка…");
+   check(!prefs.contains(targetKey),"opening the center menu does not create a target");
+   Field popupField=owner.getClass().getDeclaredField("popup");popupField.setAccessible(true);
+   android.widget.PopupWindow centerPopup=(android.widget.PopupWindow)popupField.get(owner);
+   int[] menuBounds=new int[4];
+   runOnMainSync(()->{
+    android.view.View content=centerPopup.getContentView();
+    content.getLocationOnScreen(menuBounds);
+    menuBounds[2]=content.getWidth();menuBounds[3]=content.getHeight();
+    surface.getLocationOnScreen(position);
+   });
+   check(Math.abs(menuBounds[0]+menuBounds[2]/2f-position[0]-surface.getWidth()/2f)<=1
+       &&menuBounds[1]+menuBounds[3]<position[1]+surface.getHeight()/2f,
+       "short tap opens a popup centered immediately above the reticle");
+   mapEvidence("map-center-menu","after","Короткое нажатие","centered popup opened without applying an action");
+   sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK);
+   check(stableMainMap()==surface&&!prefs.contains(targetKey),"Back closes the center menu without setting a target");
+
+   tapLocal(surface.getWidth()/2f,surface.getHeight()/2f);
+   click("Новая метка…");waitText("Новый объект");
+   check("0.00000000 0.00000000".equals(editorCoordinates()),"new point editor opens with map-center coordinates");
+   mapEvidence("map-center-point","after","Новая метка…","existing point editor at the center");
+   click("Отмена");stableMainMap();
+   Object saved=call(store,"load",new Class[]{long.class},id);
+   check(((List)call(saved,"features",new Class[]{boolean.class},false)).isEmpty(),
+       "cancelling new point keeps the project empty");
+
+   tapLocal(surface.getWidth()/2f,surface.getHeight()/2f);
+   click("Задать цель");waitText("До цели от центра");
+   check(prefs.contains(targetKey)&&Double.longBitsToDouble(prefs.getLong(targetKey,-1))==0,
+       "choosing the target action uses the center coordinates");
+   click("До цели от центра");click("Убрать цель");stableMainMap();
+   check(!prefs.contains(targetKey),"existing remove-target action returns to the original state");
+
+   clickDescription("Меню");waitText("Проекты и файлы KML/KMZ");
+   android.widget.PopupWindow mainPopup=(android.widget.PopupWindow)popupField.get(owner);
+   Field dockField=owner.getClass().getDeclaredField("mapDock");dockField.setAccessible(true);
+   android.view.View dock=(android.view.View)dockField.get(owner);
+   int[] dockPosition=new int[2];
+   runOnMainSync(()->{
+    dock.getLocationOnScreen(dockPosition);
+    mainPopup.getContentView().getLocationOnScreen(menuBounds);
+    menuBounds[3]=mainPopup.getContentView().getHeight();
+   });
+   check(menuBounds[1]+menuBounds[3]<=dockPosition[1],"lower left menu remains above the dock");
+   mapEvidence("map-main-entry","after","Меню","lower left entry opens the main menu above the dock");
+   sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK);stableMainMap();
+
+   MapLayersChecks layers=new MapLayersChecks(this);
+   layers.manager();
+   mapEvidence("map-layer-entry","after","Карты на экране","map opens the layer manager from the maps menu");
+   click("К карте");
+   activity=owner;
+   stableMainMap();
+   check(Arrays.equals(before,(double[])call(map(),"viewport",new Class[]{})),
+       "returning from the layer manager preserves the map viewport");
   }finally{
    if(activity!=null){Activity owner=activity;runOnMainSync(owner::finish);}
    if(id>0){call(store,"remove",new Class[]{long.class},id);staticCall("LocalMapActivity","cleanupDeletedProject",new Class[]{Context.class,long.class},context,id);}
    call(store,"close",new Class[]{});
   }
+ }
+ String editorCoordinates(){
+  String[] value={null};
+  runOnMainSync(()->{
+   List<android.widget.EditText> fields=new ArrayList<>();
+   collectInputs(activeDialogRoot(),fields);
+   if(fields.size()==3)value[0]=fields.get(2).getText().toString();
+  });
+  return value[0];
  }
  void mapFavorites()throws Exception{
   Context context=getTargetContext();
