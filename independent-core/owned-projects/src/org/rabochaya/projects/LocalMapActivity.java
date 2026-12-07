@@ -2,6 +2,7 @@ package org.rabochaya.projects;
 import android.app.*;import android.content.*;import android.net.Uri;import android.os.*;import android.widget.*;import android.view.*;import java.io.*;import java.util.*;import java.util.concurrent.*;
 /** Own raster map viewer with local MBTiles or explicit online sources. */
 public final class LocalMapActivity extends Activity implements LocalMapView.Listener {
+ private static final int SNAPSHOT_DPI=300;
  private static final int IMPORT_MAP=4301,IMPORT_TIFF=4302,IMPORT_OZI=4303,EXPORT_MAP_SNAPSHOT=4304,DEM=4602,CATALOG=4502,LAYERS=4503;private PopupWindow popup;private boolean mapInputLocked,mapOnly;private FrameLayout mapScene;private final IdentityHashMap<View,Integer> chromeAccessibility=new IdentityHashMap<>();private String pendingMapSnapshot;
  private MagneticHeading mapCompass;
  private BarometerDialog barometer;
@@ -228,7 +229,7 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
      getPreferences(0).edit().putBoolean("map_night_raster",enabled).apply();
      map.setNightRaster(enabled);
     }),
-    item("Снимок экрана",this::exportMapSnapshot),item("Закрыть карту", this::onBackPressed));
+    item("Снимок экрана",this::mapSnapshotOptions),item("Закрыть карту", this::onBackPressed));
  }
  private void toggleMapInputLock() {
   if (!canLeave()) return;
@@ -1136,7 +1137,105 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
  private void importOzi(final Uri calibration,final Uri image,final String imageName,final OziCalibration.Encoding encoding){final String expected;try{expected=LocalRasterStore.stamp(mapFile());}catch(IOException e){error(e.getMessage());return;}busy=true;status.setText("Проверка и преобразование Ozi…");worker.execute(()->{File mapSource=null,imageSource=null,prepared=null;String failure=null;double[] bounds=null;try{mapSource=File.createTempFile("ozi-calibration-",".map",getFilesDir());imageSource=File.createTempFile("ozi-image-",".tmp",getFilesDir());copyRasterInput(calibration,mapSource,OziCalibration.MAX_BYTES);copyRasterInput(image,imageSource,OziRaster.MAX_IMAGE);try(OziRaster raster=new OziRaster(mapSource,imageSource,imageName,encoding)){GeoRasterTransform t=raster.transform();bounds=new double[]{t.west,t.south,t.east,t.north};}prepared=File.createTempFile("ozi-map-",".mbtiles",getFilesDir());OziImport.write(mapSource,imageSource,imageName,prepared,(done,total)->{if(disposed)throw new IOException("Импорт отменён");},encoding);try(OfflineTiles checked=new OfflineTiles(prepared)){}synchronized(LocalRasterStore.class){if(disposed)throw new IOException("Импорт отменён");ProjectStore store=new ProjectStore(this);try{store.load(projectId);}finally{store.close();}LocalRasterStore.replace(prepared,mapFile(),expected);prepared=null;}}catch(Exception e){failure=e.getMessage();}finally{if(mapSource!=null)mapSource.delete();if(imageSource!=null)imageSource.delete();if(prepared!=null)prepared.delete();}importFinished(failure,bounds);});}
  private void confirmHillshade(){if(!canLeave())return;final long owner=projectId;try{final String sourceStamp,targetStamp;synchronized(LocalRasterStore.class){if(!DemActivity.file(this,owner).isFile())throw new IOException("Сначала установите DEM этого проекта");try(HgtRaster source=HgtRaster.owned(DemActivity.file(this,owner),owner)){}sourceStamp=LocalRasterStore.stamp(DemActivity.file(this,owner));targetStamp=LocalRasterStore.stamp(mapFile());}AlertDialog confirm=new AlertDialog.Builder(this).setTitle("Создать рельеф DEM").setMessage("Из установленного HGT будет создана серая отмывка: свет с азимута 315°, высота света 45°, без увеличения высот. WGS84, метры SRTM; прозрачные ячейки при NoData. \n\n«Создать» заменит сохранённую локальную карту этого проекта. Исходный DEM, объекты, вложения и кеш сохранятся. До 512 МиБ / 20 000 тайлов. В составе карт локальный слой добавляется явно.").setPositiveButton("Создать",(d,w)->buildHillshade(owner,sourceStamp,targetStamp)).setNegativeButton("Отмена",null).create();confirm.setOnShowListener(d->compositionFont(confirm.getWindow().getDecorView()));confirm.show();}catch(Exception e){error("Рельеф не создан: "+e.getMessage());}}
  private void buildHillshade(final long owner,final String sourceStamp,final String targetStamp){if(busy||disposed||projectId!=owner)return;busy=true;status.setText("Построение рельефа HGT…");worker.execute(()->{File prepared=null;String failure=null;double[] bounds=null;File source=DemActivity.file(this,owner),target=new File(getFilesDir(),"local_basemap_"+owner+".mbtiles");try{synchronized(LocalRasterStore.class){if(disposed||projectId!=owner)throw new IOException("Построение отменено");if(!LocalRasterStore.stamp(source).equals(sourceStamp))throw new IOException("DEM изменён после подтверждения");if(!LocalRasterStore.stamp(target).equals(targetStamp))throw new IOException("Карта изменена после подтверждения");try(HgtRaster dem=HgtRaster.owned(source,owner)){bounds=new double[]{dem.west,dem.south,dem.west+1,dem.south+1};}}prepared=File.createTempFile("hgt-shade-",".mbtiles",getFilesDir());HgtHillshadeImport.write(source,owner,prepared,(done,total)->{if(disposed)throw new IOException("Построение отменено");});try(OfflineTiles checked=new OfflineTiles(prepared)){}synchronized(LocalRasterStore.class){if(disposed||projectId!=owner)throw new IOException("Построение отменено");if(!LocalRasterStore.stamp(source).equals(sourceStamp))throw new IOException("DEM изменён при построении");try(HgtRaster dem=HgtRaster.owned(source,owner)){}ProjectStore store=new ProjectStore(this);try{if(!store.exists(owner))throw new IOException("Проект удалён");}finally{store.close();}LocalRasterStore.replace(prepared,target,targetStamp);prepared=null;}}catch(Exception e){failure=e.getMessage();}finally{if(prepared!=null)prepared.delete();}importFinished(failure,bounds);});}
- private void exportMapSnapshot() {
+ private void mapSnapshotOptions() {
+  if(busy||map==null||pendingMapSnapshot!=null)return;
+  AlertDialog.Builder builder=new AlertDialog.Builder(this,android.R.style.Theme_Material_Dialog_Alert);
+  Context theme=builder.getContext();
+  LinearLayout form=new LinearLayout(theme);
+  form.setOrientation(LinearLayout.VERTICAL);
+  int margin=WorkspaceUi.dp(this,20);
+  form.setPadding(margin,0,margin,0);
+  TextView nameLabel=new TextView(theme);
+  nameLabel.setText("Имя");
+  form.addView(nameLabel);
+  EditText name=new EditText(theme);
+  name.setSingleLine(true);
+  name.setHint("Необязательно");
+  name.setBackgroundTintList(android.content.res.ColorStateList.valueOf(0xffd1b53c));
+  form.addView(name,new LinearLayout.LayoutParams(-1,-2));
+  TextView options=new TextView(theme);
+  options.setText("Опции");
+  options.setPadding(0,WorkspaceUi.dp(this,12),0,0);
+  form.addView(options);
+  CheckBox scale=snapshotOption(form,"Масштаб карты");
+  CheckBox ruler=snapshotOption(form,"Масштабная линейка");
+  CheckBox location=snapshotOption(form,"Широта/Долгота (Град.)");
+  TextView info=new TextView(theme);
+  info.setText("Снимок экрана @ 300.0 DPI");
+  info.setPadding(0,WorkspaceUi.dp(this,12),0,WorkspaceUi.dp(this,8));
+  form.addView(info);
+  form.setFocusableInTouchMode(true);
+  form.requestFocus();
+  AlertDialog dialog=builder.setTitle("Снимок экрана")
+    .setView(form).setNegativeButton("Отмена",null)
+    .setPositiveButton("OK",(closed,which)->exportMapSnapshot(
+      name.getText().toString().trim(),scale.isChecked(),ruler.isChecked(),location.isChecked()))
+    .create();
+  dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);
+  WorkspaceUi.showDialog(this,dialog);
+  android.graphics.drawable.GradientDrawable panel=new android.graphics.drawable.GradientDrawable(
+    android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
+    new int[]{0xff35402b,0xff222b1c});
+  panel.setCornerRadius(WorkspaceUi.dp(this,8));
+  panel.setStroke(WorkspaceUi.dp(this,1),0xff444f39);
+  dialog.getWindow().setBackgroundDrawable(new android.graphics.drawable.InsetDrawable(
+    panel,WorkspaceUi.dp(this,16)));
+  dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setTextColor(0xffe4e8dd);
+  dialog.getButton(AlertDialog.BUTTON_POSITIVE).setTextColor(0xffe4e8dd);
+ }
+
+ private CheckBox snapshotOption(LinearLayout form,String label) {
+  CheckBox option=new CheckBox(form.getContext());
+  option.setButtonTintList(android.content.res.ColorStateList.valueOf(0xffd8e6cb));
+  option.setText(label);
+  option.setChecked(true);
+  form.addView(option,new LinearLayout.LayoutParams(-1,-2));
+  return option;
+ }
+
+ private void drawMapSnapshot(android.graphics.Canvas canvas,int width,
+                              boolean scale,boolean ruler,boolean location) {
+  // Render the export overlays with their own layout, independent of the live HUD preferences.
+  View readout=(View)scaleValue.getParent();
+  float alpha=readout.getAlpha();
+  try {
+   readout.setAlpha(0);
+   mapScene.draw(canvas);
+  }finally{
+   readout.setAlpha(alpha);
+  }
+  LinearLayout overlays=new LinearLayout(this);
+  overlays.setOrientation(LinearLayout.VERTICAL);
+  double[] viewport=map.viewport();
+  double lon=MapMath.lon(viewport[0]),lat=MapMath.lat(viewport[1]),zoom=map.displayZoom();
+  if(location)overlays.addView(snapshotLabel(Coordinates.format(lat,lon,Coordinates.DD)),
+    new LinearLayout.LayoutParams(-2,-2));
+  if(scale)overlays.addView(snapshotLabel(scaleText(lat,zoom,SNAPSHOT_DPI)),
+    new LinearLayout.LayoutParams(-2,-2));
+  if(ruler){
+   MapScaleView exportRuler=new MapScaleView(this);
+   exportRuler.update(lat,zoom);
+   overlays.addView(exportRuler,new LinearLayout.LayoutParams(-2,-2));
+  }
+  overlays.measure(View.MeasureSpec.makeMeasureSpec(Math.max(0,width-readout.getLeft()),
+    View.MeasureSpec.AT_MOST),View.MeasureSpec.makeMeasureSpec(0,View.MeasureSpec.UNSPECIFIED));
+  overlays.layout(0,0,overlays.getMeasuredWidth(),overlays.getMeasuredHeight());
+  canvas.save();
+  canvas.translate(readout.getLeft(),readout.getTop());
+  overlays.draw(canvas);
+  canvas.restore();
+ }
+
+ private TextView snapshotLabel(String text) {
+  TextView label=label(text,11);
+  label.setBackground(MapHud.panel(this));
+  int edge=WorkspaceUi.dp(this,4),vertical=WorkspaceUi.dp(this,2);
+  label.setPadding(edge,vertical,edge,vertical);
+  label.setTextColor(MapHud.INK);
+  return label;
+ }
+
+ private void exportMapSnapshot(String name,boolean scaleLabel,boolean ruler,boolean location) {
   if(busy||map==null||pendingMapSnapshot!=null)return;
   View scene=(View)map.getParent();
   int width=scene.getWidth(),height=scene.getHeight();
@@ -1148,7 +1247,7 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
      Math.max(1,(int)(height*scale)),android.graphics.Bitmap.Config.ARGB_8888);
    android.graphics.Canvas canvas=new android.graphics.Canvas(image);
    canvas.scale((float)scale,(float)scale);
-   scene.draw(canvas);
+   drawMapSnapshot(canvas,width,scaleLabel,ruler,location);
   }catch(RuntimeException|OutOfMemoryError failure){error("Не удалось создать снимок карты");return;}
   busy=true;
   worker.execute(()->{
@@ -1165,7 +1264,7 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
      busy=false;
      pendingMapSnapshot=ready.getName();
      Intent intent=new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
-       .setType("image/png").putExtra(Intent.EXTRA_TITLE,"Рабочая карта.png");
+       .setType("image/png").putExtra(Intent.EXTRA_TITLE,mapSnapshotFileName(name));
      try{startActivityForResult(intent,EXPORT_MAP_SNAPSHOT);}
      catch(ActivityNotFoundException failure){pendingMapSnapshot=null;ready.delete();error("Не найден выбор места сохранения");}
     });
@@ -1174,6 +1273,29 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
     runOnUiThread(()->{if(!disposed){busy=false;error(failure.getMessage());}});
    }finally{image.recycle();}
   });
+ }
+
+ private static String mapSnapshotFileName(String name) {
+  if(name.isEmpty())return "Рабочая карта.png";
+  return name.toLowerCase(Locale.ROOT).endsWith(".png")?name:name+".png";
+ }
+
+ private static void copySnapshotPng(InputStream input,OutputStream output) throws IOException {
+  // Android writes the PNG signature and IHDR without physical pixel dimensions.
+  byte[] header=new byte[33];
+  new DataInputStream(input).readFully(header);
+  output.write(header);
+  DataOutputStream png=new DataOutputStream(output);
+  int pixelsPerMetre=(int)Math.round(SNAPSHOT_DPI/0.0254);
+  byte[] dimensions=java.nio.ByteBuffer.allocate(13)
+    .put(new byte[]{'p','H','Y','s'}).putInt(pixelsPerMetre).putInt(pixelsPerMetre).put((byte)1).array();
+  java.util.zip.CRC32 crc=new java.util.zip.CRC32();
+  crc.update(dimensions,0,dimensions.length);
+  png.writeInt(9);
+  png.write(dimensions);
+  png.writeInt((int)crc.getValue());
+  byte[] buffer=new byte[65536];
+  for(int count;(count=input.read(buffer))!=-1;)png.write(buffer,0,count);
  }
 
  private void finishMapSnapshot(int result,Intent intent) {
@@ -1189,8 +1311,7 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
   worker.execute(()->{
    try(InputStream input=new FileInputStream(source);OutputStream output=getContentResolver().openOutputStream(destination,"w")){
     if(output==null)throw new IOException("Не удалось открыть файл снимка");
-    byte[] buffer=new byte[65536];
-    for(int count;(count=input.read(buffer))!=-1;)output.write(buffer,0,count);
+    copySnapshotPng(input,output);
    }catch(IOException|SecurityException failure){
     runOnUiThread(()->{if(!disposed)error("Снимок не сохранён: "+failure.getMessage());});
     return;
@@ -1222,6 +1343,10 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
  public static void cleanupDeletedProject(final Context context,long project){context.getSharedPreferences("org.rabochaya.projects.LocalMapActivity",0).edit().remove("view_"+project+"_bearing").remove("view_"+project+"_pitch").apply();DemActivity.cleanup(context,project);MapCompositionSettings.removeDeletedProject(context,project);CompositionDownloadSettings.removeDeletedProject(context,project);File file=new File(context.getFilesDir(),"local_basemap_"+project+".mbtiles");if(!LocalRasterStore.remove(file)&&context instanceof Activity)((Activity)context).runOnUiThread(()->Toast.makeText(context,"Проект удалён, но приватную копию карты удалить не удалось",Toast.LENGTH_LONG).show());OnlineMapSettings.prefs(context).edit().remove("project_"+project).commit();String key="view_"+project+"_";context.getSharedPreferences(LocalMapActivity.class.getName(),0).edit().remove(key+"x").remove(key+"y").remove(key+"z").commit();}
  private void removeMap(){if(map!=null&&map.drawingType()!=null){error("Завершите или отмените рисунок");return;}if(!mapFile().isFile()){error("Локальная подложка не выбрана");return;}final String original;try{original=LocalRasterStore.stamp(mapFile());}catch(IOException e){error(e.getMessage());return;}new AlertDialog.Builder(this).setMessage("Удалить приватную копию подложки? Объекты проекта и исходный MBTiles сохранятся.").setPositiveButton("Убрать",(d,w)->{saveView();if(map!=null){map.close();map=null;}try{LocalRasterStore.remove(mapFile(),original);}catch(IOException e){error(e.getMessage());}show(true);}).setNegativeButton("Отмена",null).show();}
  private void closeDem(){if(dem!=null){try{dem.close();}catch(IOException ignored){}dem=null;}}
+ private static String scaleText(double lat,double zoom,double dpi) {
+  double ratio=MapScaleView.metresPerPixel(lat,zoom)*dpi/0.0254;
+  return String.format(Locale.US,"1 : %,.0f",Math.max(1,ratio)).replace(',', '\u00a0');
+ }
  public void center(double lat,double lon,double zoom) {
   refreshTargetDistance(lat,lon);
   if(zoomSlider!=null&&!draggingZoomSlider)zoomSlider.setProgress((int)Math.round(zoom*10));
@@ -1233,8 +1358,7 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
    // Use the physical x-axis density, with Android's logical density as fallback.
    android.util.DisplayMetrics metrics=getResources().getDisplayMetrics();
    double dpi=metrics.xdpi>0 && !Float.isInfinite(metrics.xdpi)?metrics.xdpi:metrics.densityDpi;
-   double ratio=MapScaleView.metresPerPixel(lat,displayZoom)*dpi/0.0254;
-   String scale=String.format(Locale.US,"1 : %,.0f",Math.max(1,ratio)).replace(',', '\u00a0');
+   String scale=scaleText(lat,displayZoom,dpi);
    if(!scale.contentEquals(scaleValue.getText())){
     scaleValue.setText(scale);
     scaleValue.setContentDescription("Масштаб карты: "+scale);

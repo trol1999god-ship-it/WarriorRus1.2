@@ -1140,6 +1140,13 @@
       "run": "https://github.com/trol1999god-ship-it/WarriorRus1.2/actions/runs/45898954501",
       "mapsnapshot_passed_api": [23, 35]
     },
+    "reference_map_snapshot_options": {
+      "reference": "YouCut_20261207_203333024.mp4, cachefix, 00:09–00:15",
+      "video_confirmed": ["intermediate dialog", "optional name", "three selected checkboxes in order", "DPI label", "cancel and confirm controls"],
+      "implemented": ["snapshot-only overlays", "name supplied to local Android document picker", "PNG density metadata"],
+      "android_profile": "mapsnapshot",
+      "open": ["same-window and data frame comparison", "reference default filename, PNG crop and output contents"]
+    },
     "reference_map_compass": {
       "code_commit": "3b82f4693061ac71bd3ba6a045044526a07c8784",
       "run": "https://github.com/trol1999god-ship-it/WarriorRus1.2/actions/runs/45896177693",

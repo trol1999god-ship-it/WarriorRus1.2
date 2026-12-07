@@ -962,19 +962,52 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
       .putExtra("project",id).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));waitText("видимых объектов");
    IntentFilter picker=new IntentFilter(Intent.ACTION_CREATE_DOCUMENT);
    picker.addCategory(Intent.CATEGORY_OPENABLE);picker.addDataType("image/png");
-   destination=addMonitor(picker,new ActivityResult(Activity.RESULT_OK,new Intent().setData(Uri.fromFile(output))),true);
+   destination=addMonitor(picker,new ActivityResult(Activity.RESULT_OK,
+     new Intent().setData(Uri.fromFile(output))),true);
    clickDescription("Меню");click("Снимок экрана");
-   long deadline=android.os.SystemClock.uptimeMillis()+15000;
-   Bitmap image=null;
-   while(image==null&&android.os.SystemClock.uptimeMillis()<deadline){
-    Thread.sleep(100);
-    if(output.isFile())image=BitmapFactory.decodeFile(output.getPath());
+   waitText("Имя");waitText("Опции");waitText("Снимок экрана @ 300.0 DPI");
+   String[] options={"Масштаб карты","Масштабная линейка","Широта/Долгота (Град.)"};
+   int lastTop=-1;
+   for(String option:options){
+    AccessibilityNodeInfo field=waitText(option);
+    check(field.isChecked(),"snapshot defaults to including "+option);
+    Rect bounds=new Rect();field.getBoundsInScreen(bounds);
+    int top=bounds.top;
+    check(top>lastTop,"snapshot options follow the recorded order");
+    lastTop=top;
    }
+   double[] viewport=(double[])call(map(),"viewport",new Class[]{});
+   mapEvidence("snapshot-options","after","Снимок экрана","optional name and three selected export overlays");
+   click("Отмена");waitText("видимых объектов");
+   check(destination.getHits()==0&&!output.exists(),"cancelling snapshot options never opens the document picker");
+   check(Arrays.equals(viewport,(double[])call(map(),"viewport",new Class[]{})),"cancel returns to the same map viewport");
+   mapEvidence("snapshot-cancel","after","Отмена","original viewport restored without an export");
+
+   clickDescription("Меню");click("Снимок экрана");click("OK");
+   Bitmap withReadouts=awaitSnapshot(output);
    android.view.View scene=(android.view.View)((android.view.View)map()).getParent();
-   check(image!=null,"explicit snapshot destination receives valid PNG");
-   try{check(image.getWidth()==scene.getWidth()&&image.getHeight()==scene.getHeight(),"PNG captures the visible map viewport");}
-   finally{image.recycle();}
-   check(destination.getHits()==1,"snapshot requests one Android document destination");
+   check(withReadouts.getWidth()==scene.getWidth()&&withReadouts.getHeight()==scene.getHeight(),
+     "PNG captures the visible map viewport");
+   check(destination.getHits()==1,"confirmation opens one document picker");
+   try(DataInputStream png=new DataInputStream(new FileInputStream(output))){
+    byte[] header=new byte[33];png.readFully(header);
+    check(png.readInt()==9&&png.readInt()==0x70485973,"PNG includes a physical dimensions chunk");
+    check(png.readInt()==11811&&png.readInt()==11811&&png.readUnsignedByte()==1,
+      "PNG declares 300 DPI on both axes");
+   }
+   check(output.delete(),"first export removed before the second test");
+   clickDescription("Меню");click("Снимок экрана");
+   for(String option:options)click(option);
+   inputs("QA snapshot");click("OK");
+   Bitmap withoutReadouts=awaitSnapshot(output);
+   try{
+    check(destination.getHits()==2,"second confirmation opens one document picker");
+    boolean different=false;
+    for(int y=0;y<Math.min(90,withReadouts.getHeight())&&!different;y++)
+     for(int x=0;x<Math.min(120,withReadouts.getWidth());x++)
+      if(withReadouts.getPixel(x,y)!=withoutReadouts.getPixel(x,y)){different=true;break;}
+    check(different,"turning off the snapshot overlays changes the exported readout area");
+   }finally{withReadouts.recycle();withoutReadouts.recycle();}
   }finally{
    if(destination!=null)removeMonitor(destination);
    if(activity!=null){Activity owner=activity;runOnMainSync(owner::finish);}
@@ -982,6 +1015,16 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
    output.delete();call(store,"close",new Class[]{});
    context.getSharedPreferences("workspace-session",0).edit().putLong("last_project",previousProject).commit();
   }
+ }
+ private Bitmap awaitSnapshot(File output)throws Exception{
+  long deadline=android.os.SystemClock.uptimeMillis()+15000;
+  Bitmap image=null;
+  while(image==null&&android.os.SystemClock.uptimeMillis()<deadline){
+   Thread.sleep(100);
+   if(output.isFile())image=BitmapFactory.decodeFile(output.getPath());
+  }
+  check(image!=null,"explicit snapshot destination receives a valid PNG");
+  return image;
  }
  void tileDetail()throws Exception{
   Context context=getTargetContext();Object store=storeClass.getConstructor(Context.class).newInstance(context);long id=-1;
