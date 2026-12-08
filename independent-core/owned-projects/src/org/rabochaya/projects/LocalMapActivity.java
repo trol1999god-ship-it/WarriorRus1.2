@@ -6,6 +6,7 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
  private static final int IMPORT_MAP=4301,IMPORT_TIFF=4302,IMPORT_OZI=4303,EXPORT_MAP_SNAPSHOT=4304,DEM=4602,CATALOG=4502,LAYERS=4503;private PopupWindow popup;private boolean mapInputLocked,mapOnly;private FrameLayout mapScene;private final IdentityHashMap<View,Integer> chromeAccessibility=new IdentityHashMap<>();private String pendingMapSnapshot;
  private boolean layersPanelOpen;
  private MapLayersPanel layersPanel;
+ private Runnable snapshotAfterDialog;
  private MagneticHeading mapCompass;
  private BarometerDialog barometer;
  private TextView compassArrow,compassCourse;
@@ -1221,11 +1222,19 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
   form.addView(info);
   form.setFocusableInTouchMode(true);
   form.requestFocus();
+  Runnable[] confirmed={null};
   AlertDialog dialog=builder.setTitle("Снимок экрана")
     .setView(form).setNegativeButton("Отмена",null)
-    .setPositiveButton("OK",(closed,which)->exportMapSnapshot(
-      name.getText().toString().trim(),scale.isChecked(),ruler.isChecked(),location.isChecked()))
-    .create();
+    .setPositiveButton("OK",(closed,which)->{
+     String filename=name.getText().toString().trim();
+     boolean drawScale=scale.isChecked(),drawRuler=ruler.isChecked(),drawLocation=location.isChecked();
+     confirmed[0]=()->exportMapSnapshot(filename,drawScale,drawRuler,drawLocation);
+    }).create();
+  dialog.setOnDismissListener(closed->{
+   if(confirmed[0]==null||disposed||isFinishing())return;
+   snapshotAfterDialog=confirmed[0];
+   captureSnapshotAfterDialog();
+  });
   dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);
   WorkspaceUi.showDialog(this,dialog);
   android.graphics.drawable.GradientDrawable panel=new android.graphics.drawable.GradientDrawable(
@@ -1237,6 +1246,28 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
     panel,WorkspaceUi.dp(this,16)));
   dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setTextColor(0xffe4e8dd);
   dialog.getButton(AlertDialog.BUTTON_POSITIVE).setTextColor(0xffe4e8dd);
+ }
+
+ @Override public void onWindowFocusChanged(boolean focused) {
+  super.onWindowFocusChanged(focused);
+  if(focused)captureSnapshotAfterDialog();
+ }
+
+ private void captureSnapshotAfterDialog(){
+  View scene=mapScene;
+  if(snapshotAfterDialog==null||scene==null||!scene.hasWindowFocus())return;
+  Runnable capture=snapshotAfterDialog;
+  snapshotAfterDialog=null;
+  applyMapScreenOptions(false);
+  ViewTreeObserver observer=scene.getViewTreeObserver();
+  observer.addOnPreDrawListener(new ViewTreeObserver.OnPreDrawListener(){
+   @Override public boolean onPreDraw(){
+    if(observer.isAlive())observer.removeOnPreDrawListener(this);
+    if(!disposed&&!isFinishing()&&scene==mapScene)capture.run();
+    return true;
+   }
+  });
+  scene.invalidate();
  }
 
  private CheckBox snapshotOption(LinearLayout form,String label) {

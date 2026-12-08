@@ -987,7 +987,8 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
    Bitmap withReadouts=awaitSnapshot(output);
    android.view.View scene=(android.view.View)((android.view.View)map()).getParent();
    check(withReadouts.getWidth()==scene.getWidth()&&withReadouts.getHeight()==scene.getHeight(),
-     "PNG captures the visible map viewport");
+     "PNG captures the visible map viewport: PNG "+withReadouts.getWidth()+"×"+withReadouts.getHeight()
+       +", scene "+scene.getWidth()+"×"+scene.getHeight());
    check(destination.getHits()==1,"confirmation opens one document picker");
    try(DataInputStream png=new DataInputStream(new FileInputStream(output))){
     byte[] header=new byte[33];png.readFully(header);
