@@ -2,13 +2,13 @@ package org.rabochaya.projects;
 import android.app.*;import android.content.*;import android.os.*;import android.view.*;import android.widget.*;import java.io.*;import java.util.*;
 /** User-managed project composition. Every accepted control action persists its own stack only. */
 public final class MapLayersActivity extends Activity {
- static final String OPEN_PRESETS="open_presets";
+ static final String OPEN_PRESETS="open_presets",FOCUS_LAYER="focus_layer";
  private static final String FAVORITES="Избранные карты и наборы карт";
  private AlertDialog removalDialog;
  private String removalId;
  private byte[] removalToken;
- private static final int PICK_SOURCE=4521;private long project;private LinearLayout root,list;private ScrollView scroll;private TextView status;private MapCompositionSettings.Snapshot snapshot;private String pendingLayer;private int pendingOpacity,restoreY;private boolean disposed;
- protected void onCreate(Bundle saved){super.onCreate(saved);project=getIntent().getLongExtra("project",-1);getWindow().setStatusBarColor(WorkspaceUi.MUTED);getWindow().setNavigationBarColor(WorkspaceUi.MUTED);restoreY=saved==null?0:saved.getInt("scroll",0);setResult(RESULT_OK);if(project<=0){finish();return;}reload("");if(saved==null&&getIntent().getBooleanExtra(OPEN_PRESETS,false))presets();
+ private static final int PICK_SOURCE=4521;private long project;private LinearLayout root,list;private ScrollView scroll;private TextView status;private MapCompositionSettings.Snapshot snapshot;private String pendingLayer;private int pendingOpacity,restoreY;private String focusLayer;private boolean disposed;
+ protected void onCreate(Bundle saved){super.onCreate(saved);project=getIntent().getLongExtra("project",-1);getWindow().setStatusBarColor(WorkspaceUi.MUTED);getWindow().setNavigationBarColor(WorkspaceUi.MUTED);restoreY=saved==null?0:saved.getInt("scroll",0);focusLayer=saved==null?getIntent().getStringExtra(FOCUS_LAYER):null;setResult(RESULT_OK);if(project<=0){finish();return;}reload("");if(saved==null&&getIntent().getBooleanExtra(OPEN_PRESETS,false))presets();
   else if(saved!=null)restoreRemoval(saved);}
  private int dp(int value){return WorkspaceUi.dp(this,value);}
  private TextView text(String value,int size){TextView t=new TextView(this);t.setText(value);t.setTextSize(size);t.setTextColor(WorkspaceUi.TEXT);t.setTypeface(WorkspaceUi.font(this));t.setPadding(dp(8),dp(6),dp(8),dp(6));return t;}
@@ -19,7 +19,16 @@ public final class MapLayersActivity extends Activity {
  private void show(String message){if(disposed)return;int y=scroll==null?restoreY:scroll.getScrollY();root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);root.setPadding(dp(8),dp(4),dp(8),dp(4));root.setBackgroundColor(0xffeaf4fd);setContentView(root);root.addView(text("Слои карты",22));status=text(message,14);status.setMaxLines(3);root.addView(status);if(snapshot==null){button(root,"К карте",()->finish());return;}
   scroll=new ScrollView(this);LinearLayout content=new LinearLayout(this);content.setOrientation(LinearLayout.VERTICAL);scroll.addView(content);root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));CheckBox enabled=new CheckBox(this);enabled.setText("Использовать композицию слоёв");enabled.setTextColor(WorkspaceUi.TEXT);enabled.setTypeface(WorkspaceUi.font(this));checkTint(enabled);enabled.setChecked(snapshot.enabled);content.addView(enabled);enabled.setOnCheckedChangeListener((view,on)->apply(snapshot.composition,on));
   content.addView(text("До "+MapComposition.MAX_LAYERS+" слоёв. Верхний слой показан первым. Удаление слоя сохраняет карты, кеш и объекты. "+(OnlineMapSettings.network(this)?"Онлайн и кеш.":"Только кеш; интернет включается в меню карты."),12));Button add=button(content,"Добавить слой",()->addChoices());add.setEnabled(snapshot.composition.layers.size()<MapComposition.MAX_LAYERS);button(content,FAVORITES,()->presets());
-  list=new LinearLayout(this);list.setOrientation(LinearLayout.VERTICAL);content.addView(list);if(snapshot.composition.layers.isEmpty())list.addView(text("Подложек нет. Объекты остаются на карте.",16));for(int i=snapshot.composition.layers.size()-1;i>=0;i--)row(snapshot.composition.layers.get(i),i);button(root,"К карте",()->{flushOpacity();finish();});scroll.post(()->{if(!disposed)scroll.scrollTo(0,y);});
+  list=new LinearLayout(this);list.setOrientation(LinearLayout.VERTICAL);content.addView(list);if(snapshot.composition.layers.isEmpty())list.addView(text("Подложек нет. Объекты остаются на карте.",16));for(int i=snapshot.composition.layers.size()-1;i>=0;i--)row(snapshot.composition.layers.get(i),i);button(root,"К карте",()->{flushOpacity();finish();});String focus=focusLayer;focusLayer=null;ScrollView target=scroll;
+  scroll.post(()->{
+   if(disposed||target!=scroll)return;
+   View card=focus==null?null:list.findViewWithTag(focus);
+   if(card==null){target.scrollTo(0,y);return;}
+   android.graphics.Rect bounds=new android.graphics.Rect();
+   card.getDrawingRect(bounds);
+   target.offsetDescendantRectToMyCoords(card,bounds);
+   target.scrollTo(0,bounds.top);
+  });
  }
  private AlertDialog prepared(AlertDialog dialog){dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);dialog.setOnShowListener(v->font(dialog.getWindow().getDecorView()));return dialog;}
  private void presets(){flushOpacity();if(disposed||snapshot==null)return;try{final MapCompositionSettings.PresetsSnapshot library=MapCompositionSettings.loadPresets(this,project);final MapCompositionSettings.Snapshot composition=snapshot;ArrayList<String> names=new ArrayList<>();names.add("Сохранить в избранные");for(MapCompositionPresets.Entry entry:library.presets.entries)names.add(entry.name+" · слоёв: "+entry.composition.layers.size());ArrayAdapter<String> adapter=new ArrayAdapter<String>(this,android.R.layout.select_dialog_item,names){public View getView(int position,View old,ViewGroup parent){View view=super.getView(position,old,parent);font(view);return view;}};prepared(new AlertDialog.Builder(this).setTitle(FAVORITES).setAdapter(adapter,(dialog,index)->{if(index==0)savePreset(library,composition);else presetActions(library,composition,library.presets.entries.get(index-1));}).setNegativeButton("Отмена",null).create()).show();}catch(Exception e){status.setText("Наборы не изменены: "+e.getMessage());}}

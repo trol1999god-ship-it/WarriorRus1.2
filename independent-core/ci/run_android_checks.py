@@ -15,7 +15,7 @@ p.add_argument('--no-streaming',action='store_true',help='Push APKs before insta
 p.add_argument('--transport-wait',type=float,default=15,help='Bounded same-boot adb readiness wait (0 < seconds <= 15); never reruns instrumentation')
 modes=['binary','independence','offlineformats','ozf2','ozidata','iconlibrary','cachewrites','cacheexport','launcher','coordinates','gridstyle','mapcompass','barometer','displayunits','northreference','mapappearance','maptwist','tiledetail','mapsnapshot','catalogscreen','geometryedit','geometrysplit','geometryungroup','geometrymap','geometrymapreopen','objectmanager','objectmanagerreopen','clipboard','clipboardreopen','objectformats','objectformatsreopen','explorerpaths','mapmenugroups','explorerpanes','managerfilters','managerfiltersreopen','managervisibility','managervisibilityreopen','managerdates','managerdatesreopen','managerdescription','managerdescriptionreopen','managercontext','managercontextreopen','managervisual','managerrotation','managerforms','managermove','managerconfirm','managerpasteconfirm','managerchooser','vertexrotation','vertexscroll','geometryvertexconfirm','geometryholeconfirm','vertexinsertion','geometrynewhole','geometrynewholeguards','mapvertexconfirm','mapholeconfirm','mapundorotation','mappartconfirm','geometrycloseconfirm','maplayers','maplayersreopen','markerlifecycle','markerlifecyclereopen']
 p.add_argument('--visual-log-modes',nargs='*',choices=modes+['acceptance','acceptance-resume'],default=['cacheexport','maplayersreopen'],help='Full console PNG previews for these modes; every visual mode still validates and retains all PNG artifacts')
-p.add_argument('--modes',nargs='+',choices=modes+['mapfavorites','mapapplywarning','maptargetmenu','svg','media','mediareopen','videoprobe','acceptance','acceptance-resume'],default=modes,help='Run the selected scenarios in this order; default: full suite')
+p.add_argument('--modes',nargs='+',choices=modes+['mapfavorites','mapapplywarning','maptargetmenu','mappanel','svg','media','mediareopen','videoprobe','acceptance','acceptance-resume'],default=modes,help='Run the selected scenarios in this order; default: full suite')
 a=p.parse_args();out=a.output.resolve();out.mkdir(parents=True,exist_ok=True)
 if any(out.iterdir()):p.error('Output must be fresh; existing artifacts are preserved, never inherited')
 if not 0<a.transport_wait<=15:p.error('--transport-wait must be positive and at most 15 seconds')
@@ -155,6 +155,8 @@ for mode in a.modes:
    'maplayersreopen':[('layers-reopen','after')],
    'mapfavorites':[(step,'after') for step in ('map-favorites','map-favorites-name','layer-favorites')],
    'mapapplywarning':[(step,'after') for step in ('preset-apply-warning','preset-apply-cancel')],
+   'mappanel':[(step,'after') for step in ('onscreen-layers','onscreen-layer-menu','onscreen-layer-removed','onscreen-layer-return')],
+   'mapsnapshot':[(step,'after') for step in ('snapshot-options','snapshot-cancel')],
    'maptargetmenu':[(step,'after') for step in ('map-target-menu','map-target-return','map-center-menu','map-center-point','map-main-entry','map-layer-entry')],
   }
   if mode in actions:

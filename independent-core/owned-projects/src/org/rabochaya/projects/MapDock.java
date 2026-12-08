@@ -21,7 +21,8 @@ final class MapDock extends LinearLayout {
  private final int touch, edge, bottom, toolsWidth, attributionBottom;
  private boolean navigationHidden;
  private int stableBottom;
- private boolean expanded;
+ private View layerPanel;
+ private boolean expanded,layerToolsExpanded;
 
  MapDock(Activity activity, FrameLayout scene, View attribution, View zoom, WorkspaceUi.Item... actions) {
   super(activity);
@@ -49,7 +50,7 @@ final class MapDock extends LinearLayout {
   }
   addView(scroll, new LayoutParams(-1, -1));
 
-  toggle = MapHud.button(activity, "expand", "Свернуть / развернуть инструменты", () -> setExpanded(!expanded));
+  toggle = MapHud.button(activity, "expand", "Свернуть / развернуть инструменты", this::toggleTools);
   MapHud.insetButton(activity, toggle, 3, 13);
 
   FrameLayout.LayoutParams dock = new FrameLayout.LayoutParams(touch, touch, Gravity.LEFT | Gravity.BOTTOM);
@@ -76,7 +77,23 @@ final class MapDock extends LinearLayout {
   menuButton.setImageDrawable(MapHud.controlIcon((Activity)getContext(),locked?"menu_locked":"menu"));
  }
 
- void hideButtons(){setExpanded(false);}
+ void hideButtons(){
+  if(layerPanel==null)setExpanded(false);
+  else{
+   layerToolsExpanded=false;
+   layoutControls();
+  }
+ }
+
+ private boolean showTools(){return layerPanel==null?expanded:layerToolsExpanded;}
+
+ private void toggleTools(){
+  if(layerPanel==null)setExpanded(!expanded);
+  else{
+   layerToolsExpanded=!layerToolsExpanded;
+   layoutControls();
+  }
+ }
 
  private void setExpanded(boolean value){
   if(expanded==value)return;
@@ -91,7 +108,7 @@ final class MapDock extends LinearLayout {
  }
 
  private boolean hasSeparateToggle(int available) {
-  return expanded && available < toolsWidth + touch;
+  return showTools() && available < toolsWidth + touch;
  }
 
  void setNavigationHidden(boolean hidden){
@@ -106,7 +123,19 @@ final class MapDock extends LinearLayout {
   if(navigationHidden)layoutControls();
  }
 
- private int effectiveBottom(){return bottom+(navigationHidden?stableBottom:0);}
+ void setLayerPanel(View panel){
+  if(panel==layerPanel)return;
+  layerPanel=panel;
+  if(panel==null)layerToolsExpanded=false;
+  layoutControls();
+ }
+
+ private int effectiveBottom(){
+  int inset=navigationHidden?stableBottom:0;
+  if(layerPanel==null)return bottom+inset;
+  if(layerPanel.getPaddingBottom()!=inset)layerPanel.setPadding(0,0,0,inset);
+  return bottom;
+ }
 
  int menuClearance(int width) {
   int rows = hasSeparateToggle(availableWidth(width)) ? 2 : 1;
@@ -116,9 +145,10 @@ final class MapDock extends LinearLayout {
  void layoutControls() {
   int available = availableWidth(scene.getWidth());
   // The disclosure button can move up a row before it displaces any primary action.
-  boolean separate = hasSeparateToggle(available);
-  int strip = expanded ? Math.min(toolsWidth, available - (separate ? 0 : touch)) : touch;
-  scroll.setVisibility(expanded ? VISIBLE : GONE);
+  boolean reveal = showTools();
+  boolean separate = reveal && hasSeparateToggle(available);
+  int strip = reveal ? Math.min(toolsWidth, available - (separate ? 0 : touch)) : touch;
+  scroll.setVisibility(reveal ? VISIBLE : GONE);
   FrameLayout.LayoutParams dock=(FrameLayout.LayoutParams)getLayoutParams();
   int dockBottom=effectiveBottom();
   FrameLayout.LayoutParams zoomParams=(FrameLayout.LayoutParams)zoom.getLayoutParams();
@@ -132,7 +162,7 @@ final class MapDock extends LinearLayout {
    setLayoutParams(dock);
   }
   FrameLayout.LayoutParams params = (FrameLayout.LayoutParams) toggle.getLayoutParams();
-  int left = expanded && !separate ? edge + strip : edge;
+  int left = reveal && !separate ? edge + strip : edge;
   int offset = separate ? dockBottom + touch : dockBottom;
   if (params.leftMargin != left || params.bottomMargin != offset) {
    params.leftMargin = left;

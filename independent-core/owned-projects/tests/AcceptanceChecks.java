@@ -161,10 +161,10 @@ final class AcceptanceChecks {
     back();
 
     test.clickDescription("Карты");
-    open("MapLayersActivity","Карты на экране");
-    test.waitText("Показывать слой");
-    shot("05-layers","Слои карты");
-    closeChild();
+    test.click("Карты на экране");
+    test.waitText("Карты на экране");
+    shot("05-layers","Карты на экране");
+    test.clickDescription("Закрыть панель карт");
 
     test.clickDescription("Карты");
     open("MapCatalogActivity","Доступные карты");

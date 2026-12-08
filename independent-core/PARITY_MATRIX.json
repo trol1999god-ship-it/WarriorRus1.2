@@ -1140,6 +1140,13 @@
       "run": "https://github.com/trol1999god-ship-it/WarriorRus1.2/actions/runs/45898954501",
       "mapsnapshot_passed_api": [23, 35]
     },
+    "reference_map_layer_panel": {
+      "reference": "YouCut_20261207_203333024.mp4, cachefix, 00:57–01:03",
+      "video_confirmed": ["bottom panel in the map window", "map centre above the panel", "top layer first", "selected layer menu", "panel after layer removal"],
+      "implementation": ["dock beside the map viewport", "layer order from existing composition", "remove via revision-checked save", "close to same camera"],
+      "android_profile": "mappanel",
+      "open": ["same-data same-window frame comparison", "toolbar target actions and layer details", "visibility and reorder gestures", "opacity editor", "session refresh, colors, blending and inversion"]
+    },
     "reference_map_snapshot_options": {
       "reference": "YouCut_20261207_203333024.mp4, cachefix, 00:09–00:15",
       "video_confirmed": ["intermediate dialog", "optional name", "three selected checkboxes in order", "DPI label", "cancel and confirm controls"],

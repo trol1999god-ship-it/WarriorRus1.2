@@ -8,7 +8,24 @@ public final class MapCompositionSettings {
  private static String key(long project){if(project<=0)throw new IllegalArgumentException("Нужен существующий проект");return "composition_"+project;}
  private static String activeKey(long project){return "enabled_"+project;}
  public static synchronized boolean active(Context c,long project){return project>0&&prefs(c).getBoolean(activeKey(project),false);}
- public static synchronized Snapshot load(Context c,long project)throws IOException{String raw=prefs(c).getString(key(project),null);boolean enabled=active(c,project);if(raw!=null){try{if(raw.length()>180000)throw new IllegalArgumentException();return new Snapshot(MapComposition.decode(Base64.decode(raw,Base64.NO_WRAP),project),enabled,raw);}catch(IllegalArgumentException e){throw new IOException("Состав карт повреждён; настройки сохранены для восстановления",e);}}if(enabled)throw new IOException("Сохранённый состав карт не найден");List<MapComposition.Layer> initial=new ArrayList<>();if(OnlineMapSettings.active(c,project)){String catalog=OnlineMapSettings.prefs(c).getString("catalog","");initial.add(!catalog.isEmpty()&&MapCatalog.find(catalog)!=null?MapComposition.Layer.catalog(catalog):MapComposition.Layer.custom(OnlineMapSettings.source(c)));}else if(new File(c.getFilesDir(),"local_basemap_"+project+".mbtiles").isFile())initial.add(MapComposition.Layer.local());else initial.add(MapComposition.Layer.bundled());return new Snapshot(new MapComposition(project,initial),false,null);}
+ public static synchronized Snapshot load(Context c,long project)throws IOException{String raw=prefs(c).getString(key(project),null);boolean enabled=active(c,project);if(raw!=null){try{if(raw.length()>180000)throw new IllegalArgumentException();return new Snapshot(MapComposition.decode(Base64.decode(raw,Base64.NO_WRAP),project),enabled,raw);}catch(IllegalArgumentException e){throw new IOException("Состав карт повреждён; настройки сохранены для восстановления",e);}}if(enabled)throw new IOException("Сохранённый состав карт не найден");return new Snapshot(singleMap(c,project),false,null);}
+ private static MapComposition singleMap(Context c,long project){
+  MapComposition.Layer layer;
+  if(OnlineMapSettings.active(c,project)){
+   String catalog=OnlineMapSettings.prefs(c).getString("catalog","");
+   layer=!catalog.isEmpty()&&MapCatalog.find(catalog)!=null
+     ?MapComposition.Layer.catalog(catalog):MapComposition.Layer.custom(OnlineMapSettings.source(c));
+  }else if(new File(c.getFilesDir(),"local_basemap_"+project+".mbtiles").isFile()){
+   layer=MapComposition.Layer.local();
+  }else{
+   layer=MapComposition.Layer.bundled();
+  }
+  return new MapComposition(project,Collections.singletonList(layer));
+ }
+ static boolean displayedStackEditable(Snapshot snapshot){return snapshot.enabled||snapshot.raw==null;}
+ static MapComposition displayed(Context context,Snapshot snapshot){
+  return displayedStackEditable(snapshot)?snapshot.composition:singleMap(context,snapshot.composition.project);
+ }
  public static synchronized Snapshot save(Context c,long project,Snapshot previous,MapComposition next,boolean enabled)throws IOException{if(previous==null||previous.composition.project!=project||next.project!=project)throw new IOException("Состав относится к другому проекту");SharedPreferences p=prefs(c);if(!Objects.equals(p.getString(key(project),null),previous.raw)||p.getBoolean(activeKey(project),false)!=previous.enabled)throw new IOException("Состав изменился в другом окне. Откройте менеджер повторно");String raw=Base64.encodeToString(next.encode(),Base64.NO_WRAP);if(!p.edit().putString(key(project),raw).putBoolean(activeKey(project),enabled).commit())throw new IOException("Не удалось сохранить состав карт");return new Snapshot(next,enabled,raw);}
  public static final class PresetsSnapshot {public final MapCompositionPresets presets;private final String raw;private PresetsSnapshot(MapCompositionPresets presets,String raw){this.presets=presets;this.raw=raw;}}
  private static String presetsKey(long project){key(project);return "presets_"+project;}
