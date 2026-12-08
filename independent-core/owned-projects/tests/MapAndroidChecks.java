@@ -1003,6 +1003,9 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
    Bitmap withoutReadouts=awaitSnapshot(output);
    try{
     check(destination.getHits()==2,"second confirmation opens one document picker");
+    check(withReadouts.getWidth()==withoutReadouts.getWidth()
+      &&withReadouts.getHeight()==withoutReadouts.getHeight(),
+      "editing the filename and dismissing the keyboard keeps the same capture bounds");
     boolean different=false;
     for(int y=0;y<Math.min(90,withReadouts.getHeight())&&!different;y++)
      for(int x=0;x<Math.min(120,withReadouts.getWidth());x++)

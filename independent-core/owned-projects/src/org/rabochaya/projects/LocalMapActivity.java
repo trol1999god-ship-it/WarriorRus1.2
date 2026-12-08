@@ -7,6 +7,7 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
  private boolean layersPanelOpen;
  private MapLayersPanel layersPanel;
  private Runnable snapshotAfterDialog;
+ private int snapshotViewportWidth,snapshotViewportHeight;
  private MagneticHeading mapCompass;
  private BarometerDialog barometer;
  private TextView compassArrow,compassCourse;
@@ -221,6 +222,8 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
  private boolean canLeave(){if(map!=null&&map.drawingType()!=null){error("Завершите или отмените рисунок");return false;}return true;}
  private void mainMenu() {
   if (popup != null) popup.dismiss();
+  snapshotViewportWidth=mapScene.getWidth();
+  snapshotViewportHeight=mapScene.getHeight();
   applyMapScreenOptions(true);
   popup = WorkspaceUi.menu(this, (View) mapDock.getParent(), mapDock, "Меню",
     () -> applyMapScreenOptions(false),
@@ -1259,11 +1262,20 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
   Runnable capture=snapshotAfterDialog;
   snapshotAfterDialog=null;
   applyMapScreenOptions(false);
+  int viewportWidth=snapshotViewportWidth,viewportHeight=snapshotViewportHeight;
+  long layoutDeadline=SystemClock.uptimeMillis()+1000;
   ViewTreeObserver observer=scene.getViewTreeObserver();
   observer.addOnPreDrawListener(new ViewTreeObserver.OnPreDrawListener(){
    @Override public boolean onPreDraw(){
+    boolean ready=!disposed&&!isFinishing()&&scene==mapScene;
+    // On API 23 focus can return one layout before the temporary status bar disappears.
+    if(ready&&scene.getWidth()==viewportWidth&&scene.getHeight()<viewportHeight
+      &&SystemClock.uptimeMillis()<layoutDeadline){
+     scene.postInvalidateOnAnimation();
+     return true;
+    }
     if(observer.isAlive())observer.removeOnPreDrawListener(this);
-    if(!disposed&&!isFinishing()&&scene==mapScene)capture.run();
+    if(ready)capture.run();
     return true;
    }
   });
