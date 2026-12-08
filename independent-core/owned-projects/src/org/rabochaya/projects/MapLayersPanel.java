@@ -127,6 +127,7 @@ final class MapLayersPanel extends LinearLayout {
 
   TextView visibility=label(layer.visible?"●":"○",14,0xff3983a6);
   visibility.setGravity(Gravity.CENTER);
+  if("bundled".equals(layer.kind))visibility.setVisibility(INVISIBLE);
   card.addView(visibility,new LayoutParams(dp(22),-1));
   LinearLayout text=new LinearLayout(owner);
   text.setOrientation(VERTICAL);
@@ -136,8 +137,11 @@ final class MapLayersPanel extends LinearLayout {
   title.setTypeface(WorkspaceUi.font(owner),Typeface.BOLD);
   title.setMaxLines(1);
   title.setEllipsize(android.text.TextUtils.TruncateAt.END);
-  text.addView(title);
-  text.addView(label(layer.opacity+"% непрозрачн.",12,INK));
+  title.setGravity(Gravity.RIGHT);
+  text.addView(title,new LayoutParams(-1,-2));
+  TextView opacity=label(layer.opacity+"% непрозрачн.",12,INK);
+  opacity.setGravity(Gravity.RIGHT);
+  text.addView(opacity,new LayoutParams(-1,-2));
   TextView handle=label("≡",17,0xff687b82);
   handle.setGravity(Gravity.CENTER);
   card.addView(handle,new LayoutParams(dp(32),-1));
