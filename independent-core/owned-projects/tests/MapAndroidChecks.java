@@ -2041,10 +2041,13 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
     ".some(n=>n.textContent==='QA_LEFT_3')")),"touch drag between files follows the desktop copy rule");
 
   tapExplorer(web,"document.querySelectorAll('article')[0].querySelectorAll('.item')[0]");
+  awaitExplorer(web,"panels[0].sel.size===1&&[...panels[0].sel].some(n=>title(n)==='QA_LEFT_1')");
   tapExplorer(web,"document.querySelector('#touchCtrl')");
+  awaitExplorer(web,"document.querySelector('#touchCtrl').getAttribute('aria-pressed')==='true'");
   tapExplorer(web,"document.querySelectorAll('article')[0].querySelectorAll('.item')[1]");
-  awaitExplorer(web,"panels[0].sel.size>=2");
+  awaitExplorer(web,"panels[0].sel.size===2");
   tapExplorer(web,"document.querySelector('#touchCtrl')");
+  awaitExplorer(web,"document.querySelector('#touchCtrl').getAttribute('aria-pressed')==='false'");
   check(true,"touch Ctrl permits the same multi-selection as the PC command");
 
   runOnMainSync(()->host.setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE));
