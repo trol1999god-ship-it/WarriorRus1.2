@@ -1140,6 +1140,14 @@
       "run": "https://github.com/trol1999god-ship-it/WarriorRus1.2/actions/runs/45898954501",
       "mapsnapshot_passed_api": [23, 35]
     },
+    "reference_maps_menu": {
+      "reference": "YouCut_20261207_203333024.mp4, cachefix, 00:57",
+      "verified_commit": "e258ddf57059082bfb07604637b491833873f0bf",
+      "ci_run": "https://github.com/trol1999god-ship-it/WarriorRus1.2/actions/runs/48372969211",
+      "android_assertions_by_api": {"23": 43, "35": 43},
+      "video_confirmed": ["top action order", "empty favorites section", "collapsed options"],
+      "open": ["matched data and window frame comparison", "populated favorites", "expanded options in the reference"]
+    },
     "reference_map_layer_panel": {
       "reference": "YouCut_20261207_203333024.mp4, cachefix, 00:57–01:03",
       "video_confirmed": ["bottom panel in the map window", "map centre above the panel", "top layer first", "selected layer menu", "panel after layer removal"],
