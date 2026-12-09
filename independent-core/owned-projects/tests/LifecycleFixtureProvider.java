@@ -22,6 +22,7 @@ public final class LifecycleFixtureProvider extends ContentProvider {
  static final Uri PHOTO = uri("lifecycle-photo.png");
  static final String TEXT_CONTENT="Локальная заметка <b>как текст</b>";
  static final Uri TEXT = uri("lifecycle-note.txt");
+ static final Uri KML = uri("lifecycle-explorer.kml");
  static final Uri KMZ = uri("lifecycle-export.kmz");
 
  private static Uri uri(String name) {
@@ -35,6 +36,7 @@ public final class LifecycleFixtureProvider extends ContentProvider {
   if(PACK.equals(uri))return "application/zip";
   if(PHOTO.equals(uri))return "image/png";
   if(TEXT.equals(uri))return "text/plain";
+  if(KML.equals(uri))return "application/vnd.google-earth.kml+xml";
   if(KMZ.equals(uri))return "application/vnd.google-earth.kmz";
   throw new IllegalArgumentException("Unknown synthetic fixture");
  }
@@ -42,7 +44,7 @@ public final class LifecycleFixtureProvider extends ContentProvider {
  @Override public synchronized ParcelFileDescriptor openFile(Uri uri,String mode)throws FileNotFoundException {
   File file=new File(getContext().getCacheDir(),name(uri));
   try {
-   if(KMZ.equals(uri)){
+   if(KMZ.equals(uri)||KML.equals(uri)){
     return ParcelFileDescriptor.open(file,ParcelFileDescriptor.parseMode(mode));
    }
    if(!"r".equals(mode))throw new FileNotFoundException("Fixture is read-only");

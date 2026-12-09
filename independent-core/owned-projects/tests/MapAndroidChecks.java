@@ -1917,8 +1917,10 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
    activity=host;
    android.webkit.WebView web=(android.webkit.WebView)editorField("explorer");
    awaitExplorer(web,"document.title==='Проводник KML' && document.querySelectorAll('section button').length>0");
-   check(web.getSettings().getBlockNetworkLoads()&&!web.getSettings().getAllowFileAccess(),
-     "WebView blocks network and arbitrary file paths");
+   boolean[] offline={false};
+   runOnMainSync(()->offline[0]=web.getSettings().getBlockNetworkLoads()
+     &&!web.getSettings().getAllowFileAccess());
+   check(offline[0],"WebView blocks network and arbitrary file paths");
    mapEvidence("kml-explorer-open","after","Работа в формате файлового менеджера","supplied page inside the map application");
 
    IntentFilter open=new IntentFilter(Intent.ACTION_OPEN_DOCUMENT);
@@ -1962,6 +1964,22 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
      "exported KMZ retains the KML object");
    check(Arrays.equals(saved.get("assets/test.bin"),new byte[]{1,4,9}),"KMZ attachment bytes survive");
    mapEvidence("kml-explorer-save","after","KMZ","saved file and preserved archive contents");
+   Uri plain=LifecycleFixtureProvider.KML;
+   IntentFilter saveKml=new IntentFilter(Intent.ACTION_CREATE_DOCUMENT);
+   saveKml.addCategory(Intent.CATEGORY_OPENABLE);
+   saveKml.addDataType("application/vnd.google-earth.kml+xml");
+   ActivityMonitor kmlWriter=addMonitor(saveKml,new ActivityResult(Activity.RESULT_OK,new Intent().setData(plain)),true);
+   try{
+    explorerJs(web,"save(1,'KML'); true");
+    awaitExplorer(web,"document.querySelector('.status').textContent.includes('lifecycle-explorer.kml')");
+    check(kmlWriter.getHits()==1,"plain KML uses the same Android save path");
+   }finally{removeMonitor(kmlWriter);}
+   ActivityMonitor kmlReader=addMonitor(open,new ActivityResult(Activity.RESULT_OK,new Intent().setData(plain)),true);
+   try{
+    click("Открыть…");
+    awaitExplorer(web,"document.querySelector('.status').textContent.includes('Открыт lifecycle-explorer.kml')");
+    check(kmlReader.getHits()==1,"saved plain KML reopens in the embedded explorer");
+   }finally{removeMonitor(kmlReader);}
    sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK);
    activity=owner;
    stableMainMap();
