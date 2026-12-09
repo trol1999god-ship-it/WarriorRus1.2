@@ -1145,6 +1145,9 @@
       "video_confirmed": ["bottom panel in the map window", "map centre above the panel", "top layer first", "selected layer menu", "panel after layer removal"],
       "implementation": ["dock beside the map viewport", "layer order from existing composition", "remove via revision-checked save", "close to same camera"],
       "android_profile": "mappanel",
+      "verified_commit": "e1d4e255d1128b49dfbeeb97d24fb516e8810eca",
+      "ci_run": "https://github.com/trol1999god-ship-it/WarriorRus1.2/actions/runs/48190417492",
+      "android_assertions_by_api": {"23": 25, "35": 25},
       "open": ["same-data same-window frame comparison", "toolbar target actions and layer details", "visibility and reorder gestures", "opacity editor", "session refresh, colors, blending and inversion"]
     },
     "reference_map_snapshot_options": {
@@ -1152,6 +1155,10 @@
       "video_confirmed": ["intermediate dialog", "optional name", "three selected checkboxes in order", "DPI label", "cancel and confirm controls"],
       "implemented": ["snapshot-only overlays", "name supplied to local Android document picker", "PNG density metadata"],
       "android_profile": "mapsnapshot",
+      "verified_by_api": {
+        "23": {"commit": "bb11061ce64fa9abfb41535313430715634b5dd4", "assertions": 32, "run": "https://github.com/trol1999god-ship-it/WarriorRus1.2/actions/runs/48190961688"},
+        "35": {"commit": "bdfd9f8", "assertions": 31, "run": "https://github.com/trol1999god-ship-it/WarriorRus1.2/actions/runs/48189375536"}
+      },
       "open": ["same-window and data frame comparison", "reference default filename, PNG crop and output contents"]
     },
     "reference_map_compass": {
