@@ -12,6 +12,7 @@
   <activity android:name="org.rabochaya.projects.DemActivity" android:exported="false"/>
   <activity android:name="org.rabochaya.projects.CacheExportActivity" android:exported="false"/>
   <activity android:name="org.rabochaya.projects.GeometryEditorActivity" android:exported="false"/>
+  <activity android:name="org.rabochaya.projects.KmlExplorerActivity" android:exported="false" android:configChanges="keyboardHidden|orientation|screenSize|smallestScreenSize|screenLayout"/>
   <activity android:name="org.rabochaya.projects.ObjectManagerActivity" android:exported="false"/>
   <activity android:name="org.rabochaya.projects.CompassActivity" android:exported="false"/>
   <activity android:name="org.rabochaya.projects.AttachmentsActivity" android:exported="false" android:configChanges="keyboardHidden|orientation|screenSize"/>

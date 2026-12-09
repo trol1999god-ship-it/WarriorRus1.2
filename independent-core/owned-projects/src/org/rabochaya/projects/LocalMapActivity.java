@@ -149,7 +149,7 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
   });
   mapDock=new MapDock(this,scene,status,zoomButtons,
     dockAction("Меню",this::mainMenu),dockAction("Карты",this::mapsMenu),dockAction("Метки",this::marksMenu),
-    dockAction("Файловый менеджер",()->manager(false)),dockAction("Ориентирование",this::orientationMenu));
+    dockAction("Файловый менеджер",this::filesMenu),dockAction("Ориентирование",this::orientationMenu));
   updateMapInputLock();
   applyMapAppearance();
   applyMapOnly();
@@ -970,6 +970,11 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
     WorkspaceUi.Item.toggle("Перспективный вид карты",getPreferences(0).getBoolean("map_pitch",true),this::togglePitch),
     item("Статус компаса",this::showCompassStatus),item("Курс по компасу",this::selectCompassDisplay),item("Барометр",this::showBarometer),item("Перейти к координатам",()->goToCoordinates()),item("Форматы координат",()->coordinateOptions()),item("DEM / высота центра",()->{if(canLeave())startActivityForResult(new Intent(this,DemActivity.class).putExtra("project",projectId),DEM);}),item("Показать область DEM",()->showDemCoverage()));}
  private void showDemCoverage(){if(!canLeave()||map==null||!canMoveMap())return;try{double[] view;synchronized(LocalRasterStore.class){ProjectStore store=new ProjectStore(this);try{if(!store.exists(projectId))throw new IOException("Проект удалён");}finally{store.close();}try(HgtRaster owned=HgtRaster.owned(DemActivity.file(this,projectId),projectId)){view=owned.mapViewport(map.getWidth(),map.getHeight());}}map.restore(view[0],view[1],view[2]);saveView();}catch(IOException e){error("Область DEM недоступна: "+e.getMessage());}}
+ private void filesMenu(){
+  menu("Файловый менеджер",item("Работа в формате файлового менеджера",()->{
+   if(canLeave())startActivity(new Intent(this,KmlExplorerActivity.class));
+  }));
+ }
  private void manager(boolean all){if(!canLeave())return;refreshOnResume=true;if(!all){ObjectManagerActivity.open(this,projectId);return;}getSharedPreferences("org.rabochaya.projects.ProjectsActivity",0).edit().putLong("project",all?-1:projectId).putString("folder","").commit();startActivity(new Intent().setClassName(this,"org.rabochaya.projects.ProjectsActivity"));}
  private String namedMapStatus, anonymousMapStatus;
  private String normalMapStatus(){

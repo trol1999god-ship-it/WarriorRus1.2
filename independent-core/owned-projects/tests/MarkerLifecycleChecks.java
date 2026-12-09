@@ -297,7 +297,8 @@ final class MarkerLifecycleChecks {
    test.stableMainMap();
    test.check(markerId.equals(marker(load(store,id),NAME).getAttribute("id")),"editing preserves the original marker identity");
    test.mapEvidence("marker-edit","after","Сохранить","new name, coordinates and description saved");
-   Activity manager=child("ObjectManagerActivity","Файловый менеджер",true);
+   test.clickDescription("Метки");
+   Activity manager=child("ObjectManagerActivity","Все метки",false);
    test.geometryReady();
    test.click(NAME);
    test.managerAction("Цвет и заливка KML");
