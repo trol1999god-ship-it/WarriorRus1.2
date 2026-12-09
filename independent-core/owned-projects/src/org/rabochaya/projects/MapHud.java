@@ -90,6 +90,20 @@ final class MapHud {
      canvas.drawLine(8, 3, 8, 18, paint);
      canvas.drawLine(16, 6, 16, 21, paint);
      break;
+    case "layers":
+     paint.setStyle(Paint.Style.FILL);
+     paint.setColor(0xff378fc8);
+     outline(canvas,2,14,12,8,22,14,12,21,2,14);
+     paint.setColor(0xff72c38b);
+     outline(canvas,2,9,12,3,22,9,12,15,2,9);
+     paint.setStyle(Paint.Style.STROKE);
+     break;
+    case "bookmark":
+     paint.setStyle(Paint.Style.FILL);
+     paint.setColor(0xffceac59);
+     outline(canvas,7,3,17,3,17,21,12,17,7,21,7,3);
+     paint.setStyle(Paint.Style.STROKE);
+     break;
     case "marks":
      path.reset();
      path.moveTo(12, 22);

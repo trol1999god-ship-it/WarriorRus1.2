@@ -139,43 +139,82 @@ public final class WorkspaceUi {
   b.setImageBitmap(image);b.setColorFilter(TEXT,PorterDuff.Mode.SRC_IN);b.setScaleType(ImageView.ScaleType.FIT_CENTER);int p=dp(a,10);b.setPadding(p,p,p,p);b.setContentDescription(title);b.setBackground(panel(a));b.setOnClickListener(v->action.run());b.setOnLongClickListener(v->{Toast.makeText(a,title,Toast.LENGTH_SHORT).show();return true;});return b;
  }
  public static final class Item {
+  private enum Kind { ACTION, HEADING, NOTE, OPTIONS }
   final String title;
   final Runnable action;
   final Boolean checked;
-  public Item(String title, Runnable action) { this(title, action, null); }
-  private Item(String title, Runnable action, Boolean checked) {
+  private final Kind kind;
+  private final String icon;
+  public Item(String title,Runnable action){this(title,action,null,Kind.ACTION,null);}
+  private Item(String title,Runnable action,Boolean checked,Kind kind,String icon){
    this.title=title;
    this.action=action;
    this.checked=checked;
+   this.kind=kind;
+   this.icon=icon;
   }
-  static Item section(String title){return new Item(title,null);}
-  static Item toggle(String title, boolean checked, Runnable action) {
-   return new Item(title,action,checked);
+  static Item withIcon(String title,String icon,Runnable action){
+   return new Item(title,action,null,Kind.ACTION,icon);
   }
- }
- static PopupWindow menu(Activity a, View anchor, MapDock dock, String title, Item... items) {
-  return menu(a, anchor, dock, title, null, items);
+  static Item heading(String title,String icon,Runnable action){
+   return new Item(title,action,null,Kind.HEADING,icon);
+  }
+  static Item note(String title){return new Item(title,null,null,Kind.NOTE,null);}
+  static Item options(){return new Item("Опции",null,null,Kind.OPTIONS,"options");}
+  static Item toggle(String title,boolean checked,Runnable action){
+   return new Item(title,action,checked,Kind.ACTION,null);
+  }
  }
 
- static PopupWindow centerMenu(Activity a, LocalMapView anchor, Item... items) {
+ static PopupWindow menu(Activity a,View anchor,MapDock dock,String title,Item... items){
+  return menu(a,anchor,dock,title,null,items);
+ }
+
+ static PopupWindow centerMenu(Activity a,LocalMapView anchor,Item... items){
   return menu(a,anchor,null,null,null,items);
  }
 
- static PopupWindow menu(Activity a, View anchor, MapDock dock, String title, Runnable onDismiss,
-                         Item... items) {
+ static PopupWindow menu(Activity a,View anchor,MapDock dock,String title,Runnable onDismiss,
+                         Item... items){
+  return buildMenu(a,anchor,dock,title,onDismiss,false,items);
+ }
+
+ static PopupWindow recordedDockMenu(Activity a,View anchor,MapDock dock,String title,Item... items){
+  return buildMenu(a,anchor,dock,title,null,true,items);
+ }
+
+ private static Drawable menuIcon(Activity a,String name){
+  if("options".equals(name)){
+   int id=a.getResources().getIdentifier("rk_menu_expand","drawable",a.getPackageName());
+   return id==0?null:a.getDrawable(id);
+  }
+  return MapHud.controlIcon(a,name);
+ }
+
+ private static PopupWindow buildMenu(Activity a,View anchor,MapDock dock,String title,Runnable onDismiss,
+                                    boolean recorded,Item... items){
   LinearLayout list = new LinearLayout(a);
   list.setOrientation(LinearLayout.VERTICAL);
   int margin = dp(a, 8);
-  list.setPadding(margin, margin, margin, margin);
-  list.setBackground(panel(a));
+  if(recorded){
+   GradientDrawable surface=new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+     new int[]{0xfa35402b,0xfa222b1c});
+   surface.setCornerRadius(dp(a,5));
+   surface.setStroke(dp(a,1),0xff48563d);
+   list.setBackground(surface);
+  }else{
+   list.setPadding(margin,margin,margin,margin);
+   list.setBackground(panel(a));
+  }
+  int ink=recorded?0xffedf1e8:TEXT;
 
   if(title!=null){
    TextView heading = new TextView(a);
    heading.setTypeface(font(a), Typeface.BOLD);
-   heading.setText(title);
-   heading.setTextSize(18);
-   heading.setTextColor(TEXT);
-   heading.setPadding(dp(a, 12), margin, dp(a, 12), margin);
+   heading.setText(recorded?title.toUpperCase(Locale.ROOT):title);
+   heading.setTextSize(recorded?10:18);
+   heading.setTextColor(ink);
+   heading.setPadding(dp(a,recorded?8:12),dp(a,recorded?4:8),dp(a,12),dp(a,recorded?2:8));
    list.addView(heading);
   }
 
@@ -190,48 +229,26 @@ public final class WorkspaceUi {
   LinearLayout group=list;
   Button disclose=null;
   for (Item item : items) {
-   if(item.action==null){
-    if(group==list){
-     disclose=new Button(a);
-     disclose.setText("Опции");
-     disclose.setTypeface(font(a));
-     disclose.setAllCaps(false);
-     disclose.setTextColor(TEXT);
-     int icon=a.getResources().getIdentifier("rk_menu_expand","drawable",a.getPackageName());
-     disclose.setCompoundDrawablesWithIntrinsicBounds(icon,0,0,0);
-     disclose.setTextSize(13);
-     list.addView(disclose,new LinearLayout.LayoutParams(-1,-2));
-     expanded.setVisibility(View.GONE);
-     list.addView(expanded,new LinearLayout.LayoutParams(-1,-2));
-     group=expanded;
-    }
-    TextView section=new TextView(a);
-    section.setText(item.title);
-    section.setTypeface(font(a));
-    section.setTextColor(TEXT);
-    section.setTextSize(13);
-    section.setPadding(dp(a,12),margin,dp(a,12),0);
-    group.addView(section);
+   if(item.kind==Item.Kind.OPTIONS){
+    disclose=new Button(a);
+    styleMenuRow(a,disclose,item,ink,recorded);
+    list.addView(disclose,new LinearLayout.LayoutParams(-1,-2));
+    expanded.setVisibility(View.GONE);
+    list.addView(expanded,new LinearLayout.LayoutParams(-1,-2));
+    group=expanded;
     continue;
    }
    TextView row;
-   if (item.checked != null) {
+   if(item.checked!=null){
     CheckBox checkable=new CheckBox(a);
     checkable.setChecked(item.checked);
-    checkable.setButtonTintList(android.content.res.ColorStateList.valueOf(TEXT));
+    checkable.setButtonTintList(android.content.res.ColorStateList.valueOf(ink));
     row=checkable;
-   } else row=new TextView(a);
-   row.setText(item.title);
-   row.setTypeface(font(a));
-   row.setTextSize(16);
-   row.setTextColor(TEXT);
-   row.setGravity(Gravity.CENTER_VERTICAL);
-   row.setPadding(dp(a, 12), dp(a, 10), dp(a, 12), dp(a, 10));
-   row.setMinHeight(dp(a, MapHud.TOUCH_DP));
-   row.setFocusable(true);
-   row.setBackgroundResource(android.R.drawable.list_selector_background);
-   group.addView(row, new LinearLayout.LayoutParams(-1, -2));
-   row.setOnClickListener(view -> {
+   }else if(item.kind==Item.Kind.HEADING&&item.action!=null)row=new Button(a);
+   else row=new TextView(a);
+   styleMenuRow(a,row,item,ink,recorded);
+   group.addView(row,new LinearLayout.LayoutParams(-1,-2));
+   if(item.action!=null)row.setOnClickListener(view->{
     popup.dismiss();
     item.action.run();
    });
@@ -239,7 +256,7 @@ public final class WorkspaceUi {
 
   Runnable resize = () -> {
    int widthLimit = Math.max(1, Math.min(dp(a, 320), anchor.getWidth() - 2 * margin));
-   int width=widthLimit,xOffset=margin;
+   int width=widthLimit,xOffset=recorded?dp(a,4):margin;
    int clearance;
    if(dock==null){
     list.measure(View.MeasureSpec.makeMeasureSpec(widthLimit,View.MeasureSpec.AT_MOST),
@@ -276,4 +293,38 @@ public final class WorkspaceUi {
   });
   return popup;
  }
+ private static void styleMenuRow(Activity a,TextView row,Item item,int ink,boolean recorded){
+  boolean compact=item.kind!=Item.Kind.ACTION;
+  boolean interactive=item.action!=null||item.kind==Item.Kind.OPTIONS;
+  row.setText(item.title);
+  row.setTypeface(font(a),item.kind==Item.Kind.NOTE?Typeface.ITALIC:Typeface.NORMAL);
+  row.setTextColor(ink);
+  row.setTextSize(compact?(recorded?10:13):(recorded?15:16));
+  row.setGravity(recorded?Gravity.LEFT|Gravity.CENTER_VERTICAL:Gravity.CENTER_VERTICAL);
+  if(row instanceof Button&&!(row instanceof CheckBox)){
+   row.setAllCaps(item.kind==Item.Kind.HEADING||item.kind==Item.Kind.OPTIONS);
+   row.setMinWidth(0);
+   row.setMinimumWidth(0);
+  }
+  if(interactive){
+   row.setFocusable(true);
+   row.setBackgroundResource(android.R.drawable.list_selector_background);
+  }
+  int vertical=dp(a,recorded?(compact?3:6):10);
+  row.setPadding(dp(a,recorded?8:12),vertical,dp(a,recorded?8:12),vertical);
+  int height=dp(a,compact?(interactive?30:22):(recorded?42:MapHud.TOUCH_DP));
+  row.setMinHeight(height);
+  if(recorded&&row instanceof Button)row.setMinimumHeight(height);
+  if(item.icon!=null){
+   Drawable drawable=menuIcon(a,item.icon);
+   if(drawable!=null){
+    int size=dp(a,14);
+    drawable.setBounds(0,0,size,size);
+    row.setCompoundDrawablePadding(dp(a,8));
+    if(item.kind==Item.Kind.HEADING)row.setCompoundDrawables(null,null,drawable,null);
+    else row.setCompoundDrawables(drawable,null,null,null);
+   }
+  }
+ }
+
 }

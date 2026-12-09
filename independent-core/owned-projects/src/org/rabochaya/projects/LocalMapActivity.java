@@ -688,27 +688,39 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
   }
  }
  private void mapsMenu(){
+  if(popup!=null)popup.dismiss();
   SharedPreferences prefs=getPreferences(0);
   boolean cacheOnly=!OnlineMapSettings.network(this);
-  menu("Карты",item("Доступные карты",this::openMapCatalog),item(MapLayersPanel.TITLE,this::showMapLayersPanel),
-    item("Сохранить участок карты",this::saveMapArea),
-    item("Избранные карты и наборы карт",()->openMapLayers(true)),
+  ArrayList<WorkspaceUi.Item> rows=new ArrayList<>();
+  rows.add(WorkspaceUi.Item.withIcon("Доступные карты","maps",this::openMapCatalog));
+  rows.add(WorkspaceUi.Item.withIcon(MapLayersPanel.TITLE,"layers",this::showMapLayersPanel));
+  rows.add(WorkspaceUi.Item.withIcon("Сохранить участок карты","maps",this::saveMapArea));
+  rows.add(WorkspaceUi.Item.heading("Избранные карты и наборы карт","bookmark",()->openMapLayers(true)));
+  try{
+   if(MapCompositionSettings.loadPresets(this,projectId).presets.entries.isEmpty())
+    rows.add(WorkspaceUi.Item.note("Избранные карты и наборы карт не созданы"));
+  }catch(IOException ignored){
+   // The existing favorites screen handles a failed load when the user opens it.
+  }
+  Collections.addAll(rows,WorkspaceUi.Item.options(),
+    WorkspaceUi.Item.heading("Опции",null,null),
+    item("Настройки",this::openCanvasPreferences),
+    WorkspaceUi.Item.toggle("Использовать только сохранённый кэш карты",cacheOnly,()->setCacheOnly(!cacheOnly)),
     item("Подложка",this::chooseMap),
     WorkspaceUi.Item.toggle("Индикаторы загрузки карты",prefs.getBoolean("tile_indicators",false),this::toggleTileIndicators),
     item("Кеш / онлайн",this::onlineSettings),
     item("Экспорт кеша MBTiles",()->{if(canLeave()){refreshMapOnResume=true;startActivity(new Intent(this,CacheExportActivity.class).putExtra("project",projectId));}}),
-    WorkspaceUi.Item.section("Опции"),
-    item("Настройки",this::openCanvasPreferences),
-    WorkspaceUi.Item.toggle("Использовать только сохранённый кэш карты",cacheOnly,()->setCacheOnly(!cacheOnly)),
-    WorkspaceUi.Item.section("Информеры"),
+    WorkspaceUi.Item.heading("Информеры",null,null),
     WorkspaceUi.Item.toggle("Название карты",prefs.getBoolean("show_map_name",true),
       ()->setMapNameVisible(!prefs.getBoolean("show_map_name",true))),
     WorkspaceUi.Item.toggle("Масштаб карты",scaleValue.getVisibility()==View.VISIBLE,
       ()->showScaleValue(scaleValue.getVisibility()!=View.VISIBLE)),
     WorkspaceUi.Item.toggle("Масштабная линейка",mapScale.getVisibility()==View.VISIBLE,
       ()->setScaleBarVisible(mapScale.getVisibility()!=View.VISIBLE)));
-
+  popup=WorkspaceUi.recordedDockMenu(this,(View)mapDock.getParent(),mapDock,"Карты",
+    rows.toArray(new WorkspaceUi.Item[0]));
  }
+
  private void toggleTileIndicators(){
   SharedPreferences prefs=getPreferences(0);
   prefs.edit().putBoolean("tile_indicators",!prefs.getBoolean("tile_indicators",false)).apply();

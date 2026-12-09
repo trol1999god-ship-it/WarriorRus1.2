@@ -23,7 +23,10 @@ public final class MapAndroidChecks extends Instrumentation {
  }
  boolean scrollNode(AccessibilityNodeInfo n,int action){if(n==null)return false;for(int i=0;i<n.getChildCount();i++)if(scrollNode(n.getChild(i),action))return true;return n.isScrollable()&&n.performAction(action);}
  boolean visibleText(String text){AccessibilityNodeInfo node=find(getUiAutomation().getRootInActiveWindow(),text,false);return node!=null&&node.isVisibleToUser();}
- void click(String text)throws Exception{if(find(getUiAutomation().getRootInActiveWindow(),text,false)==null){AccessibilityNodeInfo icon=findDescription(getUiAutomation().getRootInActiveWindow(),text);if(icon!=null){clickDescription(text);return;}if(text.equals("Создать")||text.equals("Все объекты"))clickDescription("Метки");else if(text.equals("Подложка")||text.equals("Кеш / онлайн"))clickDescription("Карты");else if(text.equals("Компас"))clickDescription("Ориентирование");else if(text.equals("К списку")){clickDescription("Меню");text="Закрыть карту";}}for(int i=0;i<16&&!visibleText(text);i++){if(!scrollNode(getUiAutomation().getRootInActiveWindow(),i<8?AccessibilityNodeInfo.ACTION_SCROLL_FORWARD:AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD))break;Thread.sleep(300);}AccessibilityNodeInfo n=waitText(text),exact=find(getUiAutomation().getRootInActiveWindow(),text,true);if(exact!=null)n=exact;boolean accepted=false;for(int attempt=0;attempt<12;attempt++){if(n!=null&&n.refresh()&&n.isEnabled()&&n.isVisibleToUser()&&n.performAction(AccessibilityNodeInfo.ACTION_CLICK)){accepted=true;break;}waitForIdleSync();Thread.sleep(150);AccessibilityNodeInfo root=getUiAutomation().getRootInActiveWindow();n=find(root,text,true);if(n==null)n=find(root,text,false);}if(!accepted)capture("click-failure");check(accepted,"click "+text);Thread.sleep(600);}
+ void click(String text)throws Exception{if(find(getUiAutomation().getRootInActiveWindow(),text,false)==null){AccessibilityNodeInfo icon=findDescription(getUiAutomation().getRootInActiveWindow(),text);if(icon!=null){clickDescription(text);return;}if(text.equals("Создать")||text.equals("Все объекты"))clickDescription("Метки");else if(text.equals("Подложка")||text.equals("Кеш / онлайн")){
+ if(!visibleText("Доступные карты"))clickDescription("Карты");
+ click("Опции");
+}else if(text.equals("Компас"))clickDescription("Ориентирование");else if(text.equals("К списку")){clickDescription("Меню");text="Закрыть карту";}}for(int i=0;i<16&&!visibleText(text);i++){if(!scrollNode(getUiAutomation().getRootInActiveWindow(),i<8?AccessibilityNodeInfo.ACTION_SCROLL_FORWARD:AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD))break;Thread.sleep(300);}AccessibilityNodeInfo n=waitText(text),exact=find(getUiAutomation().getRootInActiveWindow(),text,true);if(exact!=null)n=exact;boolean accepted=false;for(int attempt=0;attempt<12;attempt++){if(n!=null&&n.refresh()&&n.isEnabled()&&n.isVisibleToUser()&&n.performAction(AccessibilityNodeInfo.ACTION_CLICK)){accepted=true;break;}waitForIdleSync();Thread.sleep(150);AccessibilityNodeInfo root=getUiAutomation().getRootInActiveWindow();n=find(root,text,true);if(n==null)n=find(root,text,false);}if(!accepted)capture("click-failure");check(accepted,"click "+text);Thread.sleep(600);}
  File fixture()throws Exception{File f=new File(getTargetContext().getFilesDir(),"qa_map.kml");try(FileOutputStream out=new FileOutputStream(f)){out.write(XML.getBytes("UTF-8"));}return f;}
  File tiles(String name,boolean index,boolean raster)throws Exception{
   File f=new File(getTargetContext().getFilesDir(),name);if(f.exists())f.delete();SQLiteDatabase db=SQLiteDatabase.openOrCreateDatabase(f,null);db.execSQL("CREATE TABLE tiles(zoom_level INTEGER,tile_column INTEGER,tile_row INTEGER,tile_data BLOB)");if(index)db.execSQL("CREATE UNIQUE INDEX tile_index ON tiles(zoom_level,tile_column,tile_row)");db.beginTransaction();
@@ -1067,7 +1070,7 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
    double restoredWorld=256*Math.pow(2,restoredView[2])*multiplier;
    check(Math.abs((Double)world.invoke(map())-restoredWorld)<.001,
        "recreated map restores display coefficient and viewport");
-   clickDescription("Карты");click("Индикаторы загрузки карты");
+   clickDescription("Карты");click("Опции");click("Индикаторы загрузки карты");
    Field indicator=activity.getClass().getDeclaredField("tileCoverage");indicator.setAccessible(true);
    check(prefs.getBoolean("tile_indicators",false)&&((android.view.View)indicator.get(activity)).getVisibility()==android.view.View.VISIBLE,
        "visible tile indicators are available and persistent");
@@ -2218,6 +2221,24 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
    byte[] original=layers.encoded(stack);
    byte[] projectBefore=(byte[])call(call(store,"load",new Class[]{long.class},id),"xml",new Class[]{});
 
+   clickDescription("Карты");
+   String[] visible={"Доступные карты","Карты на экране","Сохранить участок карты",
+     "Избранные карты и наборы карт","Избранные карты и наборы карт не созданы","Опции"};
+   int lastTop=-1;
+   for(String label:visible){
+    waitText(label);
+    AccessibilityNodeInfo row=find(getUiAutomation().getRootInActiveWindow(),label,true);
+    check(row!=null&&row.isVisibleToUser(),"collapsed maps menu contains "+label);
+    Rect bounds=new Rect();row.getBoundsInScreen(bounds);
+    check(bounds.top>lastTop,"recorded order for "+label);
+    lastTop=bounds.top;
+   }
+   check(!visibleText("Подложка")&&!visibleText("Кеш / онлайн"),"additional actions stay behind options");
+   mapEvidence("onscreen-maps-menu","after","Карты","three map actions, empty favorites and collapsed options");
+   click("Опции");waitText("Подложка");waitText("Кеш / онлайн");
+   mapEvidence("onscreen-maps-options","after","Опции","existing additional map actions remain accessible");
+   sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK);stableMainMap();
+   check(Arrays.equals(viewport,(double[])call(map(),"viewport",new Class[]{})),"dismissed options preserve the map");
    clickDescription("Карты");click("Карты на экране");
    waitText("Карты на экране");waitText("50% непрозрачн.");
    android.graphics.Rect top=new android.graphics.Rect(),bottom=new android.graphics.Rect();
