@@ -34,7 +34,6 @@ public final class KmlExplorerActivity extends Activity {
  private static final String KML="application/vnd.google-earth.kml+xml";
  private static final String KMZ="application/vnd.google-earth.kmz";
  private static final int OPEN=4801,SAVE=4802;
- private static final long MAX_EXPORT_BYTES=128L*1024*1024;
  private final ExecutorService worker=Executors.newSingleThreadExecutor();
  private final DocumentBridge bridge=new DocumentBridge();
  private WebView explorer;
@@ -144,7 +143,6 @@ public final class KmlExplorerActivity extends Activity {
   private File staged;
   private OutputStream output;
   private String title,mime;
-  private long bytes;
   private boolean choosing,disposed;
 
   @JavascriptInterface public synchronized boolean begin(String name,String type){
@@ -153,7 +151,7 @@ public final class KmlExplorerActivity extends Activity {
    try{
     staged=File.createTempFile("explorer-save-",".tmp",getCacheDir());
     output=new FileOutputStream(staged);
-    title=name;mime=type;bytes=0;
+    title=name;mime=type;
     return true;
    }catch(IOException failure){clear();return false;}
   }
@@ -162,8 +160,7 @@ public final class KmlExplorerActivity extends Activity {
    if(output==null||encoded==null||encoded.length()>65536)return false;
    try{
     byte[] chunk=Base64.decode(encoded,Base64.DEFAULT);
-    if(bytes+chunk.length>MAX_EXPORT_BYTES)return false;
-    output.write(chunk);bytes+=chunk.length;
+    output.write(chunk);
     return true;
    }catch(IllegalArgumentException|IOException failure){clear();return false;}
   }

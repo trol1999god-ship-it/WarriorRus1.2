@@ -1932,8 +1932,12 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
     awaitExplorer(web,"document.querySelector('.status').textContent.includes('Открыт lifecycle-export.kmz')");
     check(reader.getHits()==1,"open requests exactly one Android document");
    }finally{removeMonitor(reader);}
-   check("true".equals(explorerJs(web,"document.body.textContent.includes('QA_KMZ_EXPLORER')")),
+   awaitExplorer(web,"panels.some(p=>p.file==='lifecycle-export.kmz'"
+     +" && p.doc.documentElement.textContent.includes('QA_EXPLORER_POINT'))");
+   check("true".equals(explorerJs(web,"panels.some(p=>p.assets.has('assets/test.bin'))")),
      "chosen KMZ is parsed in the supplied explorer");
+   String kmzIndex="panels.findIndex(p=>p.file==='lifecycle-export.kmz')";
+   String plainIndex="(1-"+kmzIndex+")";
    mapEvidence("kml-explorer-document","after","Открыть…","selected KMZ displayed");
    String kmz="application/vnd.google-earth.kmz";
    IntentFilter save=new IntentFilter(Intent.ACTION_CREATE_DOCUMENT);
@@ -1941,13 +1945,13 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
    save.addDataType(kmz);
    ActivityMonitor cancellation=addMonitor(save,new ActivityResult(Activity.RESULT_CANCELED,null),true);
    try{
-    explorerJs(web,"window.qaSaveDone=false;save(0,'KMZ').then(()=>{window.qaSaveDone=true});true");
+    explorerJs(web,"window.qaSaveDone=false;save("+kmzIndex+",'KMZ').then(()=>{window.qaSaveDone=true});true");
     awaitExplorer(web,"window.qaSaveDone===true");
     check(cancellation.getHits()==1,"first save opens the chooser and can be cancelled");
    }finally{removeMonitor(cancellation);}
    ActivityMonitor writer=addMonitor(save,new ActivityResult(Activity.RESULT_OK,new Intent().setData(document)),true);
    try{
-    explorerJs(web,"save(0,'KMZ'); true");
+    explorerJs(web,"save("+kmzIndex+",'KMZ'); true");
     awaitExplorer(web,"document.querySelector('.status').textContent.includes('Сохранён файл')");
     check(writer.getHits()==1,"confirmed KMZ writes to the selected Android document");
    }finally{removeMonitor(writer);}
@@ -1970,7 +1974,7 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
    saveKml.addDataType("application/vnd.google-earth.kml+xml");
    ActivityMonitor kmlWriter=addMonitor(saveKml,new ActivityResult(Activity.RESULT_OK,new Intent().setData(plain)),true);
    try{
-    explorerJs(web,"save(1,'KML'); true");
+    explorerJs(web,"save("+plainIndex+",'KML'); true");
     awaitExplorer(web,"document.querySelector('.status').textContent.includes('lifecycle-explorer.kml')");
     check(kmlWriter.getHits()==1,"plain KML uses the same Android save path");
    }finally{removeMonitor(kmlWriter);}
