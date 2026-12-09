@@ -15,6 +15,9 @@ article{height:auto;box-shadow:none}
 main>details[open]{max-height:28vh;overflow:auto}
 .head strong>span:last-child{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 article .view{overscroll-behavior:contain}
+ nav button::before{font:13px Arial,sans-serif;margin-right:3px}
+ #copy::before{content:"▣"} #cut::before{content:"✂"} #paste::before{content:"▤"}
+ #del::before{content:"×"} #edit::before{content:"✎"} #group::before{content:"⊞"}
 .touch-keys{display:none}
 @media(any-pointer:coarse){
  .touch-keys{display:inline-flex;gap:2px}
@@ -32,9 +35,6 @@ article .view{overscroll-behavior:contain}
  nav{padding:3px 4px;gap:2px}
  nav button,nav select{height:auto;min-height:32px;padding:3px 5px;font-size:12px}
  nav #group{margin-left:0}
- nav button::before{font:13px Arial,sans-serif;margin-right:3px}
- #copy::before{content:"▣"} #cut::before{content:"✂"} #paste::before{content:"▤"}
- #del::before{content:"×"} #edit::before{content:"✎"} #group::before{content:"⊞"}
  .head{padding:3px 4px}
  .tools button{padding:3px 4px;font-size:11px;min-height:28px;white-space:nowrap}
  .path{min-height:26px;padding:1px 3px}
@@ -246,8 +246,12 @@ function draw(){
 // Touch equivalents of the desktop context menu and drag. The icon is the drag handle.
 function touchRow(row,i,p,n){
  const handle=row.querySelector('.icon');
- let gesture=null,skipClick=false;
+ let gesture=null,skipClick=false,tapAt=0,lastTouchAt=0;
  row.addEventListener('click',e=>{if(skipClick){skipClick=false;e.stopImmediatePropagation()}},true);
+ row.addEventListener('dblclick',e=>{
+  if(e.pointerType==='touch'||(e.sourceCapabilities?.firesTouchEvents&&performance.now()-lastTouchAt<500))
+   e.stopImmediatePropagation()
+ },true);
  function clear(){
   if(!gesture)return;
   clearTimeout(gesture.timer);gesture.over?.classList.remove('over');gesture=null;
@@ -290,8 +294,11 @@ function touchRow(row,i,p,n){
    try{if(dest)placeDragged(dest.i,dest.folder,held(e,'Ctrl'),held(e,'Shift'))}
    catch(error){msg(error.message)}
    finally{dragging=null}
-  }else if(gesture.fromHandle){
-   skipClick=true;row.onclick(e)
+   tapAt=0;
+  }else{
+   const now=performance.now();lastTouchAt=now;skipClick=true;
+   if(tapAt&&now-tapAt<320){tapAt=0;row.ondblclick(e)}
+   else{tapAt=now;row.onclick(e)}
   }
   clear()
  });
