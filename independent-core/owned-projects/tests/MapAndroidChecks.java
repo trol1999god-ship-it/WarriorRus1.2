@@ -629,7 +629,12 @@ public final class MapAndroidChecks extends Instrumentation {
    check(activity.getPreferences(0).getBoolean("show_scale_value",false),"map scale value is independent");
    clickDescription("Карты");click("Опции");click("Название карты");
    check(!activity.getPreferences(0).getBoolean("show_map_name",true),"map name switch updates the shared display setting");
-   clickDescription("Карты");click("Опции");waitText("Информеры");
+   clickDescription("Карты");click("Опции");
+   for(int move=0;move<4&&!visibleText("Информеры");move++){
+    if(!scrollNode(getUiAutomation().getRootInActiveWindow(),AccessibilityNodeInfo.ACTION_SCROLL_FORWARD))break;
+    Thread.sleep(250);
+   }
+   waitText("Информеры");
    capture("expanded-map-menu");
    click("Настройки");
    waitText("Экран");
@@ -648,6 +653,8 @@ public final class MapAndroidChecks extends Instrumentation {
    int density=activity.getPreferences(0).getInt("grid_density",1);
    boolean labels=activity.getPreferences(0).getBoolean("grid_minor_labels",true);
    clickPreference("Вид координатных сеток");waitText("Уровень плотности");
+   waitText("OK");
+   mapEvidence("settings-grid-reference","after","Вид координатных сеток","reference headings, radio choices, labels and OK");
    click("Высокий");waitForIdleSync();
    check(activity.getPreferences(0).getInt("grid_density",1)==2,"reference grid density is saved immediately");
    click("Отобразить надписи на вспомогательных линиях");waitForIdleSync();
@@ -658,7 +665,7 @@ public final class MapAndroidChecks extends Instrumentation {
    check(high.isCheckable()&&high.isChecked(),"grid density survives closing the editor");
    String[] densities={"Низкий","Средний","Высокий"};
    click(densities[density]);click("Отобразить надписи на вспомогательных линиях");
-   click("Закрыть");
+   click("OK");
 
    sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK);
 
@@ -1060,7 +1067,10 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
    check(prefs.getInt("map_render_mode",-1)==mode,"selected reference coefficient is stored");
    check(Arrays.equals(before,(double[])call(map(),"viewport",new Class[]{})),"resolution preserves center and base map level");
    check(Math.abs((Double)world.invoke(map())-nativeWorld*multiplier)<.001,"coefficient scales the actual rendered scene");
-   clickDescription("Меню");click("Опции");click("Уровень детализации");click("Отмена");
+   clickDescription("Меню");click("Опции");click("Уровень детализации");
+   waitText("Отмена");
+   mapEvidence("settings-resolution-reference","after","Уровень детализации","density-dependent choices and Cancel");
+   click("Отмена");
    check(prefs.getInt("map_render_mode",-1)==mode,"cancel preserves the chosen coefficient");
    activity=recreateForStateCheck(activity);waitText("видимых объектов");
    world=map().getClass().getDeclaredMethod("world");world.setAccessible(true);

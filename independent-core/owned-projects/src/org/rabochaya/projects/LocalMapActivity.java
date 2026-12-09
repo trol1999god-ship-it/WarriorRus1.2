@@ -389,14 +389,19 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
  private void gridAppearance(){WorkspaceUi.showDialog(this,gridAppearanceDialog());}
  private AlertDialog canvasGridDialog(){
   SharedPreferences prefs=getPreferences(0);
-  LinearLayout form=coordinateForm();
-  form.addView(coordinateCaption("Уровень плотности"));
-  android.widget.RadioGroup density=new android.widget.RadioGroup(this);
+  AlertDialog.Builder builder=WorkspaceUi.recordedSettingsBuilder(this);
+  Context theme=builder.getContext();
+  LinearLayout form=new LinearLayout(theme);
+  form.setOrientation(LinearLayout.VERTICAL);
+  form.setPadding(WorkspaceUi.dp(this,16),WorkspaceUi.dp(this,8),WorkspaceUi.dp(this,16),0);
+  form.addView(canvasGridSection(theme,"Уровень плотности"));
+  android.widget.RadioGroup density=new android.widget.RadioGroup(theme);
   String[] titles={"Низкий","Средний","Высокий"};
   String[] ids={"canvas_grid_low","canvas_grid_medium","canvas_grid_high"};
   int selected=Math.max(0,Math.min(2,prefs.getInt("grid_density",1)));
   for(int index=0;index<titles.length;index++){
-   android.widget.RadioButton button=new android.widget.RadioButton(this);
+   android.widget.RadioButton button=new android.widget.RadioButton(theme);
+   button.setMinHeight(WorkspaceUi.dp(this,36));
    button.setId(canvasViewId(ids[index]));
    button.setText(titles[index]);
    density.addView(button);
@@ -412,8 +417,9 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
    }
   });
   form.addView(density);
-  form.addView(coordinateCaption("Опции"));
-  CheckBox labels=new CheckBox(this);
+  form.addView(canvasGridSection(theme,"Опции"));
+  CheckBox labels=new CheckBox(theme);
+  labels.setMinHeight(WorkspaceUi.dp(this,36));
   labels.setId(canvasViewId("canvas_grid_labels"));
   labels.setText("Отобразить надписи на вспомогательных линиях");
   labels.setChecked(prefs.getBoolean("grid_minor_labels",true));
@@ -422,10 +428,18 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
    if(map!=null)applyGridAppearance();
   });
   form.addView(labels);
-  ScrollView viewport=new ScrollView(this);
+  ScrollView viewport=new ScrollView(theme);
   viewport.addView(form);
-  return new AlertDialog.Builder(this).setTitle("Вид координатных сеток")
-      .setView(viewport).setPositiveButton("Закрыть",null).create();
+  return WorkspaceUi.recordedSettingsDialog(this,builder.setTitle("Вид координатных сеток")
+    .setView(viewport).setPositiveButton("OK",null));
+ }
+ private TextView canvasGridSection(Context theme,String title){
+  TextView section=new TextView(theme);
+  section.setText(title);
+  section.setTextSize(12);
+  section.setTextColor(0xffd5ddca);
+  section.setPadding(0,WorkspaceUi.dp(this,6),0,0);
+  return section;
  }
  private AlertDialog gridAppearanceDialog(){
   SharedPreferences prefs=getPreferences(0);
@@ -511,11 +525,12 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
        +" <small>("+MapDisplayResolution.description(density,mode)+")</small>");
    if(!legacy&&mode==displayResolutionMode())selected=index;
   }
-  return new AlertDialog.Builder(this).setTitle("Уровень детализации")
+  return WorkspaceUi.recordedSettingsDialog(this,WorkspaceUi.recordedSettingsBuilder(this)
+   .setTitle("Уровень детализации")
    .setSingleChoiceItems(choices,selected,(dialog,index)->{
      setDisplayResolutionMode(modes[index]);
      dialog.dismiss();
-   }).setNegativeButton("Отмена",null).create();
+   }).setNegativeButton("Отмена",null));
  }
  private void setDisplayResolutionMode(int mode){
   getPreferences(0).edit().putInt("map_render_mode",mode).apply();

@@ -156,6 +156,8 @@ for mode in a.modes:
    'mapfavorites':[(step,'after') for step in ('map-favorites','map-favorites-name','layer-favorites')],
    'mapapplywarning':[(step,'after') for step in ('preset-apply-warning','preset-apply-cancel')],
    'kmlexplorer':[(step,'after') for step in ('kml-explorer-open','kml-explorer-document','kml-explorer-save','kml-explorer-creation-date','kml-explorer-portrait','kml-explorer-landscape')],
+   'mapmenugroups':[('settings-grid-reference','after')],
+   'tiledetail':[('settings-resolution-reference','after')],
    'mapscreenoptions':[(step,'after') for step in ('map-screen-settings','map-screen-settings-return')],
    'mappanel':[(step,'after') for step in ('onscreen-maps-menu','onscreen-maps-options','onscreen-layers','onscreen-layer-menu','onscreen-layer-removed','onscreen-layer-return')],
    'mapsnapshot':[(step,'after') for step in ('snapshot-options','snapshot-cancel')],

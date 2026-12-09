@@ -1,5 +1,5 @@
 package org.rabochaya.projects;
-import android.app.Activity;import android.graphics.*;import android.graphics.drawable.*;import android.view.*;import android.widget.*;import java.io.*;import java.util.*;
+import android.app.Activity;import android.app.AlertDialog;import android.graphics.*;import android.graphics.drawable.*;import android.view.*;import android.widget.*;import java.io.*;import java.util.*;
 /** Own widgets using local artwork and the selected font. No external UI SDK. */
 public final class WorkspaceUi {
  public static List<org.w3c.dom.Element> orderedChildren(List<org.w3c.dom.Element> children,int sort){
@@ -109,6 +109,26 @@ public final class WorkspaceUi {
   dialog.show();
   applyFont(activity,dialog.getWindow().getDecorView());
  }
+ static AlertDialog.Builder recordedSettingsBuilder(Activity activity){
+  return new AlertDialog.Builder(activity,android.R.style.Theme_Material_Dialog_Alert);
+ }
+
+ static AlertDialog recordedSettingsDialog(Activity activity,AlertDialog.Builder builder){
+  AlertDialog dialog=builder.create();
+  GradientDrawable background=new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+    new int[]{0xff35402b,0xff222b1c});
+  background.setCornerRadius(dp(activity,8));
+  background.setStroke(dp(activity,1),0xff48563d);
+  dialog.setOnShowListener(ignored->{
+   dialog.getWindow().setBackgroundDrawable(new InsetDrawable(background,dp(activity,16)));
+   for(int which:new int[]{AlertDialog.BUTTON_POSITIVE,AlertDialog.BUTTON_NEGATIVE}){
+    Button button=dialog.getButton(which);
+    if(button!=null)button.setTextColor(0xffebeee3);
+   }
+  });
+  return dialog;
+ }
+
  static void systemBars(Activity activity) {
   activity.getWindow().setStatusBarColor(MapHud.BAR);
   activity.getWindow().setNavigationBarColor(MapHud.BAR);
