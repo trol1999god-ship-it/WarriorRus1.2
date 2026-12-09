@@ -236,7 +236,8 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
      getPreferences(0).edit().putBoolean("map_night_raster",enabled).apply();
      map.setNightRaster(enabled);
     }),
-    item("Снимок экрана",this::mapSnapshotOptions),item("Закрыть карту", this::onBackPressed));
+    item("Снимок экрана",this::mapSnapshotOptions),
+    item("Настройки",()->openCanvasPreferences(true)),item("Закрыть карту",this::onBackPressed));
  }
  private void toggleMapInputLock() {
   if (!canLeave()) return;
@@ -632,8 +633,7 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
  private static boolean screenOption(SharedPreferences preferences, int index) {
   return preferences.getBoolean(MAP_SCREEN_KEYS[index], index == 0 || index == 1);
  }
- private void screenOptions(){
-  String[][] labels={
+ static final String[][] MAP_SCREEN_LABELS={
     {"Скрыть строку состояния",
      "Для временного выхода из полноэкранного режима карты и отображения строки состояния коснитесь кнопки главного меню."},
     {"Режим погружения",
@@ -645,12 +645,16 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
     {"На заблокированном экране",
      "Для доступа к приложению разблокировка экрана не требуется."}
   };
-  SharedPreferences preferences=getPreferences(0);
+ boolean screenOption(int index){return screenOption(getPreferences(0),index);}
+ void setScreenOption(int index,boolean enabled){
+  getPreferences(0).edit().putBoolean(MAP_SCREEN_KEYS[index],enabled).apply();
+ }
+ private void screenOptions(){
   LinearLayout list=new LinearLayout(this);
   list.setOrientation(LinearLayout.VERTICAL);
   int horizontal=WorkspaceUi.dp(this,18),vertical=WorkspaceUi.dp(this,7);
-  for(int index=0;index<labels.length;index++){
-   String title=labels[index][0],summary=labels[index][1];
+  for(int index=0;index<MAP_SCREEN_LABELS.length;index++){
+   String title=MAP_SCREEN_LABELS[index][0],summary=MAP_SCREEN_LABELS[index][1];
    android.text.SpannableString text=new android.text.SpannableString(title+"\n"+summary);
    int begin=title.length()+1;
    text.setSpan(new android.text.style.RelativeSizeSpan(.85f),begin,text.length(),0);
@@ -661,9 +665,9 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
    control.setGravity(Gravity.CENTER_VERTICAL);
    control.setMinHeight(WorkspaceUi.dp(this,52));
    control.setPadding(horizontal,vertical,horizontal,vertical);
-   control.setChecked(screenOption(preferences,index));
-   String key=MAP_SCREEN_KEYS[index];
-   control.setOnCheckedChangeListener((row,enabled)->preferences.edit().putBoolean(key,enabled).apply());
+   control.setChecked(screenOption(index));
+   int option=index;
+   control.setOnCheckedChangeListener((row,enabled)->setScreenOption(option,enabled));
    list.addView(control,new LinearLayout.LayoutParams(-1,-2));
   }
   ScrollView scroll=new ScrollView(this);
@@ -702,10 +706,19 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
  private boolean canvasPreferencesOpen(){
   return getFragmentManager().findFragmentByTag(CanvasPreferences.TAG)!=null;
  }
- private void openCanvasPreferences(){
-  if(!canvasPreferencesOpen())getFragmentManager().beginTransaction()
-      .add(android.R.id.content,new CanvasPreferences(),CanvasPreferences.TAG)
-      .addToBackStack(CanvasPreferences.TAG).commit();
+ private void openCanvasPreferences(){openCanvasPreferences(false);}
+ private void openCanvasPreferences(boolean overview){
+  if(!canLeave()||canvasPreferencesOpen())return;
+  getFragmentManager().beginTransaction()
+    .add(android.R.id.content,CanvasPreferences.create(overview),CanvasPreferences.TAG)
+    .addToBackStack(CanvasPreferences.TAG).commit();
+ }
+ void refreshSettingsUnits(){
+  if(map==null)return;
+  map.setGridFormats(CoordinateSettings.primary(this),CoordinateSettings.secondary(this));
+  refreshCoordinates();
+  map.invalidate();
+  refreshCompassPanel();
  }
  void setCanvasPreferencesVisible(boolean visible){
   if(root!=null)root.setVisibility(visible?View.INVISIBLE:View.VISIBLE);

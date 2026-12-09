@@ -4,20 +4,108 @@ import android.app.AlertDialog;
 import android.app.Dialog;
 import android.app.DialogFragment;
 import android.content.res.TypedArray;
+import android.content.SharedPreferences;
+import android.graphics.drawable.ColorDrawable;
 import android.os.Bundle;
 import android.preference.CheckBoxPreference;
 import android.preference.Preference;
+import android.preference.PreferenceCategory;
+import android.preference.PreferenceGroup;
 import android.preference.PreferenceFragment;
 import android.preference.PreferenceScreen;
+import android.view.Gravity;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.LinearLayout;
+import android.widget.ListView;
+import android.widget.TextView;
 import android.widget.Toolbar;
 
-/** The map settings shortcut opens the canvas category from the v26.1 preference tree. */
+/** Map settings with a full-list entry and the existing canvas shortcut. */
 public final class CanvasPreferences extends PreferenceFragment {
     static final String TAG = "category_canvas";
+
+    private static final String OVERVIEW = "overview";
+    private static final int SURFACE = 0xff232d1d;
+    private static final int HEADER = 0xff20291b;
+    private int previousStatusColor, previousNavigationColor;
+    private boolean overviewBarsApplied;
+
+    static CanvasPreferences create(boolean overview) {
+        CanvasPreferences fragment = new CanvasPreferences();
+        Bundle arguments = new Bundle();
+        arguments.putBoolean(OVERVIEW, overview);
+        fragment.setArguments(arguments);
+        return fragment;
+    }
+
+    private boolean overview() {
+        return getArguments() != null && getArguments().getBoolean(OVERVIEW);
+    }
+
+    private int layout(String name) {
+        return getResources().getIdentifier(name, "layout", getActivity().getPackageName());
+    }
+
+    private void addOverview(LocalMapActivity activity) {
+        PreferenceCategory units = category(activity, "units", "Единицы", -20);
+        for (SettingUnit unit : SettingUnit.values()) {
+            Preference row = new Preference(activity);
+            row.setKey(unit.key());
+            row.setTitle(unit.title);
+            row.setPersistent(false);
+            units.addPreference(row);
+        }
+        refreshUnits();
+        PreferenceCategory general = category(activity, "general", "Общее", -10);
+        for (int index : new int[]{0, 1, 4, 2, 3}) {
+            String[] labels = LocalMapActivity.MAP_SCREEN_LABELS[index];
+            CheckBoxPreference row = new CheckBoxPreference(activity);
+            row.setKey("technical_" + index);
+            row.setPersistent(false);
+            row.setTitle(labels[0]);
+            row.setSummary(labels[1]);
+            row.setChecked(activity.screenOption(index));
+            row.setOnPreferenceChangeListener((preference, value) -> {
+                activity.setScreenOption(index, (Boolean) value);
+                return true;
+            });
+            general.addPreference(row);
+        }
+        styleRows(getPreferenceScreen());
+    }
+
+    private PreferenceCategory category(LocalMapActivity activity, String key, String title, int order) {
+        PreferenceCategory category = new PreferenceCategory(activity);
+        category.setKey(key);
+        category.setTitle(title);
+        category.setOrder(order);
+        getPreferenceScreen().addPreference(category);
+        return category;
+    }
+
+    private void styleRows(PreferenceGroup group) {
+        for (int index = 0; index < group.getPreferenceCount(); index++) {
+            Preference row = group.getPreference(index);
+            if (row instanceof PreferenceCategory) {
+                row.setLayoutResource(layout("rk_settings_category"));
+                styleRows((PreferenceCategory) row);
+            } else {
+                row.setLayoutResource(layout("rk_settings_row"));
+                if (row instanceof CheckBoxPreference)
+                    row.setWidgetLayoutResource(layout("rk_settings_checkbox"));
+            }
+        }
+    }
+
+    private void refreshUnits() {
+        LocalMapActivity activity = (LocalMapActivity) getActivity();
+        for (SettingUnit unit : SettingUnit.values()) {
+            Preference row = findPreference(unit.key());
+            if (row != null) row.setSummary(unit.choices()[unit.selection(activity)]);
+        }
+    }
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
@@ -27,6 +115,7 @@ public final class CanvasPreferences extends PreferenceFragment {
         bindGesture("Canvas_Multi_Zoom", "zoom_pinch");
         bindGesture("Canvas_Multi_Rotate", "rotate_map_touch");
         bindGesture("Canvas_Multi_Pitch", "map_pitch");
+        if (overview()) addOverview(activity);
     }
 
     private void bindGesture(String referenceKey, String localKey) {
@@ -43,26 +132,63 @@ public final class CanvasPreferences extends PreferenceFragment {
         LocalMapActivity activity = (LocalMapActivity) getActivity();
         LinearLayout screen = new LinearLayout(activity);
         screen.setOrientation(LinearLayout.VERTICAL);
-        screen.setBackgroundColor(0xfffafafa);
+        screen.setBackgroundColor(overview() ? SURFACE : 0xfffafafa);
         Toolbar toolbar = new Toolbar(activity);
         toolbar.setTitle("Настройки");
-        TypedArray navigation = activity.obtainStyledAttributes(new int[]{android.R.attr.homeAsUpIndicator});
-        toolbar.setNavigationIcon(navigation.getDrawable(0));
-        navigation.recycle();
-        toolbar.setNavigationContentDescription("Назад");
-        toolbar.setNavigationOnClickListener(v -> activity.onBackPressed());
+        if (overview()) {
+            toolbar.setBackgroundColor(HEADER);
+            toolbar.setTitleTextColor(0xffedf1e8);
+            TextView close = new TextView(activity);
+            close.setText("×");
+            close.setTextSize(25);
+            close.setTextColor(0xffd66b55);
+            close.setGravity(Gravity.CENTER);
+            close.setContentDescription("Закрыть настройки");
+            close.setOnClickListener(v -> activity.onBackPressed());
+            toolbar.addView(close,new Toolbar.LayoutParams(WorkspaceUi.dp(activity,48),
+                WorkspaceUi.dp(activity,48),Gravity.RIGHT|Gravity.CENTER_VERTICAL));
+        } else {
+            TypedArray navigation = activity.obtainStyledAttributes(new int[]{android.R.attr.homeAsUpIndicator});
+            toolbar.setNavigationIcon(navigation.getDrawable(0));
+            navigation.recycle();
+            toolbar.setNavigationContentDescription("Назад");
+            toolbar.setNavigationOnClickListener(v -> activity.onBackPressed());
+        }
         screen.addView(toolbar, new LinearLayout.LayoutParams(-1, -2));
         screen.addView(super.onCreateView(inflater, screen, state), new LinearLayout.LayoutParams(-1, 0, 1));
         return screen;
     }
 
+    @Override public void onViewCreated(View view, Bundle state) {
+        super.onViewCreated(view, state);
+        if (!overview()) return;
+        ListView list = (ListView) view.findViewById(android.R.id.list);
+        list.setBackgroundColor(SURFACE);
+        list.setDivider(new ColorDrawable(0xff303a28));
+        list.setDividerHeight(WorkspaceUi.dp(getActivity(), 1));
+    }
+
     @Override public void onStart() {
         super.onStart();
-        ((LocalMapActivity) getActivity()).setCanvasPreferencesVisible(true);
+        LocalMapActivity activity = (LocalMapActivity) getActivity();
+        if (overview() && !overviewBarsApplied) {
+            previousStatusColor = activity.getWindow().getStatusBarColor();
+            previousNavigationColor = activity.getWindow().getNavigationBarColor();
+            activity.getWindow().setStatusBarColor(HEADER);
+            activity.getWindow().setNavigationBarColor(HEADER);
+            overviewBarsApplied = true;
+        }
+        activity.setCanvasPreferencesVisible(true);
     }
 
     @Override public void onDestroyView() {
-        ((LocalMapActivity) getActivity()).setCanvasPreferencesVisible(false);
+        LocalMapActivity activity = (LocalMapActivity) getActivity();
+        if (overviewBarsApplied) {
+            activity.getWindow().setStatusBarColor(previousStatusColor);
+            activity.getWindow().setNavigationBarColor(previousNavigationColor);
+            overviewBarsApplied = false;
+        }
+        activity.setCanvasPreferencesVisible(false);
         super.onDestroyView();
     }
 
@@ -78,15 +204,97 @@ public final class CanvasPreferences extends PreferenceFragment {
         return true;
     }
 
+    private enum SettingUnit {
+        PRIMARY("Формат местоположения"),
+        SECONDARY("Доп. формат местоположения"),
+        DISTANCE("Формат расстояния"),
+        AREA("Формат площади"),
+        BEARING("Азимут"),
+        SLOPE("Уклон"),
+        PRESSURE("Давление"),
+        NORTH("Направление на север");
+
+        final String title;
+        SettingUnit(String title) { this.title = title; }
+        String key() { return "unit_" + name(); }
+
+        String[] choices() {
+            switch (this) {
+                case PRIMARY: return CoordinateSettings.locationFormatNames();
+                case SECONDARY:
+                    String[] formats = CoordinateSettings.locationFormatNames();
+                    String[] withNone = new String[formats.length + 1];
+                    withNone[0] = "Нет";
+                    System.arraycopy(formats,0,withNone,1,formats.length);
+                    return withNone;
+                case DISTANCE: return DisplayUnits.DISTANCE;
+                case AREA: return DisplayUnits.AREA;
+                case BEARING: return DisplayUnits.BEARING;
+                case SLOPE: return DisplayUnits.SLOPE;
+                case PRESSURE: return BarometerDialog.UNITS;
+                case NORTH: return new String[]{NorthReference.NAMES[1],NorthReference.NAMES[2],NorthReference.NAMES[0]};
+                default: throw new AssertionError(this);
+            }
+        }
+
+        int selection(LocalMapActivity activity) {
+            switch (this) {
+                case PRIMARY: return CoordinateSettings.primary(activity);
+                case SECONDARY: return CoordinateSettings.prefs(activity).getBoolean("show_secondary",true)
+                    ? CoordinateSettings.secondary(activity) + 1 : 0;
+                case DISTANCE: return DisplayUnits.distanceMode(activity);
+                case AREA: return DisplayUnits.areaMode(activity);
+                case BEARING: return DisplayUnits.bearingMode(activity);
+                case SLOPE: return DisplayUnits.slopeMode(activity);
+                case PRESSURE: return BarometerDialog.selectedUnit(activity);
+                case NORTH: return (DisplayUnits.northMode(activity) + 2) % 3;
+                default: throw new AssertionError(this);
+            }
+        }
+
+        void update(LocalMapActivity activity, int index) {
+            switch (this) {
+                case PRIMARY:
+                    CoordinateSettings.prefs(activity).edit().putInt("primary",index).apply();
+                    break;
+                case SECONDARY:
+                    SharedPreferences.Editor editor = CoordinateSettings.prefs(activity).edit();
+                    editor.putBoolean("show_secondary",index != 0);
+                    if (index != 0) editor.putInt("secondary",index - 1);
+                    editor.apply();
+                    break;
+                case PRESSURE:
+                    BarometerDialog.preferences(activity).edit().putInt("unit",index).apply();
+                    break;
+                default:
+                    int value = this == NORTH ? (index + 1) % 3 : index;
+                    DisplayUnits.prefs(activity).edit()
+                        .putInt(name().toLowerCase(java.util.Locale.ROOT),value).apply();
+            }
+            activity.refreshSettingsUnits();
+        }
+    }
+
     public static final class Editor extends DialogFragment {
         @Override public Dialog onCreateDialog(Bundle state) {
             LocalMapActivity activity = (LocalMapActivity) getActivity();
-            if ("Map_Box_TxtSize".equals(getArguments().getString("key"))) {
+            String key = getArguments().getString("key");
+            if (key.startsWith("unit_")) {
+                SettingUnit unit = SettingUnit.valueOf(key.substring("unit_".length()));
+                return WorkspaceUi.recordedSettingsDialog(activity, WorkspaceUi.recordedSettingsBuilder(activity)
+                    .setTitle(unit.title)
+                    .setSingleChoiceItems(unit.choices(),unit.selection(activity),(dialog,index)->{
+                        unit.update(activity,index);
+                        ((CanvasPreferences)getParentFragment()).refreshUnits();
+                        dialog.dismiss();
+                    }).setNegativeButton("Отмена",null));
+            }
+            if ("Map_Box_TxtSize".equals(key)) {
                 return CanvasPanelStyle.createDialog(activity, activity.getPreferences(0),
                         activity.panelDefaultBackground(), activity.panelBackgroundColor(),
                         activity::mapPanelStyleChanged, this::chooseColor);
             }
-            return activity.canvasEditor(getArguments().getString("key"));
+            return activity.canvasEditor(key);
         }
 
         private void chooseColor() {

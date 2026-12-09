@@ -19,7 +19,7 @@ import android.view.View;
 import java.util.Locale;
 
 final class BarometerDialog implements SensorEventListener {
-    private static final String[] UNITS={"Гектопаскали/Миллибары","Миллиметры ртутного столба","Дюймы ртутного столба"};
+    static final String[] UNITS={"Гектопаскали/Миллибары","Миллиметры ртутного столба","Дюймы ртутного столба"};
     private static final String[] SYMBOLS={"гПа","мм рт.ст.","дюйм рт.ст."};
     private static final double ATMOSPHERE_HEIGHT=44330.77, EXPONENT=5.25588;
     private final Activity owner;
@@ -32,7 +32,7 @@ final class BarometerDialog implements SensorEventListener {
 
     BarometerDialog(Activity owner){
         this.owner=owner;
-        prefs=owner.getSharedPreferences("barometer-display",0);
+        prefs=preferences(owner);
         manager=(SensorManager)owner.getSystemService(Activity.SENSOR_SERVICE);
         reading=new TextView(owner);
         calibrate=WorkspaceUi.button(owner,"Калибровать",this::calibrate);
@@ -90,7 +90,13 @@ final class BarometerDialog implements SensorEventListener {
     }
     public void onAccuracyChanged(Sensor sensor,int accuracy){}
 
-    private int unit(){return Math.max(0,Math.min(SYMBOLS.length-1,prefs.getInt("unit",0)));}
+    static SharedPreferences preferences(android.content.Context context){
+        return context.getSharedPreferences("barometer-display",0);
+    }
+    static int selectedUnit(android.content.Context context){
+        return Math.max(0,Math.min(UNITS.length-1,preferences(context).getInt("unit",0)));
+    }
+    private int unit(){return selectedUnit(owner);}
     static double convert(double hpa,int unit){return unit==1?hpa*0.750061683:unit==2?hpa*0.0295299831:hpa;}
     static double seaLevel(double hpa,double elevation){return hpa/Math.pow(1-elevation/ATMOSPHERE_HEIGHT,EXPONENT);}
     static double elevation(double hpa,double seaLevel){return ATMOSPHERE_HEIGHT*(1-Math.pow(hpa/seaLevel,1/EXPONENT));}
