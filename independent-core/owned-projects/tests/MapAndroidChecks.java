@@ -1984,6 +1984,7 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
     awaitExplorer(web,"document.querySelector('.status').textContent.includes('Открыт lifecycle-explorer.kml')");
     check(kmlReader.getHits()==1,"saved plain KML reopens in the embedded explorer");
    }finally{removeMonitor(kmlReader);}
+   checkExplorerCreationDates(web);
    checkExplorerPanes(web,host);
    sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK);
    activity=owner;
@@ -2001,6 +2002,61 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
    }
    call(store,"close",new Class[]{});
   }
+ }
+
+ private void checkExplorerCreationDates(android.webkit.WebView web)throws Exception{
+  String kml="<kml xmlns='http://www.opengis.net/kml/2.2' xmlns:gx='http://www.google.com/kml/ext/2.2'>"
+    +"<Document><Placemark><name>Дата · Метка</name><TimeStamp><when>2024-06-05T00:40:00+03:00</when></TimeStamp>"
+    +"<Point><coordinates>1,2</coordinates></Point></Placemark>"
+    +"<Placemark><name>Дата · Трек</name><ExtendedData><Data name='createdAt'><value>2024-06-05</value></Data></ExtendedData>"
+    +"<gx:Track><when>2024-06-10T00:00:00Z</when><gx:coord>1 2 0</gx:coord></gx:Track></Placemark>"
+    +"<Placemark><name>Дата · Область</name><ExtendedData><SchemaData schemaUrl='#creation'>"
+    +"<SimpleData name='creation_date'>05.06.2024</SimpleData></SchemaData></ExtendedData>"
+    +"<Polygon><outerBoundaryIs><LinearRing><coordinates>0,0 1,0 0,1 0,0</coordinates></LinearRing></outerBoundaryIs></Polygon></Placemark>"
+    +"<Folder><name>Дата · Набор</name><ExtendedData><Data name='dateCreated'><value>2024-06-05</value></Data></ExtendedData>"
+    +"<Placemark><name>Без даты · В наборе</name><Point><coordinates>1,2</coordinates></Point></Placemark>"
+    +"<Placemark><name>Дата · Вложенная</name><TimeStamp><when>2024-06-05</when></TimeStamp></Placemark></Folder>"
+    +"<Placemark><name>Без даты · Только точки трека</name><gx:Track><when>2024-06-05T12:00:00Z</when>"
+    +"<gx:coord>1 2 0</gx:coord></gx:Track></Placemark>"
+    +"<Placemark><name>Без даты · Только интервал</name><TimeSpan><begin>2024-06-01</begin><end>2024-06-30</end></TimeSpan></Placemark>"
+    +"<Placemark><name>Другая дата · Приоритет</name><TimeStamp><when>2024-06-05</when></TimeStamp>"
+    +"<ExtendedData><Data name='creationTime'><value>2024-06-06</value></Data></ExtendedData></Placemark>"
+    +"<Placemark><name>Повреждённая дата</name><TimeStamp><when>2024-06-05Tgarbage</when></TimeStamp></Placemark>"
+    +"</Document></kml>";
+  explorerJs(web,"panels=[project("+org.json.JSONObject.quote(kml)+",'Даты.kml'),project()];active=0;draw();"+
+    "window.qaOriginalDates=serialize(panels[0].doc);document.querySelector('.searchbar button').click();true");
+  String scopedNames="[...document.querySelectorAll('article')[0].querySelectorAll('.item')].map(r=>r.title)";
+  setExplorerDateRange(web,"2024-06-05","2024-06-05");
+  awaitExplorer(web,scopedNames+".join('|')==='Дата · Метка|Дата · Трек|Дата · Область|Дата · Набор'");
+  check(true,"inclusive creation date finds points, tracks, areas and dated sets");
+  explorerJs(web,"document.querySelector('article .advanced input[type=checkbox]').click();true");
+  awaitExplorer(web,scopedNames+".includes('Дата · Вложенная') && !"+scopedNames+".includes('Без даты · В наборе')");
+  check(true,"recursive results include the child's own date and do not inherit dates from the set");
+  setExplorerDateRange(web,"2024-06-10","2024-06-10");
+  awaitExplorer(web,scopedNames+".length===0");
+  check(true,"track sample dates do not masquerade as creation dates");
+  setExplorerDateRange(web,"2024-06-06","2024-06-06");
+  awaitExplorer(web,scopedNames+".join('|')==='Другая дата · Приоритет'");
+  check("true".equals(explorerJs(web,"serialize(panels[0].doc)===window.qaOriginalDates")),
+    "changing the date filter preserves every XML byte");
+  setExplorerDateRange(web,"2024-06-05","2024-06-05");
+  mapEvidence("kml-explorer-creation-date","after","Создано с / Создано по","creation date matches independent KML objects");
+
+  explorerJs(web,"panels=[project(),project()];active=0;draw();document.querySelector('#kind').value='Folder';"+
+    "document.querySelector('#add').click();document.querySelector('#name').value='Созданная папка';"+
+    "document.querySelector('dialog form').requestSubmit();true");
+  check("true".equals(explorerJs(web,"(()=>{const n=panels[0].root.querySelector('Folder');"+
+    "return !!n && creationDates(n).length===1 && !!dateEdge(creationDates(n)[0],false)})()")),
+    "newly created objects store a persistent creation date");
+  check("true".equals(explorerJs(web,"(()=>{const n=panels[0].root.querySelector('Folder'),d=creationDates(n)[0];"+
+    "return creationDates(project(serialize(panels[0].doc)).root.querySelector('Folder'))[0]===d})()")),
+    "creation metadata survives KML serialization and reopening");
+ }
+
+ private void setExplorerDateRange(android.webkit.WebView web,String from,String to)throws Exception{
+  explorerJs(web,"(()=>{const dates=document.querySelectorAll('article:first-child .advanced input[type=date]');"+
+    "dates[0].value='"+from+"';dates[1].value='"+to+"';"+
+    "for(const date of dates)date.dispatchEvent(new Event('input',{bubbles:true}));return true})()");
  }
 
  private void checkExplorerPanes(android.webkit.WebView web,Activity host)throws Exception{

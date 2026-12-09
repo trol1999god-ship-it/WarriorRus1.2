@@ -155,7 +155,7 @@ for mode in a.modes:
    'maplayersreopen':[('layers-reopen','after')],
    'mapfavorites':[(step,'after') for step in ('map-favorites','map-favorites-name','layer-favorites')],
    'mapapplywarning':[(step,'after') for step in ('preset-apply-warning','preset-apply-cancel')],
-   'kmlexplorer':[(step,'after') for step in ('kml-explorer-open','kml-explorer-document','kml-explorer-save','kml-explorer-portrait','kml-explorer-landscape')],
+   'kmlexplorer':[(step,'after') for step in ('kml-explorer-open','kml-explorer-document','kml-explorer-save','kml-explorer-creation-date','kml-explorer-portrait','kml-explorer-landscape')],
    'mappanel':[(step,'after') for step in ('onscreen-layers','onscreen-layer-menu','onscreen-layer-removed','onscreen-layer-return')],
    'mapsnapshot':[(step,'after') for step in ('snapshot-options','snapshot-cancel')],
    'maptargetmenu':[(step,'after') for step in ('map-target-menu','map-target-return','map-center-menu','map-center-point','map-main-entry','map-layer-entry')],
