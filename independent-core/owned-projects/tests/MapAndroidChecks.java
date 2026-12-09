@@ -2031,6 +2031,8 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
   check("true".equals(explorerJs(web,"!Array.from(panels[0].doc.getElementsByTagNameNS('*','name'))"+
     ".some(n=>n.textContent==='QA_LEFT_2')")),"cut and paste removes the selected object from its original file");
 
+  explorerJs(web,"window.qaTouch=[];for(const type of ['pointerdown','pointerup','pointercancel'])"+
+    "document.addEventListener(type,e=>window.qaTouch.push([type,e.pointerType,e.target.className]),true);true");
   dragExplorer(web,"[...document.querySelectorAll('article')[0].querySelectorAll('.item')]"+
     ".find(r=>r.title==='QA_LEFT_3').querySelector('.icon')","document.querySelectorAll('article .view')[1]");
   awaitExplorer(web,"Array.from(panels[1].doc.getElementsByTagNameNS('*','name'))"+
@@ -2077,8 +2079,14 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
  }
 
  private void explorerPointer(long time,int action,float x,float y){
-  android.view.MotionEvent event=android.view.MotionEvent.obtain(time,android.os.SystemClock.uptimeMillis(),action,x,y,0);
-  event.setSource(android.view.InputDevice.SOURCE_TOUCHSCREEN);
+  android.view.MotionEvent.PointerProperties finger=new android.view.MotionEvent.PointerProperties();
+  finger.id=0;finger.toolType=android.view.MotionEvent.TOOL_TYPE_FINGER;
+  android.view.MotionEvent.PointerCoords point=new android.view.MotionEvent.PointerCoords();
+  point.x=x;point.y=y;point.pressure=1;point.size=1;
+  android.view.MotionEvent event=android.view.MotionEvent.obtain(time,android.os.SystemClock.uptimeMillis(),
+    action,1,new android.view.MotionEvent.PointerProperties[]{finger},
+    new android.view.MotionEvent.PointerCoords[]{point},0,0,1,1,0,0,
+    android.view.InputDevice.SOURCE_TOUCHSCREEN,0);
   sendPointerSync(event);
   event.recycle();
  }
@@ -2118,7 +2126,7 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
    if("true".equals(explorerJs(web,condition)))return;
    Thread.sleep(250);
   }
-  throw new AssertionError("Explorer condition not reached: "+condition+"; "+explorerJs(web,"document.body.textContent.slice(-350)"));
+  throw new AssertionError("Explorer condition not reached: "+condition+"; "+explorerJs(web,"JSON.stringify({status:document.querySelector('.status')?.textContent,touch:window.qaTouch})"));
  }
  void mapLayersPanel()throws Exception{
   Context context=getTargetContext();
