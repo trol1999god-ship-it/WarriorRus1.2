@@ -617,17 +617,46 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
  private static boolean screenOption(SharedPreferences preferences, int index) {
   return preferences.getBoolean(MAP_SCREEN_KEYS[index], index == 0 || index == 1);
  }
- private void screenOptions() {
-  SharedPreferences preferences = getPreferences(0);
-  String[] titles = {"Скрыть строку состояния", "Режим погружения", "Экран всегда включён", "Подтверждать выход", "На заблокированном экране"};
-  boolean[] selected = new boolean[titles.length];
-  for (int i=0; i<selected.length; i++) selected[i] = screenOption(preferences, i);
-  AlertDialog settings = new AlertDialog.Builder(this).setTitle("Экран карты")
-    .setMultiChoiceItems(titles, selected, (dialog, index, enabled) ->
-      preferences.edit().putBoolean(MAP_SCREEN_KEYS[index], enabled).apply())
-    .setPositiveButton("Закрыть", null).create();
-  settings.setOnDismissListener(dialog -> applyMapScreenOptions(false));
-  WorkspaceUi.showDialog(this, settings);
+ private void screenOptions(){
+  String[][] labels={
+    {"Скрыть строку состояния",
+     "Для временного выхода из полноэкранного режима карты и отображения строки состояния коснитесь кнопки главного меню."},
+    {"Режим погружения",
+     "Скрыть кнопки панели навигации устройства при отображении карты в полноэкранном режиме."},
+    {"Экран всегда включён",
+     "Никогда не отключать экран в режиме просмотра карты."},
+    {"Подтверждать выход",
+     "Запросить разрешение на выход."},
+    {"На заблокированном экране",
+     "Для доступа к приложению разблокировка экрана не требуется."}
+  };
+  SharedPreferences preferences=getPreferences(0);
+  LinearLayout list=new LinearLayout(this);
+  list.setOrientation(LinearLayout.VERTICAL);
+  int horizontal=WorkspaceUi.dp(this,18),vertical=WorkspaceUi.dp(this,7);
+  for(int index=0;index<labels.length;index++){
+   String title=labels[index][0],summary=labels[index][1];
+   android.text.SpannableString text=new android.text.SpannableString(title+"\n"+summary);
+   int begin=title.length()+1;
+   text.setSpan(new android.text.style.RelativeSizeSpan(.85f),begin,text.length(),0);
+   text.setSpan(new android.text.style.ForegroundColorSpan(0xff555555),begin,text.length(),0);
+   CheckBox control=new CheckBox(this);
+   control.setText(text);
+   control.setTextSize(16);
+   control.setGravity(Gravity.CENTER_VERTICAL);
+   control.setMinHeight(WorkspaceUi.dp(this,52));
+   control.setPadding(horizontal,vertical,horizontal,vertical);
+   control.setChecked(screenOption(preferences,index));
+   String key=MAP_SCREEN_KEYS[index];
+   control.setOnCheckedChangeListener((row,enabled)->preferences.edit().putBoolean(key,enabled).apply());
+   list.addView(control,new LinearLayout.LayoutParams(-1,-2));
+  }
+  ScrollView scroll=new ScrollView(this);
+  scroll.addView(list,new FrameLayout.LayoutParams(-1,-2));
+  AlertDialog settings=new AlertDialog.Builder(this).setTitle("Экран карты").setView(scroll)
+    .setPositiveButton("Закрыть",null).create();
+  settings.setOnDismissListener(dialog->applyMapScreenOptions(false));
+  WorkspaceUi.showDialog(this,settings);
  }
 
  private void applyMapScreenOptions(boolean mainMenuOpen) {
