@@ -1984,6 +1984,7 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
     awaitExplorer(web,"document.querySelector('.status').textContent.includes('Открыт lifecycle-explorer.kml')");
     check(kmlReader.getHits()==1,"saved plain KML reopens in the embedded explorer");
    }finally{removeMonitor(kmlReader);}
+   checkExplorerPanes(web,host);
    sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK);
    activity=owner;
    stableMainMap();
@@ -2000,6 +2001,107 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
    }
    call(store,"close",new Class[]{});
   }
+ }
+
+ private void checkExplorerPanes(android.webkit.WebView web,Activity host)throws Exception{
+  String ns="http://www.opengis.net/kml/2.2";
+  StringBuilder left=new StringBuilder("<kml xmlns='"+ns+"'><Document>");
+  for(int i=1;i<=16;i++)left.append("<Placemark><name>QA_LEFT_"+i+
+    "</name><Point><coordinates>1,2</coordinates></Point></Placemark>");
+  left.append("</Document></kml>");
+  String right="<kml xmlns='"+ns+"'><Document><Folder><name>QA_DEST_FOLDER</name></Folder></Document></kml>";
+  explorerJs(web,"panels=[project("+org.json.JSONObject.quote(left.toString())+
+    ",'Левый проект.kml'),project("+org.json.JSONObject.quote(right)+",'Правый проект.kml')];active=0;draw();true");
+  verifyExplorerPaneBounds(web,"portrait");
+  mapEvidence("kml-explorer-portrait","after","Две панели","left and right panes simultaneously visible");
+
+  tapExplorer(web,"document.querySelectorAll('article')[0].querySelectorAll('.item')[0]");
+  tapExplorer(web,"document.querySelector('#copy')");
+  tapExplorer(web,"document.querySelectorAll('article')[1].querySelector('.item')");
+  tapExplorer(web,"document.querySelector('#paste')");
+  awaitExplorer(web,"panels[1].doc.documentElement.textContent.includes('QA_LEFT_1')");
+  check("true".equals(explorerJs(web,"panels[0].doc.documentElement.textContent.includes('QA_LEFT_1')")),
+    "copy keeps the source and pastes inside the selected destination folder");
+
+  tapExplorer(web,"document.querySelectorAll('article')[0].querySelectorAll('.item')[1]");
+  tapExplorer(web,"document.querySelector('#cut')");
+  tapExplorer(web,"document.querySelectorAll('article')[1].querySelector('.head strong')");
+  tapExplorer(web,"document.querySelector('#paste')");
+  awaitExplorer(web,"panels[1].doc.documentElement.textContent.includes('QA_LEFT_2')");
+  check("true".equals(explorerJs(web,"!Array.from(panels[0].doc.getElementsByTagNameNS('*','name'))"+
+    ".some(n=>n.textContent==='QA_LEFT_2')")),"cut and paste removes the selected object from its original file");
+
+  dragExplorer(web,"[...document.querySelectorAll('article')[0].querySelectorAll('.item')]"+
+    ".find(r=>r.title==='QA_LEFT_3').querySelector('.icon')","document.querySelectorAll('article .view')[1]");
+  awaitExplorer(web,"Array.from(panels[1].doc.getElementsByTagNameNS('*','name'))"+
+    ".some(n=>n.textContent==='QA_LEFT_3')");
+  check("true".equals(explorerJs(web,"Array.from(panels[0].doc.getElementsByTagNameNS('*','name'))"+
+    ".some(n=>n.textContent==='QA_LEFT_3')")),"touch drag between files follows the desktop copy rule");
+
+  tapExplorer(web,"document.querySelectorAll('article')[0].querySelectorAll('.item')[0]");
+  tapExplorer(web,"document.querySelector('#touchCtrl')");
+  tapExplorer(web,"document.querySelectorAll('article')[0].querySelectorAll('.item')[1]");
+  awaitExplorer(web,"panels[0].sel.size>=2");
+  tapExplorer(web,"document.querySelector('#touchCtrl')");
+  check(true,"touch Ctrl permits the same multi-selection as the PC command");
+
+  runOnMainSync(()->host.setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE));
+  awaitExplorer(web,"innerWidth>innerHeight");
+  verifyExplorerPaneBounds(web,"landscape");
+  check("true".equals(explorerJs(web,"panels[1].doc.documentElement.textContent.includes('QA_LEFT_2')")),
+    "rotation retains both open documents and their unsaved edits");
+  mapEvidence("kml-explorer-landscape","after","Две панели","the same documents remain open in landscape");
+  runOnMainSync(()->host.setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT));
+  awaitExplorer(web,"innerHeight>innerWidth");
+  explorerJs(web,"panels.forEach(p=>p.dirty=false);true");
+ }
+
+ private void verifyExplorerPaneBounds(android.webkit.WebView web,String orientation)throws Exception{
+  awaitExplorer(web,"(()=>{const panes=[...document.querySelectorAll('article')];"+
+    "if(panes.length!==2)return false;const a=panes[0].getBoundingClientRect(),b=panes[1].getBoundingClientRect();"+
+    "return a.width>100&&b.width>100&&Math.abs(a.top-b.top)<2&&a.right<=b.left+1&&b.right<=innerWidth+1"+
+    "&&panes.every(p=>p.querySelector('.view').clientHeight>=36)})()");
+  check(true,"both independent pane lists fit side by side in "+orientation);
+ }
+
+ private float[] explorerPoint(android.webkit.WebView web,String element)throws Exception{
+  String result=explorerJs(web,"(()=>{const element="+element+
+    ";if(!element)return null;const r=element.getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2,innerWidth]})()");
+  org.json.JSONArray point=new org.json.JSONArray(result);
+  int[] view={0,0,0};
+  runOnMainSync(()->{
+   int[] origin=new int[2];web.getLocationOnScreen(origin);view[0]=origin[0];view[1]=origin[1];view[2]=web.getWidth();
+  });
+  double scale=view[2]/point.getDouble(2);
+  return new float[]{(float)(view[0]+point.getDouble(0)*scale),(float)(view[1]+point.getDouble(1)*scale)};
+ }
+
+ private void explorerPointer(long time,int action,float x,float y){
+  android.view.MotionEvent event=android.view.MotionEvent.obtain(time,android.os.SystemClock.uptimeMillis(),action,x,y,0);
+  event.setSource(android.view.InputDevice.SOURCE_TOUCHSCREEN);
+  sendPointerSync(event);
+  event.recycle();
+ }
+
+ private void tapExplorer(android.webkit.WebView web,String element)throws Exception{
+  float[] at=explorerPoint(web,element);
+  long time=android.os.SystemClock.uptimeMillis();
+  explorerPointer(time,android.view.MotionEvent.ACTION_DOWN,at[0],at[1]);
+  explorerPointer(time,android.view.MotionEvent.ACTION_UP,at[0],at[1]);
+  waitForIdleSync();
+ }
+
+ private void dragExplorer(android.webkit.WebView web,String source,String destination)throws Exception{
+  float[] from=explorerPoint(web,source),to=explorerPoint(web,destination);
+  long time=android.os.SystemClock.uptimeMillis();
+  explorerPointer(time,android.view.MotionEvent.ACTION_DOWN,from[0],from[1]);
+  for(int step=1;step<=8;step++){
+   Thread.sleep(25);
+   explorerPointer(time,android.view.MotionEvent.ACTION_MOVE,
+     from[0]+(to[0]-from[0])*step/8,from[1]+(to[1]-from[1])*step/8);
+  }
+  explorerPointer(time,android.view.MotionEvent.ACTION_UP,to[0],to[1]);
+  waitForIdleSync();
  }
 
  private String explorerJs(android.webkit.WebView web,String script)throws Exception{

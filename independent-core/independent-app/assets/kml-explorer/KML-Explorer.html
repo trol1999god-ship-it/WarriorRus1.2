@@ -1,6 +1,92 @@
 <!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; media-src blob:; connect-src 'none'"><title>Проводник KML</title>
 <style>:root{color-scheme:light}*{box-sizing:border-box}body{margin:0;color:#242b33;font:14px "Segoe UI",Inter,Arial,sans-serif;background:#f6f7fa}button,input,textarea,select{font:inherit}button,select{cursor:pointer;color:inherit;background:transparent;border:1px solid transparent;border-radius:5px;padding:7px 10px}button:hover,select:hover{background:#e8edf2}button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid #096ab2}button:disabled{opacity:.35}header{height:52px;background:linear-gradient(115deg,#e1edf9,#eff0f8 65%,#e1e9f4);padding:11px 20px;display:flex;align-items:center;gap:12px;border-bottom:1px solid #d5dce4}header b{font-size:16px;font-weight:600}header span{font-size:12px;color:#516373}nav{display:flex;align-items:center;gap:3px;flex-wrap:wrap;padding:9px 16px;background:#fcfcfd;border-bottom:1px solid #d9dfe5}nav button,nav select{height:35px}nav #add,nav #paste{color:#005a9e}nav select{border:1px solid #c7d2dd}nav #group{margin-left:5px;border-left:1px solid #d0d7df}.body{display:grid;grid-template-rows:minmax(0,1fr);grid-template-columns:clamp(150px,15vw,230px) minmax(0,1fr);height:calc(100vh - 190px);min-height:330px}aside{background:#f4f6f9;padding:14px 7px;overflow:auto}aside h3{margin:0 10px 15px;font-size:14px}aside small{display:block;color:#637487;font-size:10px;font-weight:600;letter-spacing:1px;margin:17px 9px 6px}.branch{display:flex;align-items:center;border-radius:5px}.branch button{display:flex;align-items:center;gap:8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:5px 3px}.branch.here{background:#dcebf7}section{display:grid;grid-template-columns:1fr 1fr;grid-template-rows:minmax(0,1fr);min-width:0;min-height:0}article{min-height:0;display:flex;flex-direction:column;min-width:0;background:white;border-left:1px solid #d6dce2;overflow:hidden}.head{background:#f4f7fa;border-top:3px solid transparent;padding:8px 11px}.active .head{border-top-color:#1677b4;background:#eaf3fa}.head strong{font-weight:600;display:flex;align-items:center;gap:9px;margin:2px 0 7px;overflow:hidden;text-overflow:ellipsis}.tools{display:flex;gap:4px;flex-wrap:wrap}.tools button{background:#fff;border:1px solid #d7dce1;padding:4px 8px;font-size:12px}.path{display:flex;align-items:center;min-height:35px;overflow:auto;gap:2px;padding:2px 8px;white-space:nowrap;border-bottom:1px solid #e8ebee}.path button{padding:3px 6px;font-size:13px}.search{margin:8px 12px;padding:7px 10px;border:1px solid #c8d0d7;border-radius:5px;min-width:0}.columns,.item{display:grid;grid-template-columns:minmax(0,1fr) clamp(65px,24%,125px);align-items:center;padding:0 12px;gap:6px}.columns{font-size:12px;color:#647183;border-bottom:1px solid #e5e9ec;height:30px}.view{overflow:auto;flex:1;min-height:0;position:relative}.space{position:relative}.item{position:absolute;height:34px;left:5px;right:5px;padding:0 7px;border-radius:4px;user-select:none;cursor:default}.item:hover,.branch:hover{background:#f0f5f9}.item.sel{background:#dcecf9}.itemname{display:flex;align-items:center;gap:9px;min-width:0}.itemname>span:last-child{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.type,.foot{color:#526371;font-size:12px}.icon{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;flex:none;font-size:20px;font-weight:bold}.icon.folder{background:linear-gradient(#ffda79,#efb544);height:12px;border-radius:2px;position:relative}.folder:before{content:'';position:absolute;top:-3px;left:0;width:8px;height:4px;border-radius:2px;background:#e5a528}.layer,.line{color:#1577b6}.point{color:#258875}.area{color:#8967ae}.foot{min-height:32px;display:flex;align-items:center;gap:7px;padding:3px 10px;border-top:1px solid #d8dfe5}.foot button{padding:1px 5px}.count{margin-left:auto}.over{box-shadow:inset 0 0 0 2px #0078d4;background:#e7f4ff}.empty{padding:22px;color:#6b7986}.status,details{margin:7px 16px;color:#425969;font-size:13px}summary{cursor:pointer}dialog{border:1px solid #ced5db;border-radius:9px;padding:22px;box-shadow:0 14px 60px #25394e44;width:min(460px,94vw)}dialog::backdrop{background:#14263b44}label{display:block;margin:10px 0}label input,label textarea{width:100%;margin-top:5px;padding:8px;border:1px solid #c4ced7;border-radius:4px}textarea{height:95px}dialog button[type=submit]{background:#086daf;color:white}.error{color:#ae2720}[hidden]{display:none!important}@media(max-width:980px){.body{grid-template-columns:145px 1fr}.tools{gap:2px}.tools button{padding:4px}.type{font-size:11px}}@media(max-width:720px){aside{display:none}.body{display:block;height:auto}section{grid-template-columns:1fr}article{height:350px}.head strong{margin:0}.head{display:flex;align-items:center;justify-content:space-between;gap:6px}}
-nav button::before{font:15px "Segoe MDL2 Assets";color:#356787;margin-right:6px}#copy::before{content:"\e8c8"}#cut::before{content:"\e8c6"}#paste::before{content:"\e77f"}#del::before{content:"\e74d"}#edit::before{content:"\e70f"}#group::before{content:"\e8b7"}dialog{max-height:90vh;overflow:auto;width:min(560px,96vw)}#properties{border-top:1px solid #d5dce2;margin-top:12px}#properties h3{margin:12px 0 4px}#properties input[type=color]{width:60px;height:32px;padding:2px}.icon img,#iconView img{width:100%;height:100%;object-fit:contain}#iconView{display:inline-flex;width:32px;height:32px;align-items:center;justify-content:center;vertical-align:middle;font-size:26px;margin-right:8px}#iconName{overflow-wrap:anywhere}.attachment{border:1px solid #d1dce4;padding:8px;margin:6px 0;border-radius:6px;display:grid;gap:6px}.attachment img,.attachment video{max-width:100%;max-height:155px}.attachment button{justify-self:start}#properties small{color:#516273}.context-menu{position:fixed;z-index:20;min-width:216px;max-height:calc(100vh - 10px);overflow:auto;background:#fafbfdfc;border:1px solid #c9cfd6;border-radius:9px;padding:5px;box-shadow:0 6px 24px #172a4033}.context-menu button{display:flex;width:100%;align-items:center;justify-content:space-between;text-align:left;gap:18px;padding:6px 10px}.context-menu button:focus-visible{outline:0;background:#e6eef7}.context-menu small{color:#65717d}.context-menu hr{border:0;border-top:1px solid #dfe3e9;margin:4px}.searchbar{display:flex;align-items:center;margin:5px 10px;gap:6px}.searchbar .search{margin:0;flex:1}.advanced{display:flex;align-items:end;gap:6px;flex-wrap:wrap;padding:6px 10px;background:#f5f8fb}.advanced label{font-size:12px;margin:0}.advanced label:first-child{width:100%}.advanced input{padding:4px;margin:2px 0}.advanced input[type=checkbox]{width:auto;margin-left:5px}.advanced button{font-size:12px}</style><header><b>Проводник KML</b><span>Локальный редактор KML и KMZ</span></header><main><nav><select id="kind" aria-label="Тип нового объекта"><option value="Folder">Папка</option><option value="Document">Слой</option><option value="Point">Метка</option><option value="LineString">Линия</option><option value="Polygon">Область</option></select><button id="add">＋ Создать</button><button id="edit">Изменить</button><button id="copy">Копировать</button><button id="cut">Вырезать</button><button id="paste">Вставить</button><button id="group">Собрать в набор</button><button id="batch">Создать несколько…</button><button id="del">Удалить</button></nav><div class="body"><aside></aside><section></section></div><div class="status" role="status"></div><details><summary>Как работать</summary><p>Откройте исходный файл в одной панели. В другой откройте файл назначения или используйте пустой документ. Выберите объекты с Ctrl или Shift, нажмите «Копировать» или «Вырезать», выберите папку или слой назначения и нажмите «Вставить». Фильтры в каждой панели независимы. Обе границы даты включены. Поиск учитывает дату объекта, пересечение его интервала или даты точек трека, как они записаны в KML. Без даты объект виден, когда диапазон не задан. Фильтры меняют список на экране; сохранение записывает весь документ. Двойной щелчок открывает папку. Для перехода вверх нажмите на часть пути над списком. Между файлами перетаскивание копирует объекты, с Shift — переносит. Внутри файла перетаскивание переносит, с Ctrl — копирует. Набор сохраняется обычной папкой KML. Команда «Создать несколько…» принимает названия папок или слоёв по одному в строке.</p><p>Чтобы записать результат переноса, сначала сохраните файл назначения, затем сохраните исходный файл. Для каждой панели можно выбрать имя выходного файла. Если браузер сохраняет через загрузки, проверьте скачанную копию. Слой хранится как вложенный Document, папка — как Folder. Для значков и вложений внутри архива используйте KMZ. Внешние ссылки остаются ссылками. Файлы со связанными ресурсами на диске удобнее заранее упаковать в KMZ.</p></details></main><dialog><form><h2></h2><label>Название<input id="name" required></label><label hidden id="batchLabel">Названия, по одному в строке<textarea id="batchNames"></textarea></label><label id="coordsLabel">Координаты<textarea id="coords" placeholder="37.6200,55.7500"></textarea><small>Долгота,широта или долгота,широта,высота. Каждая вершина с новой строки.</small></label><div id="properties" hidden><label>Комментарий<input id="comment"></label><label>Описание<textarea id="description"></textarea><small>Описание поддерживает текст и HTML из исходного KML.</small></label><h3>Оформление метки</h3><span id="iconView"></span><small id="iconName"></small><label>Выбрать значок<input type="file" id="pickIcon" accept="image/*"></label><label>Цвет метки <input type="color" id="tint"></label><h3>Фото и видео</h3><div id="media"></div><label>Добавить файлы<input id="pickMedia" type="file" multiple accept="image/*,video/*"></label></div><p class="error"></p><div class="bar"><button type="submit">Применить</button><button type="button" id="cancel">Отмена</button></div></form></dialog><input hidden type="file" id="file" accept=".kml,.kmz">
+nav button::before{font:15px "Segoe MDL2 Assets";color:#356787;margin-right:6px}#copy::before{content:"\e8c8"}#cut::before{content:"\e8c6"}#paste::before{content:"\e77f"}#del::before{content:"\e74d"}#edit::before{content:"\e70f"}#group::before{content:"\e8b7"}dialog{max-height:90vh;overflow:auto;width:min(560px,96vw)}#properties{border-top:1px solid #d5dce2;margin-top:12px}#properties h3{margin:12px 0 4px}#properties input[type=color]{width:60px;height:32px;padding:2px}.icon img,#iconView img{width:100%;height:100%;object-fit:contain}#iconView{display:inline-flex;width:32px;height:32px;align-items:center;justify-content:center;vertical-align:middle;font-size:26px;margin-right:8px}#iconName{overflow-wrap:anywhere}.attachment{border:1px solid #d1dce4;padding:8px;margin:6px 0;border-radius:6px;display:grid;gap:6px}.attachment img,.attachment video{max-width:100%;max-height:155px}.attachment button{justify-self:start}#properties small{color:#516273}.context-menu{position:fixed;z-index:20;min-width:216px;max-height:calc(100vh - 10px);overflow:auto;background:#fafbfdfc;border:1px solid #c9cfd6;border-radius:9px;padding:5px;box-shadow:0 6px 24px #172a4033}.context-menu button{display:flex;width:100%;align-items:center;justify-content:space-between;text-align:left;gap:18px;padding:6px 10px}.context-menu button:focus-visible{outline:0;background:#e6eef7}.context-menu small{color:#65717d}.context-menu hr{border:0;border-top:1px solid #dfe3e9;margin:4px}.searchbar{display:flex;align-items:center;margin:5px 10px;gap:6px}.searchbar .search{margin:0;flex:1}.advanced{display:flex;align-items:end;gap:6px;flex-wrap:wrap;padding:6px 10px;background:#f5f8fb}.advanced label{font-size:12px;margin:0}.advanced label:first-child{width:100%}.advanced input{padding:4px;margin:2px 0}.advanced input[type=checkbox]{width:auto;margin-left:5px}.advanced button{font-size:12px}</style><header><b>Проводник KML</b><span>Локальный редактор KML и KMZ</span></header><main><nav><select id="kind" aria-label="Тип нового объекта"><option value="Folder">Папка</option><option value="Document">Слой</option><option value="Point">Метка</option><option value="LineString">Линия</option><option value="Polygon">Область</option></select><button id="add">＋ Создать</button><button id="edit">Изменить</button><button id="copy">Копировать</button><button id="cut">Вырезать</button><button id="paste">Вставить</button><button id="group">Собрать в набор</button><button id="batch">Создать несколько…</button><button id="del">Удалить</button><span class="touch-keys"><button type="button" id="touchCtrl" aria-pressed="false">Ctrl</button><button type="button" id="touchShift" aria-pressed="false">Shift</button></span></nav><div class="body"><details class="structure"><summary>Структура</summary><aside></aside></details><section></section></div><div class="status" role="status"></div><details><summary>Как работать</summary><p>Откройте исходный файл в одной панели. В другой откройте файл назначения или используйте пустой документ. Выберите объекты с Ctrl или Shift, нажмите «Копировать» или «Вырезать», выберите папку или слой назначения и нажмите «Вставить». Фильтры в каждой панели независимы. Обе границы даты включены. Поиск учитывает дату объекта, пересечение его интервала или даты точек трека, как они записаны в KML. Без даты объект виден, когда диапазон не задан. Фильтры меняют список на экране; сохранение записывает весь документ. Двойной щелчок открывает папку. Для перехода вверх нажмите на часть пути над списком. Между файлами перетаскивание копирует объекты, с Shift — переносит. Внутри файла перетаскивание переносит, с Ctrl — копирует. Набор сохраняется обычной папкой KML. Команда «Создать несколько…» принимает названия папок или слоёв по одному в строке.</p><p>Чтобы записать результат переноса, сначала сохраните файл назначения, затем сохраните исходный файл. Для каждой панели можно выбрать имя выходного файла. Если браузер сохраняет через загрузки, проверьте скачанную копию. Слой хранится как вложенный Document, папка — как Folder. Для значков и вложений внутри архива используйте KMZ. Внешние ссылки остаются ссылками. Файлы со связанными ресурсами на диске удобнее заранее упаковать в KMZ.</p></details></main><dialog><form><h2></h2><label>Название<input id="name" required></label><label hidden id="batchLabel">Названия, по одному в строке<textarea id="batchNames"></textarea></label><label id="coordsLabel">Координаты<textarea id="coords" placeholder="37.6200,55.7500"></textarea><small>Долгота,широта или долгота,широта,высота. Каждая вершина с новой строки.</small></label><div id="properties" hidden><label>Комментарий<input id="comment"></label><label>Описание<textarea id="description"></textarea><small>Описание поддерживает текст и HTML из исходного KML.</small></label><h3>Оформление метки</h3><span id="iconView"></span><small id="iconName"></small><label>Выбрать значок<input type="file" id="pickIcon" accept="image/*"></label><label>Цвет метки <input type="color" id="tint"></label><h3>Фото и видео</h3><div id="media"></div><label>Добавить файлы<input id="pickMedia" type="file" multiple accept="image/*,video/*"></label></div><p class="error"></p><div class="bar"><button type="submit">Применить</button><button type="button" id="cancel">Отмена</button></div></form></dialog><input hidden type="file" id="file" accept=".kml,.kmz">
+<style>
+html,body{height:100%;overflow:hidden}
+body,main{display:flex;flex-direction:column}
+header,nav,main>.status,main>details{flex:none}
+main,.body{flex:1;min-height:0}
+.body{height:auto;min-height:0}
+section{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:minmax(0,1fr)}
+article{height:auto;box-shadow:none}
+.structure{margin:0;min-height:0;overflow:auto;background:#f4f6f9}
+.structure>summary{display:none}
+.structure aside{height:100%}
+main>details[open]{max-height:28vh;overflow:auto}
+.head strong>span:last-child{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+article .view{overscroll-behavior:contain}
+.touch-keys{display:none}
+@media(any-pointer:coarse){
+ .touch-keys{display:inline-flex;gap:2px}
+ .touch-keys button{min-width:32px}
+ .touch-keys button[aria-pressed=true]{background:#dcebf7;border-color:#96b9d1}
+ .item{touch-action:pan-y}
+ .item .icon{touch-action:none;cursor:grab}
+ nav select,nav button,.tools button,.path button{touch-action:manipulation}
+}
+@media(max-width:720px),(max-height:520px){
+ body{font-size:13px}
+ header{height:auto;min-height:36px;padding:5px 8px;gap:8px}
+ header b{font-size:14px;white-space:nowrap}
+ header span{font-size:11px}
+ nav{padding:3px 4px;gap:2px}
+ nav button,nav select{height:auto;min-height:32px;padding:3px 5px;font-size:12px}
+ nav #group{margin-left:0}
+ nav button::before{font:13px Arial,sans-serif;margin-right:3px}
+ #copy::before{content:"▣"} #cut::before{content:"✂"} #paste::before{content:"▤"}
+ #del::before{content:"×"} #edit::before{content:"✎"} #group::before{content:"⊞"}
+ .head{padding:3px 4px}
+ .tools button{padding:3px 4px;font-size:11px;min-height:28px;white-space:nowrap}
+ .path{min-height:26px;padding:1px 3px}
+ .path button,.search,.searchbar button{font-size:12px}
+ .searchbar{margin:3px;gap:2px}
+ .search,.searchbar button{padding:4px 3px}
+ .columns,.item{padding:0 4px;gap:3px;grid-template-columns:minmax(0,1fr) clamp(34px,30%,90px)}
+ .columns{height:22px;flex:none}
+ .item{left:2px;right:2px}
+ .itemname{gap:4px}
+ .itemname .icon{width:16px}
+ .type,.foot{font-size:11px}
+ .foot{min-height:23px;padding:1px 3px;gap:2px;white-space:nowrap}
+ .foot button{padding:1px 3px}
+ .empty{padding:7px}
+ .status,main>details{margin:3px 5px;font-size:11px}
+ .advanced{max-height:28vh;overflow:auto;font-size:12px;padding:3px 4px}
+ .advanced label:first-child{width:auto}
+ .advanced label{min-width:0;margin:0}
+}
+@media(max-width:720px){
+ .body{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}
+ .structure{max-height:24vh;border-bottom:1px solid #d5dce4}
+ .structure>summary{display:block;padding:3px 5px}
+ .structure aside{display:block;height:auto;padding:3px}
+ .structure aside h3{display:none}
+ .head{display:block}
+ .head strong{margin:0 0 2px}
+ .tools{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px}
+ .tools button{overflow:hidden;text-overflow:ellipsis}
+ .foot .count{overflow:hidden;text-overflow:ellipsis}
+}
+@media(orientation:landscape) and (max-height:520px){
+ header{min-height:28px;padding:3px 8px}
+ nav{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:thin}
+ nav button,nav select{flex:none;white-space:nowrap;min-height:28px}
+ .head{display:flex;align-items:center;justify-content:space-between;gap:4px;padding:2px 3px}
+ .head strong{margin:0;min-width:0}
+ .tools{display:flex;flex-wrap:nowrap}
+ .tools button{min-height:24px;padding:2px 3px}
+ .structure>summary{padding:1px 5px}
+ .path{min-height:22px}
+ .path button,.search,.searchbar button{padding:2px 3px}
+ .columns{height:18px}
+ .foot{min-height:19px}
+ main>.status{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-right:90px;margin:2px 5px}
+ main>details{position:absolute;bottom:0;right:2px}
+ main>details[open]{z-index:5;max-width:min(620px,96vw);padding:6px;background:#f6f7fa;border:1px solid #d5dce4}
+}
+
+</style>
+
 <script>
 /*!
 
@@ -51,12 +137,23 @@ function enter(i,n){const p=panels[i];active=i;p.dir=n;for(let a=n;a;a=a.parentE
 function target(p){if(p.sel.size===1){const n=[...p.sel][0];if(container(n))return n}return locationOf(p)}
 const chosen=p=>[...p.sel].filter(n=>{for(let a=n.parentElement;a;a=a.parentElement)if(p.sel.has(a))return false;return true});
 let dragging=null;
+const trackTargets=new WeakMap(),compact=matchMedia('(max-width:720px)');
+function structureLayout(){$('.structure').open=!compact.matches}
+compact.addEventListener('change',structureLayout);structureLayout();
+for(const id of ['touchCtrl','touchShift']){
+ const key=$('#'+id);key.onclick=()=>key.setAttribute('aria-pressed',String(key.getAttribute('aria-pressed')!=='true'))
+}
+const held=(e,key)=>e[key==='Ctrl'?'ctrlKey':'shiftKey']||$('#touch'+key).getAttribute('aria-pressed')==='true';
+function placeDragged(i,folder,ctrl,shift){
+ const p=panels[i],prior=clip;clip={...dragging,cut:dragging.p===p?!ctrl:shift};
+ try{active=i;paste(folder)}finally{clip=prior;dragging=null}
+}
 function dropZone(node,i,folder){
+ trackTargets.set(node,{i,folder});
  node.ondragover=e=>{if(!dragging)return;e.preventDefault();e.stopPropagation();e.dataTransfer.dropEffect=dragging.p===panels[i]&&!e.ctrlKey?'move':'copy';node.classList.add('over')};
  node.ondragleave=()=>node.classList.remove('over');
  node.ondrop=safe(e=>{e.preventDefault();e.stopPropagation();node.classList.remove('over');if(!dragging)return;
- const p=panels[i],prior=clip;clip={...dragging,cut:dragging.p===p?!e.ctrlKey:e.shiftKey};
- try{active=i;paste(folder)}finally{clip=prior;dragging=null}});
+ placeDragged(i,folder,e.ctrlKey,e.shiftKey)});
 }
 const fmt=n=>n.toLocaleString('ru-RU'),rowHeight=36,pageSize=10000;
 function symbol(n){const type=n.localName==='Placemark'?[...n.children].find(x=>types[x.localName])?.localName:n.localName;
@@ -113,7 +210,9 @@ function filteredItems(p,dir){
 function draw(){
  const area=$('section');area.replaceChildren();sidebar();
  panels.forEach((p,i)=>{
- const dir=locationOf(p),box=el('article'),head=el('div','head'),label=el('strong','',p.file+(p.dirty?' •':''));label.prepend(icon(p.root));head.oncontextmenu=e=>context(e,i,p.root,'file');head.append(label);const tools=el('div','tools');
+ const dir=locationOf(p),box=el('article'),head=el('div','head'),label=el('strong'),filename=p.file+(p.dirty?' •':'');
+ box.setAttribute('aria-label',i?'Правая панель':'Левая панель');
+ label.title=filename;label.append(icon(p.root),el('span','',filename));head.oncontextmenu=e=>context(e,i,p.root,'file');head.append(label);const tools=el('div','tools');
  tools.append(button('Открыть…',()=>{picking=i;$('#file').value='';$('#file').click()}),button('Новый',()=>{if(!discard(p))return;panels[i]=project();active=i;draw()}),...['KML','KMZ'].map(ext=>button('↓ '+ext,()=>save(i,ext))));head.append(tools);
  const path=el('div','path');chain(p).forEach((n,j)=>{if(j)path.append(el('span','','›'));const b=button(j?title(n):'Корень',()=>enter(i,n));dropZone(b,i,n);path.append(b)});
  const f=p.filters??={desc:'',from:'',to:'',deep:false};const input=el('input','search');input.type='search';input.placeholder='Поиск по названию';input.value=p.query||'';input.ariaLabel=input.placeholder;
@@ -136,14 +235,70 @@ function draw(){
  function render(){space.replaceChildren();const first=Math.max(0,Math.floor(view.scrollTop/rowHeight)-2),end=Math.min(length,first+Math.ceil(view.clientHeight/rowHeight)+6);
  if(!length){space.append(el('div','empty',f.from&&f.to&&f.from>f.to?'Начальная дата позже конечной':(p.query||f.desc||f.from||f.to||f.deep)?'Совпадений нет':'Папка пуста'));return}
  for(let k=first;k<end;k++){const n=items[start+k],r=el('div','item');r.obj=n;r.style.top=k*rowHeight+'px';r.draggable=true;r.classList.toggle('sel',p.sel.has(n));const name=el('span','itemname');name.append(icon(n,p),el('span','',title(n)));r.append(name,el('span','type',symbol(n)[1]));r.title=title(n);
- r.onclick=e=>{e.stopPropagation();active=i;if(e.shiftKey&&items.includes(p.anchor)){const a=items.indexOf(p.anchor),b=start+k;p.sel=new Set(items.slice(Math.min(a,b),Math.max(a,b)+1))}else if(e.ctrlKey||e.metaKey){if(p.sel.has(n))p.sel.delete(n);else p.sel.add(n);p.anchor=n}else{p.sel=new Set([n]);p.anchor=n}selectState()};
+ r.onclick=e=>{e.stopPropagation();active=i;if(held(e,'Shift')&&items.includes(p.anchor)){const a=items.indexOf(p.anchor),b=start+k;p.sel=new Set(items.slice(Math.min(a,b),Math.max(a,b)+1))}else if(held(e,'Ctrl')||e.metaKey){if(p.sel.has(n))p.sel.delete(n);else p.sel.add(n);p.anchor=n}else{p.sel=new Set([n]);p.anchor=n}selectState()};
  r.ondblclick=()=>{if(container(n))enter(i,n);else{active=i;p.sel=new Set([n]);editor(true)}};
  r.ondragstart=e=>{if(!p.sel.has(n))p.sel=new Set([n]);active=i;selectState();dragging={p,nodes:chosen(p)};e.dataTransfer.effectAllowed='copyMove';e.dataTransfer.setData('text/plain',title(n))};r.ondragend=()=>{dragging=null;document.querySelectorAll('.over').forEach(x=>x.classList.remove('over'))};
- if(container(n))dropZone(r,i,n);space.append(r)}}
+ touchRow(r,i,p,n);if(container(n))dropZone(r,i,n);space.append(r)}}
  view.oncontextmenu=e=>context(e,i,e.target.closest('.item')?.obj,'list');dropZone(view,i,dir);view.onclick=()=>{active=i;p.sel.clear();selectState()};view.onscroll=()=>{p.scroll=view.scrollTop;render()};
  input.oninput=()=>{p.query=input.value;updateFilter()};box.onpointerdown=()=>{active=i;selectState()};refresh();
  });selectState()
 }
+// Touch equivalents of the desktop context menu and drag. The icon is the drag handle.
+function touchRow(row,i,p,n){
+ const handle=row.querySelector('.icon');
+ let gesture=null,skipClick=false;
+ row.addEventListener('click',e=>{if(skipClick){skipClick=false;e.stopImmediatePropagation()}},true);
+ function clear(){
+  if(!gesture)return;
+  clearTimeout(gesture.timer);gesture.over?.classList.remove('over');gesture=null;
+ }
+ row.addEventListener('pointerdown',e=>{
+  if(e.pointerType!=='touch'||!e.isPrimary)return;
+  clear();skipClick=false;
+  const fromHandle=handle.contains(e.target);
+  gesture={id:e.pointerId,x:e.clientX,y:e.clientY,fromHandle};
+  if(fromHandle){
+   e.preventDefault();
+   row.setPointerCapture(e.pointerId);
+  }else{
+   gesture.timer=setTimeout(()=>{
+    if(!gesture)return;
+    skipClick=true;
+    context(e,i,n,'list');
+    clear();
+   },500)
+  }
+ });
+ row.addEventListener('pointermove',e=>{
+  if(!gesture||gesture.id!==e.pointerId)return;
+  if(!dragging&&Math.hypot(e.clientX-gesture.x,e.clientY-gesture.y)<8)return;
+  if(!gesture.fromHandle){clear();return}
+  if(!dragging){
+   if(!p.sel.has(n))p.sel=new Set([n]);
+   active=i;selectState();dragging={p,nodes:chosen(p)};
+  }
+  let under=document.elementFromPoint(e.clientX,e.clientY);
+  while(under&&!trackTargets.has(under))under=under.parentElement;
+  gesture.over?.classList.remove('over');
+  gesture.over=under;under?.classList.add('over')
+ });
+ row.addEventListener('pointerup',e=>{
+  if(!gesture||gesture.id!==e.pointerId)return;
+  if(dragging&&gesture.fromHandle){
+   skipClick=true;
+   const dest=trackTargets.get(gesture.over);
+   try{if(dest)placeDragged(dest.i,dest.folder,held(e,'Ctrl'),held(e,'Shift'))}
+   catch(error){msg(error.message)}
+   finally{dragging=null}
+  }else if(gesture.fromHandle){
+   skipClick=true;row.onclick(e)
+  }
+  clear()
+ });
+ row.addEventListener('pointercancel',()=>{if(gesture?.fromHandle)dragging=null;clear()});
+ row.addEventListener('contextmenu',e=>{if(e.pointerType==='touch'||skipClick||gesture?.fromHandle){e.preventDefault();e.stopPropagation()}});
+}
+
 function discard(p){return !p.dirty||confirm('Заменить документ с несохранёнными изменениями?')}
 $('#file').onchange=safe(async()=>{const f=$('#file').files[0],i=picking;if(!f||!discard(panels[i]))return;let xml,entry='doc.kml',assets=new Map();
  if(/\.kmz$/i.test(f.name)){const z=await JSZip.loadAsync(await f.arrayBuffer());let paths=Object.keys(z.files).filter(k=>!z.files[k].dir);entry=paths.find(k=>k.toLowerCase()==='doc.kml')||paths.find(k=>/\.kml$/i.test(k));if(!entry)throw Error('В архиве отсутствует KML.');xml=await z.file(entry).async('string');for(const path of paths)if(path!==entry)assets.set(path,z.file(path))}else xml=await f.text();
