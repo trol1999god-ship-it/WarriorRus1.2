@@ -1140,6 +1140,13 @@
       "run": "https://github.com/trol1999god-ship-it/WarriorRus1.2/actions/runs/45898954501",
       "mapsnapshot_passed_api": [23, 35]
     },
+    "reference_settings_video_dialogs": {
+      "reference": "YouCut_20261210_024218639.mp4, 00:34.5 and 00:46.5",
+      "verified_commit": "2b30ab1c6d6feb1c6e99e793134189cc0b3f5c38",
+      "ci_run": "https://github.com/trol1999god-ship-it/WarriorRus1.2/actions/runs/48433504040",
+      "android_assertions_by_api": {"23": {"mapmenugroups": 36, "tiledetail": 21}, "35": {"mapmenugroups": 36, "tiledetail": 21}},
+      "open": ["matched reference window and density", "full settings list", "remaining nested editors"]
+    },
     "reference_technical_settings_descriptions": {
       "reference": "saved v26.1 settings_technical_*_title/desc resource index",
       "verified_commit": "d14ba858de0bd59eb98ec29b06dc5ea991c94ebb",
