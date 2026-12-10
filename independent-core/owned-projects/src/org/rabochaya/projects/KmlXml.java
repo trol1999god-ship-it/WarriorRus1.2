@@ -13,10 +13,10 @@ public final class KmlXml {
  private KmlXml(){}
  static void stampCreation(Element feature){
   Document document=feature.getOwnerDocument();
-  String namespace=feature.getNamespaceURI();
-  Element metadata=document.createElementNS(namespace,"ExtendedData");
-  Element data=document.createElementNS(namespace,"Data");
-  Element value=document.createElementNS(namespace,"value");
+  String namespace=feature.getNamespaceURI(),prefix=feature.getPrefix()==null?"":feature.getPrefix()+":";
+  Element metadata=document.createElementNS(namespace,prefix+"ExtendedData");
+  Element data=document.createElementNS(namespace,prefix+"Data");
+  Element value=document.createElementNS(namespace,prefix+"value");
   data.setAttribute("name","createdAt");
   String time=new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ssZ",Locale.US).format(new Date());
   value.setTextContent(time.substring(0,time.length()-2)+":"+time.substring(time.length()-2));

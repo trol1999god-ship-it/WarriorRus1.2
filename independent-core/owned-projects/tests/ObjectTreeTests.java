@@ -18,7 +18,13 @@ public final class ObjectTreeTests {
   String now=ObjectTree.token(root);check(ObjectTree.move(root,Arrays.asList("1/0"),"1",now)==0);check(now.equals(ObjectTree.token(root)));
   ObjectTree.createFolder(root,"1",now,"  Group  ");check(ObjectTree.resolve(root,"1/1").getLocalName().equals("Folder"));check(ObjectTree.rows(root).get(5).name.equals("Group"));
   String renameToken=ObjectTree.token(root);rejects(root,()->ObjectTree.rename(root,"1/0",renameToken,"\n"));rejects(root,()->ObjectTree.rename(root,"1/0",renameToken,"x\u0001y"));rejects(root,()->ObjectTree.createFolder(root,"1",renameToken,String.join("",Collections.nCopies(1001,"x"))));
-  ObjectTree.rename(root,"1/1",renameToken,"Renamed");check(ObjectTree.resolve(root,"1/1").getTextContent().equals("Renamed"));check(xml(one).equals(content));
+  Element group=ObjectTree.resolve(root,"1/1");
+  String created=group.getElementsByTagNameNS("*","value").item(0).getTextContent();
+  check(created.matches("\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}[+-]\\d{2}:\\d{2}"));
+  ObjectTree.rename(root,"1/1",renameToken,"Renamed");
+  check(group.getElementsByTagNameNS("*","name").item(0).getTextContent().equals("Renamed"));
+  check(group.getElementsByTagNameNS("*","value").item(0).getTextContent().equals(created));
+  check(xml(one).equals(content));
   String moveToken=ObjectTree.token(root);check(ObjectTree.move(root,Arrays.asList("1/0","1","1/1"),"0",moveToken)==1);check(target.getParentNode()==source);check(xml(one).equals(content));
   rejects(root,()->ObjectTree.delete(root,Arrays.asList(""),ObjectTree.token(root)));rejects(root,()->ObjectTree.delete(root,Arrays.asList("00"),ObjectTree.token(root)));rejects(root,()->ObjectTree.delete(root,Arrays.asList("999999999999999999999"),ObjectTree.token(root)));
   check(ObjectTree.delete(root,Arrays.asList("0/1/1"),ObjectTree.token(root))==1);check(xml(one).equals(content));
