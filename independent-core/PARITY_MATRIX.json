@@ -1467,7 +1467,9 @@
         "clipboard",
         "markerlifecyclereopen",
         "https://github.com/trol1999god-ship-it/WarriorRus1.2/actions/runs/44917814738",
-        "kmlexplorer: собственные даты объектов, включая вложенные папки, слои и наборы"
+        "kmlexplorer: собственные даты объектов, включая вложенные папки, слои и наборы",
+        "https://github.com/trol1999god-ship-it/WarriorRus1.2/actions/runs/48669171785",
+        "https://github.com/trol1999god-ship-it/WarriorRus1.2/actions/runs/48669171785/artifacts/16467372088"
       ],
       "visual_difference": "Кадра встроенного двухпанельного проводника с открытым фильтром нет. Запись 040527 показывает маршрут «Локальные метки».",
       "functional_difference": "Открыта сверка обоих режимов с эталоном.",
