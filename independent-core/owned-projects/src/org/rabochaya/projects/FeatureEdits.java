@@ -8,6 +8,7 @@ public final class FeatureEdits {
  public static List<double[]> coordinates(String input,String type){return GeometryCoordinates.parse(input,type);}
  public static Element create(Element parent,String type,String name,String description,List<double[]> points){
   Element feature=add(parent,"Placemark");feature.setAttribute("id","rk_"+UUID.randomUUID().toString());metadata(feature,name,description);
+  KmlXml.stampCreation(feature);
   Element geometry=add(feature,type),target=geometry;
   if("Polygon".equals(type))target=add(add(geometry,"outerBoundaryIs"),"LinearRing");
   put(target,"coordinates",serialize(points));return feature;

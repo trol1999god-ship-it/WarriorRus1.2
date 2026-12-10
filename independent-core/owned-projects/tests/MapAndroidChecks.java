@@ -2233,7 +2233,7 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
     awaitExplorer(web,"document.querySelector('.status').textContent.includes('Открыт lifecycle-explorer.kml')");
     check(kmlReader.getHits()==1,"saved plain KML reopens in the embedded explorer");
    }finally{removeMonitor(kmlReader);}
-   checkExplorerCreationDates(web);
+   checkExplorerCreationDates(web,store,project);
    checkExplorerPanes(web,host);
    sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK);
    activity=owner;
@@ -2253,18 +2253,22 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
   }
  }
 
- private void checkExplorerCreationDates(android.webkit.WebView web)throws Exception{
+ private void checkExplorerCreationDates(android.webkit.WebView web,Object store,long projectId)throws Exception{
   String kml="<kml xmlns='http://www.opengis.net/kml/2.2' xmlns:gx='http://www.google.com/kml/ext/2.2'>"
     +"<Document><Placemark><name>Дата · Метка</name><TimeStamp><when>2024-06-05T00:40:00+03:00</when></TimeStamp>"
     +"<Point><coordinates>1,2</coordinates></Point></Placemark>"
     +"<Placemark><name>Дата · Трек</name><ExtendedData><Data name='createdAt'><value>2024-06-05</value></Data></ExtendedData>"
     +"<gx:Track><when>2024-06-10T00:00:00Z</when><gx:coord>1 2 0</gx:coord></gx:Track></Placemark>"
     +"<Placemark><name>Дата · Область</name><ExtendedData><SchemaData schemaUrl='#creation'>"
-    +"<SimpleData name='creation_date'>05.06.2024</SimpleData></SchemaData></ExtendedData>"
+    +"<SimpleData name='Дата и время создания'>05.06.2024, 21:15:32</SimpleData></SchemaData></ExtendedData>"
     +"<Polygon><outerBoundaryIs><LinearRing><coordinates>0,0 1,0 0,1 0,0</coordinates></LinearRing></outerBoundaryIs></Polygon></Placemark>"
     +"<Folder><name>Дата · Набор</name><ExtendedData><Data name='dateCreated'><value>2024-06-05</value></Data></ExtendedData>"
     +"<Placemark><name>Без даты · В наборе</name><Point><coordinates>1,2</coordinates></Point></Placemark>"
     +"<Placemark><name>Дата · Вложенная</name><TimeStamp><when>2024-06-05</when></TimeStamp></Placemark></Folder>"
+    +"<Document><name>Слой</name><Folder><name>Папка в слое</name>"
+    +"<Placemark><name>Дата · Измерение</name><TimeStamp><when>2024-06-05T23:59:59-05:00</when></TimeStamp>"
+    +"<ExtendedData><Data name='createdAt'><value>неизвестно</value></Data></ExtendedData>"
+    +"<LineString><coordinates>1,2 2,3</coordinates></LineString></Placemark></Folder></Document>"
     +"<Placemark><name>Без даты · Только точки трека</name><gx:Track><when>2024-06-05T12:00:00Z</when>"
     +"<gx:coord>1 2 0</gx:coord></gx:Track></Placemark>"
     +"<Placemark><name>Без даты · Только интервал</name><TimeSpan><begin>2024-06-01</begin><end>2024-06-30</end></TimeSpan></Placemark>"
@@ -2276,8 +2280,11 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
     "window.qaOriginalDates=serialize(panels[0].doc);document.querySelector('.searchbar button').click();true");
   String scopedNames="[...document.querySelectorAll('article')[0].querySelectorAll('.item')].map(r=>r.title)";
   setExplorerDateRange(web,"2024-06-05","2024-06-05");
+  awaitExplorer(web,scopedNames+".join('|')==='Дата · Метка|Дата · Трек|Дата · Область|Дата · Набор|Дата · Вложенная|Дата · Измерение'");
+  check(true,"date boundaries include own local timestamps of nested points and measurements without inheriting parent dates");
+  explorerJs(web,"document.querySelector('article .advanced input[type=checkbox]').click();true");
   awaitExplorer(web,scopedNames+".join('|')==='Дата · Метка|Дата · Трек|Дата · Область|Дата · Набор'");
-  check(true,"inclusive creation date finds points, tracks, areas and dated sets");
+  check(true,"nested date search can be restricted to the current folder");
   explorerJs(web,"document.querySelector('article .advanced input[type=checkbox]').click();true");
   awaitExplorer(web,scopedNames+".includes('Дата · Вложенная') && !"+scopedNames+".includes('Без даты · В наборе')");
   check(true,"recursive results include the child's own date and do not inherit dates from the set");
@@ -2290,6 +2297,26 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
     "changing the date filter preserves every XML byte");
   setExplorerDateRange(web,"2024-06-05","2024-06-05");
   mapEvidence("kml-explorer-creation-date","after","Создано с / Создано по","creation date matches independent KML objects");
+  explorerJs(web,"document.querySelector('article .advanced button').click();true");
+  awaitExplorer(web,"!document.querySelector('article .advanced input[type=checkbox]').checked && "+scopedNames+".includes('Слой')");
+  check(true,"reset clears both dates and restores the current folder listing");
+
+  Class[] edit={storeClass,long.class,org.w3c.dom.Element.class,String.class,String.class,String.class,List.class};
+  Object saved=staticCall("ObjectTreeWrites","saveMapFeature",edit,store,projectId,null,"Point","Дата · С карты","",Arrays.asList(new double[]{1,2,0}));
+  org.w3c.dom.Element root=(org.w3c.dom.Element)call(saved,"root",new Class[]{});
+  org.w3c.dom.NodeList features=root.getElementsByTagNameNS("*","Placemark");
+  org.w3c.dom.Element point=(org.w3c.dom.Element)features.item(features.getLength()-1);
+  org.w3c.dom.Node value=point.getElementsByTagNameNS("*","value").item(0);
+  String stamp=value==null?"":value.getTextContent();
+  check(stamp.matches("\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}[+-]\\d{2}:\\d{2}"),"map creation stores local date, time and offset");
+  saved=staticCall("ObjectTreeWrites","saveMapFeature",edit,store,projectId,point,null,"Дата · С карты после правки","",null);
+  String nativeKml=new String((byte[])call(saved,"xml",new Class[]{}),"UTF-8");
+  explorerJs(web,"panels=[project("+org.json.JSONObject.quote(nativeKml)+",'Карта.kml'),project()];active=0;draw();"+
+    "document.querySelector('.searchbar button').click();true");
+  setExplorerDateRange(web,stamp.substring(0,10),stamp.substring(0,10));
+  awaitExplorer(web,scopedNames+".includes('Дата · С карты после правки')");
+  check("true".equals(explorerJs(web,"(()=>{const nodes=panels[0].root.querySelectorAll('Placemark');return creationDates(nodes[nodes.length-1])[0]=== "+org.json.JSONObject.quote(stamp)+"})()")),
+    "editing a map object preserves its original creation timestamp and the Explorer can find it");
 
   explorerJs(web,"panels=[project(),project()];active=0;draw();document.querySelector('#kind').value='Folder';"+
     "document.querySelector('#add').click();document.querySelector('#name').value='Созданная папка';"+

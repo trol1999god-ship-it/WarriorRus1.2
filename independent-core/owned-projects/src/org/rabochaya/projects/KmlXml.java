@@ -1,6 +1,6 @@
 package org.rabochaya.projects;
 
-import java.io.*;import java.util.UUID;
+import java.io.*;import java.text.SimpleDateFormat;import java.util.Date;import java.util.Locale;import java.util.UUID;
 import java.util.regex.*;
 import javax.xml.parsers.SAXParserFactory;import javax.xml.parsers.DocumentBuilderFactory;
 import javax.xml.transform.*;import javax.xml.transform.dom.DOMSource;import javax.xml.transform.stream.StreamResult;
@@ -11,6 +11,19 @@ import org.w3c.dom.*;import org.xml.sax.*;import org.xml.sax.helpers.DefaultHand
 public final class KmlXml {
  private static final int MAX_XML=4*1024*1024;
  private KmlXml(){}
+ static void stampCreation(Element feature){
+  Document document=feature.getOwnerDocument();
+  String namespace=feature.getNamespaceURI();
+  Element metadata=document.createElementNS(namespace,"ExtendedData");
+  Element data=document.createElementNS(namespace,"Data");
+  Element value=document.createElementNS(namespace,"value");
+  data.setAttribute("name","createdAt");
+  String time=new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ssZ",Locale.US).format(new Date());
+  value.setTextContent(time.substring(0,time.length()-2)+":"+time.substring(time.length()-2));
+  data.appendChild(value);
+  metadata.appendChild(data);
+  feature.appendChild(metadata);
+ }
  public static byte[] write(Document document)throws IOException{
   try{
    if(document==null)throw new IOException("Отсутствует документ KML");

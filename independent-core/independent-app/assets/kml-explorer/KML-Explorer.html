@@ -183,8 +183,9 @@ function sidebar(){
  side.append(el('small','',i?'ПРАВЫЙ ФАЙЛ':'ЛЕВЫЙ ФАЙЛ'));branch(p.root,0)});
 }
 const creationKeys=new Set(['created','createdat','createddate','createdtime','datecreated','timecreated',
- 'creationdate','creationtime','датасоздания','времясоздания']);
-function creationKey(value){return (value||'').trim().toLowerCase().replace(/[-_ .]/g,'')}
+ 'createddatetime','datetimecreated','creationdate','creationtime','creationdatetime',
+ 'датасоздания','времясоздания','датавремясоздания','датаивремясоздания']);
+function creationKey(value){return (value||'').trim().toLowerCase().replace(/[-_/ .]/g,'')}
 function ownChild(node,key){return [...node.children].find(c=>c.namespaceURI===node.namespaceURI&&c.localName===key)}
 function creationDates(n){
  const data=ownChild(n,'ExtendedData'),values=[];
@@ -196,14 +197,15 @@ function creationDates(n){
       &&creationKeys.has(creationKey(simple.getAttribute('name'))))values.push(simple.textContent);
   }else if(field.namespaceURI==='http://purl.org/dc/terms/'&&field.localName==='created')values.push(field.textContent)
  }
- if(values.length)return values;
+ const recognized=values.filter(value=>dateEdge(value,false));
+ if(recognized.length)return recognized;
  const stamp=ownChild(n,'TimeStamp');
  return stamp?[ownChild(stamp,'when')?.textContent||'']:[]
 }
 function dateEdge(raw,last){
  const value=(raw||'').trim();
- const russian=/^(\d{2})\.(\d{2})\.(\d{4})$/.exec(value);
- const plain=russian?russian[3]+'-'+russian[2]+'-'+russian[1]:value;
+ const russian=/^(\d{2})\.(\d{2})\.(\d{4})(?:(?:,\s*|\s+)(\d{2}:\d{2}.*))?$/.exec(value);
+ const plain=russian?russian[3]+'-'+russian[2]+'-'+russian[1]+(russian[4]?'T'+russian[4]:''):value;
  const m=/^(\d{4})(?:-(\d{2})(?:-(\d{2})(?:[Tt ](?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d+)?)?)?)?)?(?:[Zz]|[+-](?:(?:0\d|1[0-3]):?[0-5]\d|14:?00))?$/.exec(plain);
  if(!m)return '';
  const year=+m[1],month=m[2]?+m[2]:last?12:1;
@@ -236,8 +238,9 @@ function searchableDescription(n){
  for(const tag of fragment.querySelectorAll('script,style'))tag.remove();
  return fragment.textContent||''
 }
+function includesNested(f){return f.deep??Boolean(f.from||f.to)}
 function filteredItems(p,dir){
- const {desc,from,to,deep}=p.filters,all=childrenOf(dir).items,q=(p.query||'').trim().toLocaleLowerCase(),d=desc.trim().toLocaleLowerCase();
+ const {desc,from,to}=p.filters,deep=includesNested(p.filters),all=childrenOf(dir).items,q=(p.query||'').trim().toLocaleLowerCase(),d=desc.trim().toLocaleLowerCase();
  if(from&&to&&from>to)return [];
  if(!q&&!d&&!from&&!to&&!deep)return all;
  function match(n){return (!q||title(n).toLocaleLowerCase().includes(q))&&(!d||searchableDescription(n).toLocaleLowerCase().includes(d))&&(!(from||to)||matchesDate(n,from,to))}
@@ -253,15 +256,15 @@ function draw(){
  label.title=filename;label.append(icon(p.root),el('span','',filename));head.oncontextmenu=e=>context(e,i,p.root,'file');head.append(label);const tools=el('div','tools');
  tools.append(button('Открыть…',()=>{picking=i;$('#file').value='';$('#file').click()}),button('Новый',()=>{if(!discard(p))return;panels[i]=project();active=i;draw()}),...['KML','KMZ'].map(ext=>button('↓ '+ext,()=>save(i,ext))));head.append(tools);
  const path=el('div','path');chain(p).forEach((n,j)=>{if(j)path.append(el('span','','›'));const b=button(j?title(n):'Корень',()=>enter(i,n));dropZone(b,i,n);path.append(b)});
- const f=p.filters??={desc:'',from:'',to:'',deep:false};const input=el('input','search');input.type='search';input.placeholder='Поиск по названию';input.value=p.query||'';input.ariaLabel=input.placeholder;
+ const f=p.filters??={desc:'',from:'',to:'',deep:null};const input=el('input','search');input.type='search';input.placeholder='Поиск по названию';input.value=p.query||'';input.ariaLabel=input.placeholder;
  const searchbar=el('div','searchbar'),advanced=el('div','advanced');advanced.hidden=!p.filterOpen;
  const toggle=button('Фильтры',()=>{p.filterOpen=!p.filterOpen;advanced.hidden=!p.filterOpen;syncToggle();render()});
  function syncToggle(){toggle.textContent='Фильтры'+([f.desc,f.from||f.to,f.deep].filter(Boolean).length?' •':'');toggle.setAttribute('aria-expanded',String(!!p.filterOpen))}
  syncToggle();searchbar.append(input,toggle);
- function control(label,type,key){const l=el('label','',label),v=el('input');v.type=type;if(type==='checkbox')v.checked=f[key];else v.value=f[key];v.oninput=()=>{f[key]=type==='checkbox'?v.checked:v.value;updateFilter()};l.append(v);advanced.append(l);return v}
+ function control(label,type,key){const l=el('label','',label),v=el('input');v.type=type;if(type==='checkbox')v.checked=includesNested(f);else v.value=f[key];v.oninput=()=>{f[key]=type==='checkbox'?v.checked:v.value;updateFilter()};l.append(v);advanced.append(l);return v}
  const descr=control('Описание','search','desc'),fromDate=control('Создано с','date','from'),toDate=control('Создано по','date','to'),nested=control('Вложенные папки и слои','checkbox','deep');
- const clear=button('Сбросить',()=>{input.value=descr.value=fromDate.value=toDate.value='';p.query=f.desc=f.from=f.to='';nested.checked=f.deep=false;updateFilter()});advanced.append(clear);
- function updateFilter(){p.page=0;p.scroll=0;p.sel.clear();p.anchor=null;syncToggle();refresh();selectState()}
+ const clear=button('Сбросить',()=>{input.value=descr.value=fromDate.value=toDate.value='';p.query=f.desc=f.from=f.to='';f.deep=null;updateFilter()});advanced.append(clear);
+ function updateFilter(){nested.checked=includesNested(f);p.page=0;p.scroll=0;p.sel.clear();p.anchor=null;syncToggle();refresh();selectState()}
 
  const labels=el('div','columns');labels.append(el('span','','Имя'),el('span','','Тип'));const view=el('div','view'),space=el('div','space');view.append(space);const foot=el('div','foot'),total=el('span'),count=el('span','count'),prev=button('‹',()=>page(-1)),next=button('›',()=>page(1));foot.append(total,prev,next,count);
  box.append(head,path,searchbar,advanced,labels,view,foot);area.append(box);let items=[],start=0,length=0; p.selectAll=()=>{p.sel=new Set(items);selectState()};
