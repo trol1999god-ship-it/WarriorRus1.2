@@ -69,7 +69,7 @@ final class MarkerLifecycleChecks {
   Activity activity=test.startActivitySync(new Intent().setClassName(context.getPackageName(),"org.rabochaya.projects.LocalMapActivity")
    .putExtra("project",id).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
   test.activity=activity;
-  test.waitText("видимых объектов");
+  test.stableMainMap();
   test.stableMainMap();
   return activity;
  }
@@ -282,7 +282,7 @@ final class MarkerLifecycleChecks {
    main=recreateForm(main,"Новый объект",INITIAL,"Draft note","55.7 37.6 170");
    test.check(((List<?>)test.call(load(store,id),"features",new Class[]{boolean.class},false)).isEmpty(),"Activity recreation does not save an unfinished marker");
    test.click("Сохранить");
-   test.waitText("1 видимых объектов");
+   test.waitMapFeatureCount(1);
    Element initial=marker(load(store,id),INITIAL);
    String markerId=initial.getAttribute("id");
    test.mapEvidence("marker-create","after","Сохранить","a new marker was saved");
@@ -293,7 +293,7 @@ final class MarkerLifecycleChecks {
    main=recreateForm(main,"Изменить объект",NAME,NOTE,"55.725 37.625 193");
    test.check(markerId.equals(marker(load(store,id),INITIAL).getAttribute("id")),"existing marker is unchanged until explicit Save");
    test.click("Сохранить");
-   test.waitText("1 видимых объектов");
+   test.waitMapFeatureCount(1);
    test.stableMainMap();
    test.check(markerId.equals(marker(load(store,id),NAME).getAttribute("id")),"editing preserves the original marker identity");
    test.mapEvidence("marker-edit","after","Сохранить","new name, coordinates and description saved");
@@ -393,7 +393,7 @@ final class MarkerLifecycleChecks {
    test.check(verify(load(store,source)).toString().equals(before.toString()),"export and import left the source unchanged");
    Activity importedMap=child("LocalMapActivity","Карта",false);
    test.check(importedMap.getIntent().getLongExtra("project",-1)==imported,"classic manager opens the imported project by its new id");
-   test.waitText("1 видимых объектов");
+   test.waitMapFeatureCount(1);
    test.stableMainMap();
    card(NAME);
    test.waitText(NOTE);

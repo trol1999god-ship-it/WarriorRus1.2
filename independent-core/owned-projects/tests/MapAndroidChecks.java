@@ -45,8 +45,8 @@ public final class MapAndroidChecks extends Instrumentation {
   reject(tiles("qa_noindex.mbtiles",false,true),"missing index rejected");reject(tiles("qa_vector.mbtiles",true,false),"non-raster data rejected");
   Intent i=new Intent(Intent.ACTION_VIEW);i.setClassName(getTargetContext().getPackageName(),"org.rabochaya.projects.ProjectsActivity");i.setDataAndType(Uri.fromFile(fixture()),"application/vnd.google-earth.kml+xml");i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);startActivitySync(i);waitText("QA_MAP_POINT");
   Object store=storeClass.getConstructor(Context.class).newInstance(getTargetContext());List rows=(List)call(store,"list",new Class[]{});project=rows.get(0).getClass().getField("id").getLong(rows.get(0));call(store,"close",new Class[]{});getTargetContext().getSharedPreferences("qa_maptests",0).edit().putLong("project",project).commit();
-  ActivityMonitor monitor=addMonitor("org.rabochaya.projects.LocalMapActivity",null,false);click("Карта");activity=waitForMonitorWithTimeout(monitor,45000);removeMonitor(monitor);check(activity!=null,"manager map button opens owned map activity");waitText("Обзорная карта");
-  result(good);waitText("Локальная карта MBTiles");Thread.sleep(2500);File copy=new File(getTargetContext().getFilesDir(),"local_basemap_"+project+".mbtiles");check(copy.isFile(),"private basemap copy exists");check(Arrays.equals(hash(good),hash(copy)),"copied basemap matches source");waitText("3 видимых объектов");
+  ActivityMonitor monitor=addMonitor("org.rabochaya.projects.LocalMapActivity",null,false);click("Карта");activity=waitForMonitorWithTimeout(monitor,45000);removeMonitor(monitor);check(activity!=null,"manager map button opens owned map activity");stableMainMap();
+  result(good);stableMainMap();Thread.sleep(2500);File copy=new File(getTargetContext().getFilesDir(),"local_basemap_"+project+".mbtiles");check(copy.isFile(),"private basemap copy exists");check(Arrays.equals(hash(good),hash(copy)),"copied basemap matches source");waitMapFeatureCount(3);
   byte[] before=hash(copy);result(new File(getTargetContext().getFilesDir(),"qa_vector.mbtiles"));waitText("Карта не заменена");check(Arrays.equals(before,hash(copy)),"invalid replacement preserves previous basemap");
   setViewport(.5,.5,3);Thread.sleep(1500);check(waitText("WGS 84: 0.000000, 0.000000")!=null,"center coordinates match viewport");
   click("+");double[] v=(double[])call(map(),"viewport",new Class[]{});check(Math.abs(v[2]-4)<1e-6,"zoom button updates viewport");click("−");
@@ -613,7 +613,7 @@ public final class MapAndroidChecks extends Instrumentation {
    id=(Long)call(store,"insert",new Class[]{codec,String.class},doc,"QA_MAP_MENU");
    activity=startActivitySync(new Intent().setClassName(ctx.getPackageName(),"org.rabochaya.projects.LocalMapActivity")
       .putExtra("project",id).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
-   waitText("видимых объектов");
+   stableMainMap();
    acknowledgeImmersiveEducation();
    clickDescription("Карты");
    waitText("Доступные карты");
@@ -629,8 +629,8 @@ public final class MapAndroidChecks extends Instrumentation {
    click("Масштаб карты");
    check(activity.getPreferences(0).getBoolean("show_scale_value",false),"map scale value is independent");
    check(visibleText("Масштаб карты"),"numeric scale switch leaves the expanded maps menu open");
-   click("Название карты");
-   check(!activity.getPreferences(0).getBoolean("show_map_name",true),"map name switch updates the shared display setting");
+   check(!visibleText("Название карты"),"map menu no longer offers the removed map name display");
+   sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK);
    clickDescription("Карты");click("Опции");
    for(int move=0;move<4&&!visibleText("Информеры");move++){
     if(!scrollNode(getUiAutomation().getRootInActiveWindow(),AccessibilityNodeInfo.ACTION_SCROLL_FORWARD))break;
@@ -889,14 +889,14 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
   visibilityAtomicChecks();Context context=getTargetContext();installTileFixture();int network=requests.get();Object store=storeClass.getConstructor(Context.class).newInstance(context);long id=-1;boolean handoff=false;
   String xml="<kml xmlns='http://www.opengis.net/kml/2.2'><Document><Style id='vis_style'><LineStyle><color>ff00ff00</color></LineStyle></Style><Folder id='vis_group'><name>VIS_GROUP</name><visibility>false</visibility><Placemark id='vis_child'><name>VIS_CHILD</name><styleUrl>#vis_style</styleUrl><Point><coordinates>10,20,123</coordinates></Point></Placemark><Placemark id='vis_hidden'><name>VIS_HIDDEN</name><visibility>0</visibility><LineString><altitudeMode>absolute</altitudeMode><coordinates>11,21,4 12,22,-5</coordinates></LineString></Placemark><Folder id='vis_nested'><name>VIS_NESTED</name><Placemark id='vis_polygon'><name>VIS_POLYGON</name><visibility>1</visibility><Polygon><outerBoundaryIs><LinearRing><coordinates>0,0,1 3,0,2 3,3,3 0,0,1</coordinates></LinearRing></outerBoundaryIs><innerBoundaryIs><LinearRing><coordinates>0.1,0.1,4 0.2,0.1,5 0.2,0.2,6 0.1,0.1,4</coordinates></LinearRing></innerBoundaryIs></Polygon></Placemark></Folder></Folder><Placemark id='vis_root'><name>VIS_ROOT</name><visibility>true</visibility><Point><coordinates>30,40,42</coordinates></Point></Placemark><Placemark id='vis_other'><name>VIS_OTHER</name><Point><coordinates>50,60,60</coordinates></Point></Placemark></Document></kml>";
   try{Object doc=codec.getMethod("parse",byte[].class).invoke(null,(Object)xml.getBytes("UTF-8"));Object media=staticCall("MediaLinks","add",new Class[]{codec,org.w3c.dom.Element.class,String.class,String.class,byte[].class},doc,element(doc,"vis_child"),"visibility.jpg","image/jpeg",new byte[]{5,6,7,8});String href=value(media,"href");id=(Long)call(store,"insert",new Class[]{codec,String.class},doc,"QA_VISIBILITY");doc=call(store,"load",new Class[]{long.class},id);check(actualVisible(doc)==2,"map parser honors imported false and true boolean literals");check(!(Boolean)call(doc,"visible",new Class[]{org.w3c.dom.Element.class},element(doc,"vis_group")),"baseline visible ABI delegates to shared visibility reader");check(!(Boolean)call(doc,"effectivelyVisible",new Class[]{org.w3c.dom.Element.class},element(doc,"vis_child")),"map reader inherits false parent");String route=kmlCoordinate(doc,"vis_hidden"),point=kmlCoordinate(doc,"vis_child");byte[] before=(byte[])call(doc,"xml",new Class[]{});
-   final Activity mapActivity=startActivitySync(new Intent().setClassName(context.getPackageName(),"org.rabochaya.projects.LocalMapActivity").putExtra("project",id).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));activity=mapActivity;waitText("2 видимых объектов");ActivityMonitor monitor=addMonitor("org.rabochaya.projects.ObjectManagerActivity",null,false);clickDescription("Метки");click("Все метки");activity=waitForMonitorWithTimeout(monitor,45000);removeMonitor(monitor);check(activity!=null,"map opens visibility manager");geometryReady();openManagerFolder("VIS_GROUP");click("VIS_CHILD");managerAction("Показать выбранные");waitText("Собственная видимость выбранных элементов уже включена");waitText("останется скрыто выбранных элементов: 1");click("Понятно");check(Arrays.equals(before,(byte[])call(call(store,"load",new Class[]{long.class},id),"xml",new Class[]{})),"showing inherited-hidden default child is a documented no-op");managerAction("Снять весь выбор");click("Вверх");click("VIS_GROUP");managerAction("Показать выбранные");waitText("видимыми строк и папок: 4");click("Отмена");check(Arrays.equals(before,(byte[])call(call(store,"load",new Class[]{long.class},id),"xml",new Class[]{})),"cancelled show leaves XML untouched");managerAction("Показать выбранные");click("Показать");geometryReady();doc=call(store,"load",new Class[]{long.class},id);check(actualVisible(doc)==4,"showing folder reveals inherited-visible children only");check(!(Boolean)call(doc,"visible",new Class[]{org.w3c.dom.Element.class},element(doc,"vis_hidden")),"folder show preserves explicit hidden child");check(kmlCoordinate(doc,"vis_child").equals(point)&&kmlCoordinate(doc,"vis_hidden").equals(route),"visibility preserves coordinates and heights");check(element(doc,"vis_polygon").getElementsByTagNameNS("*","innerBoundaryIs").getLength()==1,"visibility preserves polygon hole");check(links(doc,"vis_child").size()==1&&value(link(doc,"vis_child","visibility.jpg"),"href").equals(href)&&Arrays.equals(assets(doc).get(href),new byte[]{5,6,7,8}),"visibility preserves attachment metadata and payload");check(directElement(element(doc,"vis_child"),"styleUrl").getTextContent().equals("#vis_style"),"visibility preserves style link");click("Закрыть");activity=mapActivity;waitText("4 видимых объектов");check(true,"returning map reloads visibility changes");capture("visibility-map-refreshed");
+   final Activity mapActivity=startActivitySync(new Intent().setClassName(context.getPackageName(),"org.rabochaya.projects.LocalMapActivity").putExtra("project",id).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));activity=mapActivity;waitMapFeatureCount(2);ActivityMonitor monitor=addMonitor("org.rabochaya.projects.ObjectManagerActivity",null,false);clickDescription("Метки");click("Все метки");activity=waitForMonitorWithTimeout(monitor,45000);removeMonitor(monitor);check(activity!=null,"map opens visibility manager");geometryReady();openManagerFolder("VIS_GROUP");click("VIS_CHILD");managerAction("Показать выбранные");waitText("Собственная видимость выбранных элементов уже включена");waitText("останется скрыто выбранных элементов: 1");click("Понятно");check(Arrays.equals(before,(byte[])call(call(store,"load",new Class[]{long.class},id),"xml",new Class[]{})),"showing inherited-hidden default child is a documented no-op");managerAction("Снять весь выбор");click("Вверх");click("VIS_GROUP");managerAction("Показать выбранные");waitText("видимыми строк и папок: 4");click("Отмена");check(Arrays.equals(before,(byte[])call(call(store,"load",new Class[]{long.class},id),"xml",new Class[]{})),"cancelled show leaves XML untouched");managerAction("Показать выбранные");click("Показать");geometryReady();doc=call(store,"load",new Class[]{long.class},id);check(actualVisible(doc)==4,"showing folder reveals inherited-visible children only");check(!(Boolean)call(doc,"visible",new Class[]{org.w3c.dom.Element.class},element(doc,"vis_hidden")),"folder show preserves explicit hidden child");check(kmlCoordinate(doc,"vis_child").equals(point)&&kmlCoordinate(doc,"vis_hidden").equals(route),"visibility preserves coordinates and heights");check(element(doc,"vis_polygon").getElementsByTagNameNS("*","innerBoundaryIs").getLength()==1,"visibility preserves polygon hole");check(links(doc,"vis_child").size()==1&&value(link(doc,"vis_child","visibility.jpg"),"href").equals(href)&&Arrays.equals(assets(doc).get(href),new byte[]{5,6,7,8}),"visibility preserves attachment metadata and payload");check(directElement(element(doc,"vis_child"),"styleUrl").getTextContent().equals("#vis_style"),"visibility preserves style link");click("Закрыть");activity=mapActivity;waitMapFeatureCount(4);check(true,"returning map reloads visibility changes");capture("visibility-map-refreshed");
    monitor=addMonitor("org.rabochaya.projects.ObjectManagerActivity",null,false);clickDescription("Метки");click("Все метки");activity=waitForMonitorWithTimeout(monitor,45000);removeMonitor(monitor);geometryReady();click("VIS_ROOT");managerAction("Скрыть выбранные");waitText("скрытыми: 1");click("Скрыть");geometryReady();doc=call(store,"load",new Class[]{long.class},id);check(actualVisible(doc)==3,"hide selected root point only");click("VIS_GROUP");openManagerFolder("VIS_GROUP");click("VIS_HIDDEN");managerAction("Показать выбранные");waitText("Выбрано строк: 2");waitText("видимыми строк и папок: 1");click("Показать");geometryReady();doc=call(store,"load",new Class[]{long.class},id);check((Boolean)call(doc,"visible",new Class[]{org.w3c.dom.Element.class},element(doc,"vis_hidden")),"explicitly selected child is not collapsed under selected folder");check(actualVisible(doc)==4,"selected folder and hidden child show correctly");click("Вверх");click("VIS_GROUP");managerAction("Скрыть выбранные");waitText("скрытыми: 5");click("Скрыть");geometryReady();doc=call(store,"load",new Class[]{long.class},id);check(actualVisible(doc)==1,"hiding group hides all descendants through inheritance");check((Boolean)call(doc,"visible",new Class[]{org.w3c.dom.Element.class},element(doc,"vis_hidden")),"hiding group preserves child own visible flag");check(((List)call(doc,"features",new Class[]{boolean.class},false)).size()==5,"visibility never deletes objects");
    click("VIS_OTHER");Object newer=call(store,"load",new Class[]{long.class},id);org.w3c.dom.Element root=(org.w3c.dom.Element)call(newer,"root",new Class[]{});staticCall("ObjectTree","createFolder",new Class[]{org.w3c.dom.Element.class,String.class,String.class,String.class},root,"",treeToken(newer),"VIS_EXTERNAL");staticCall("ProjectWrites","savePreservingAssets",new Class[]{storeClass,long.class,codec},store,id,newer);String newerToken=treeToken(call(store,"load",new Class[]{long.class},id));managerAction("Скрыть выбранные");click("Скрыть");geometryReady();waitText("Проект изменился");click("Понятно");check(treeToken(call(store,"load",new Class[]{long.class},id)).equals(newerToken),"stale visibility action refuses overwriting newer XML");check(managerField("confirmationDraft")!=null,"failed visibility retains guarded confirmation");click("Отмена");check(treeToken(call(store,"load",new Class[]{long.class},id)).equals(newerToken),"Cancel after rejected visibility retains newer XML");managerAction("Перечитать список");geometryReady();doc=call(store,"load",new Class[]{long.class},id);check(actualVisible(doc)==1,"stale hide leaves visible object unchanged");check(kmlCoordinate(doc,"vis_child").equals(point)&&kmlCoordinate(doc,"vis_hidden").equals(route),"batch operations preserve all tested height tuples");check(requests.get()==network,"batch visibility operations make no network requests");context.getSharedPreferences("qa_visibility_handoff",0).edit().putLong("project",id).putString("token",treeToken(doc)).putString("href",href).putString("route",route).putString("point",point).commit();capture("visibility-before-restart");handoff=true;
   }finally{if(!handoff&&id>0)call(store,"remove",new Class[]{long.class},id);call(store,"close",new Class[]{});}
  }
  void managerVisibilityReopen()throws Exception{
   Context context=getTargetContext();android.content.SharedPreferences prefs=context.getSharedPreferences("qa_visibility_handoff",0);long id=prefs.getLong("project",-1);check(id>0,"visibility force-stop handoff exists");Object store=storeClass.getConstructor(Context.class).newInstance(context);
-  try{Object doc=call(store,"load",new Class[]{long.class},id);check(treeToken(doc).equals(prefs.getString("token","")),"process stop preserves visibility XML");check(actualVisible(doc)==1,"saved visibility survives process stop");check(kmlCoordinate(doc,"vis_child").equals(prefs.getString("point",""))&&kmlCoordinate(doc,"vis_hidden").equals(prefs.getString("route","")),"restart preserves all tested altitude tuples");check(links(doc,"vis_child").size()==1&&Arrays.equals(assets(doc).get(prefs.getString("href","")),new byte[]{5,6,7,8}),"restart preserves attachment records and payload");final Activity mapActivity=startActivitySync(new Intent().setClassName(context.getPackageName(),"org.rabochaya.projects.LocalMapActivity").putExtra("project",id).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));activity=mapActivity;waitText("1 видимых объектов");ActivityMonitor monitor=addMonitor("org.rabochaya.projects.ObjectManagerActivity",null,false);clickDescription("Метки");click("Все метки");activity=waitForMonitorWithTimeout(monitor,45000);removeMonitor(monitor);geometryReady();click("VIS_GROUP");managerAction("Показать выбранные");waitText("видимыми строк и папок: 5");click("Показать");geometryReady();doc=call(store,"load",new Class[]{long.class},id);check(actualVisible(doc)==4,"show after restart restores group children with retained own flags");check(!(Boolean)call(doc,"visible",new Class[]{org.w3c.dom.Element.class},element(doc,"vis_root")),"unselected hidden root point remains hidden");click("Закрыть");activity=mapActivity;waitText("4 видимых объектов");check(true,"map refreshes after restored manager visibility write");check(((List)call(doc,"features",new Class[]{boolean.class},false)).size()==5,"all objects retained after restore/show");capture("visibility-after-restart");
+  try{Object doc=call(store,"load",new Class[]{long.class},id);check(treeToken(doc).equals(prefs.getString("token","")),"process stop preserves visibility XML");check(actualVisible(doc)==1,"saved visibility survives process stop");check(kmlCoordinate(doc,"vis_child").equals(prefs.getString("point",""))&&kmlCoordinate(doc,"vis_hidden").equals(prefs.getString("route","")),"restart preserves all tested altitude tuples");check(links(doc,"vis_child").size()==1&&Arrays.equals(assets(doc).get(prefs.getString("href","")),new byte[]{5,6,7,8}),"restart preserves attachment records and payload");final Activity mapActivity=startActivitySync(new Intent().setClassName(context.getPackageName(),"org.rabochaya.projects.LocalMapActivity").putExtra("project",id).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));activity=mapActivity;waitMapFeatureCount(1);ActivityMonitor monitor=addMonitor("org.rabochaya.projects.ObjectManagerActivity",null,false);clickDescription("Метки");click("Все метки");activity=waitForMonitorWithTimeout(monitor,45000);removeMonitor(monitor);geometryReady();click("VIS_GROUP");managerAction("Показать выбранные");waitText("видимыми строк и папок: 5");click("Показать");geometryReady();doc=call(store,"load",new Class[]{long.class},id);check(actualVisible(doc)==4,"show after restart restores group children with retained own flags");check(!(Boolean)call(doc,"visible",new Class[]{org.w3c.dom.Element.class},element(doc,"vis_root")),"unselected hidden root point remains hidden");click("Закрыть");activity=mapActivity;waitMapFeatureCount(4);check(true,"map refreshes after restored manager visibility write");check(((List)call(doc,"features",new Class[]{boolean.class},false)).size()==5,"all objects retained after restore/show");capture("visibility-after-restart");
   }finally{if(activity!=null){final Activity last=activity;runOnMainSync(new Runnable(){public void run(){last.finish();}});}call(store,"remove",new Class[]{long.class},id);call(store,"close",new Class[]{});prefs.edit().clear().commit();}
  }
 
@@ -912,7 +912,7 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
    String href1=value(media1,"href"),href2=value(media2,"href");id=(Long)call(store,"insert",new Class[]{codec,String.class},doc,"QA_MANAGER_PROJECT");project=id;
    doc=call(store,"load",new Class[]{long.class},id);
    String geometry=kmlCoordinate(doc,"qa_one"),oneXml=new String((byte[])call(doc,"xml",new Class[]{}),"UTF-8");check(oneXml.contains(href1)&&oneXml.contains("#qa_shared"),"fixture persists media and shared style");
-   activity=startActivitySync(new Intent().setClassName(context.getPackageName(),"org.rabochaya.projects.LocalMapActivity").putExtra("project",id).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));waitText("видимых объектов");ActivityMonitor monitor=addMonitor("org.rabochaya.projects.ObjectManagerActivity",null,false);clickDescription("Метки");click("Все метки");activity=waitForMonitorWithTimeout(monitor,45000);removeMonitor(monitor);check(activity!=null,"map toolbar opens own object manager");geometryReady();waitText("QA_SOURCE");
+   activity=startActivitySync(new Intent().setClassName(context.getPackageName(),"org.rabochaya.projects.LocalMapActivity").putExtra("project",id).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));stableMainMap();ActivityMonitor monitor=addMonitor("org.rabochaya.projects.ObjectManagerActivity",null,false);clickDescription("Метки");click("Все метки");activity=waitForMonitorWithTimeout(monitor,45000);removeMonitor(monitor);check(activity!=null,"map toolbar opens own object manager");geometryReady();waitText("QA_SOURCE");
    mapEvidence("manager-folder","before","Новая папка / группа","root folder list");
    managerAction("Новая папка / группа");inputs("QA_NEW");click("Сохранить");geometryReady();waitText("QA_NEW");
    mapEvidence("manager-folder","after","Сохранить","new folder listed");
@@ -971,7 +971,7 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
    Object doc=codec.getMethod("parse",byte[].class).invoke(null,(Object)XML.getBytes("UTF-8"));
    id=(Long)call(store,"insert",new Class[]{codec,String.class},doc,"QA_MAP_SNAPSHOT");
    activity=startActivitySync(new Intent().setClassName(context.getPackageName(),"org.rabochaya.projects.LocalMapActivity")
-      .putExtra("project",id).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));waitText("видимых объектов");
+      .putExtra("project",id).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));stableMainMap();
    IntentFilter picker=new IntentFilter(Intent.ACTION_CREATE_DOCUMENT);
    picker.addCategory(Intent.CATEGORY_OPENABLE);picker.addDataType("image/png");
    destination=addMonitor(picker,new ActivityResult(Activity.RESULT_OK,
@@ -990,7 +990,7 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
    }
    double[] viewport=(double[])call(map(),"viewport",new Class[]{});
    mapEvidence("snapshot-options","after","Снимок экрана","optional name and three selected export overlays");
-   click("Отмена");waitText("видимых объектов");
+   click("Отмена");stableMainMap();
    check(destination.getHits()==0&&!output.exists(),"cancelling snapshot options never opens the document picker");
    check(Arrays.equals(viewport,(double[])call(map(),"viewport",new Class[]{})),"cancel returns to the same map viewport");
    mapEvidence("snapshot-cancel","after","Отмена","original viewport restored without an export");
@@ -1055,7 +1055,7 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
    Object doc=codec.getMethod("parse",byte[].class).invoke(null,(Object)XML.getBytes("UTF-8"));
    id=(Long)call(store,"insert",new Class[]{codec,String.class},doc,"QA_TILE_DETAIL");
    activity=startActivitySync(new Intent().setClassName(context.getPackageName(),"org.rabochaya.projects.LocalMapActivity")
-     .putExtra("project",id).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));waitText("видимых объектов");
+     .putExtra("project",id).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));stableMainMap();
    setViewport(.4,.43,10.4);
    double[] before=(double[])call(map(),"viewport",new Class[]{});
    Method world=map().getClass().getDeclaredMethod("world");world.setAccessible(true);
@@ -1074,7 +1074,7 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
    mapEvidence("settings-resolution-reference","after","Уровень детализации","density-dependent choices and Cancel");
    click("Отмена");
    check(prefs.getInt("map_render_mode",-1)==mode,"cancel preserves the chosen coefficient");
-   activity=recreateForStateCheck(activity);waitText("видимых объектов");
+   activity=recreateForStateCheck(activity);stableMainMap();
    world=map().getClass().getDeclaredMethod("world");world.setAccessible(true);
    double[] restoredView=(double[])call(map(),"viewport",new Class[]{});
    check(restoredView[0]==before[0]&&restoredView[1]==before[1]&&restoredView[2]==(double)(float)before[2],
@@ -1112,7 +1112,7 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
    Object doc=codec.getMethod("parse",byte[].class).invoke(null,(Object)XML.getBytes("UTF-8"));
    id=(Long)call(store,"insert",new Class[]{codec,String.class},doc,"QA_MAP_TWIST");
    activity=startActivitySync(new Intent().setClassName(context.getPackageName(),"org.rabochaya.projects.LocalMapActivity")
-     .putExtra("project",id).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));waitText("видимых объектов");
+     .putExtra("project",id).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));stableMainMap();
    clickDescription("Ориентирование");click("Поворот карты жестом");
    setViewport(.5,.5,8);
    android.view.View surface=(android.view.View)map();
@@ -1226,7 +1226,7 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
    Object doc=codec.getMethod("parse",byte[].class).invoke(null,(Object)XML.getBytes("UTF-8"));
    id=(Long)call(store,"insert",new Class[]{codec,String.class},doc,"QA_MAP_APPEARANCE");
    activity=startActivitySync(new Intent().setClassName(context.getPackageName(),"org.rabochaya.projects.LocalMapActivity")
-      .putExtra("project",id).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));waitText("видимых объектов");
+      .putExtra("project",id).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));stableMainMap();
    Field field=activity.getClass().getDeclaredField("coordinates");field.setAccessible(true);
    TextView panel=(TextView)field.get(activity);
    float originalSize=panel.getTextSize();
@@ -1304,7 +1304,7 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
    Object doc=codec.getMethod("parse",byte[].class).invoke(null,(Object)XML.getBytes("UTF-8"));
    id=(Long)call(store,"insert",new Class[]{codec,String.class},doc,"QA_NORTH_REFERENCE");
    activity=startActivitySync(new Intent().setClassName(context.getPackageName(),"org.rabochaya.projects.LocalMapActivity")
-      .putExtra("project",id).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));waitText("видимых объектов");
+      .putExtra("project",id).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));stableMainMap();
    clickDescription("Меню");click("Опции");click("Единицы измерения");
    clickDescription("Направление на север");click("Координатный север");click("Сохранить");
    check(prefs.getInt("north",-1)==2,"grid north preference saved");
@@ -1333,7 +1333,7 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
    Object doc=codec.getMethod("parse",byte[].class).invoke(null,(Object)XML.getBytes("UTF-8"));
    id=(Long)call(store,"insert",new Class[]{codec,String.class},doc,"QA_DISPLAY_UNITS");
    activity=startActivitySync(new Intent().setClassName(context.getPackageName(),"org.rabochaya.projects.LocalMapActivity")
-     .putExtra("project",id).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));waitText("видимых объектов");
+     .putExtra("project",id).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));stableMainMap();
    setViewport(.5,.5,10);
    check(awaitDescription("Масштаб карты: 10 км"),"metric scale stays compatible");
    clickDescription("Меню");click("Опции");click("Единицы измерения");
@@ -1390,7 +1390,7 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
    Object doc=codec.getMethod("parse",byte[].class).invoke(null,(Object)XML.getBytes("UTF-8"));
    id=(Long)call(store,"insert",new Class[]{codec,String.class},doc,"QA_BAROMETER");
    activity=startActivitySync(new Intent().setClassName(context.getPackageName(),"org.rabochaya.projects.LocalMapActivity")
-     .putExtra("project",id).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));waitText("видимых объектов");
+     .putExtra("project",id).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));stableMainMap();
    clickDescription("Ориентирование");click("Барометр");waitText("Барометр");
    clickDescription("Давление");click("Миллиметры ртутного столба");
    check(prefs.getInt("unit",-1)==1,"pressure units saved");
@@ -1451,7 +1451,7 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
    Object doc=codec.getMethod("parse",byte[].class).invoke(null,(Object)XML.getBytes("UTF-8"));
    id=(Long)call(store,"insert",new Class[]{codec,String.class},doc,"QA_MAP_COMPASS");
    activity=startActivitySync(new Intent().setClassName(context.getPackageName(),"org.rabochaya.projects.LocalMapActivity")
-     .putExtra("project",id).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));waitText("видимых объектов");
+     .putExtra("project",id).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));stableMainMap();
    clickDescription("Ориентирование");click("Показать компас");
    Field panel=activity.getClass().getDeclaredField("compassPanel");panel.setAccessible(true);
    android.view.View readout=(android.view.View)panel.get(activity);
@@ -1498,7 +1498,7 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
    id=(Long)call(store,"insert",new Class[]{codec,String.class},doc,"QA_GRID_STYLE");
    final Intent intent=new Intent().setClassName(context.getPackageName(),"org.rabochaya.projects.LocalMapActivity")
      .putExtra("project",id).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-   activity=startActivitySync(intent);waitText("видимых объектов");
+   activity=startActivitySync(intent);stableMainMap();
    clickDescription("Меню");click("Опции");click("Вид координатных сеток");
    clickDescription("Плотность линий");click("Плотная");
    clickDescription("Стиль линий");click("Штриховые");
@@ -1506,7 +1506,7 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
    check(settings.getInt("grid_density",-1)==2&&settings.getInt("grid_pattern",-1)==2
      &&settings.getBoolean("grid_minor_labels",false),"grid appearance persists all controls");
    final Activity previous=activity;runOnMainSync(previous::finish);waitForIdleSync();
-   activity=startActivitySync(intent);waitText("видимых объектов");
+   activity=startActivitySync(intent);stableMainMap();
    clickDescription("Меню");click("Опции");click("Вид координатных сеток");
    waitText("Плотная");waitText("Штриховые");
    click("Отобразить надписи на вспомогательных линиях");click("Отмена");
@@ -1553,7 +1553,7 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
   String xml="<kml xmlns='http://www.opengis.net/kml/2.2'><Document><Placemark id='qa_geometry'><name>QA_GEOMETRY</name><description><![CDATA[QA_NOTE <a href='attachments/keep.bin'>keep.bin</a>]]></description><Style><LineStyle><color>ff00ff00</color></LineStyle></Style><MultiGeometry><LineString id='qa_route'><altitudeMode>absolute</altitudeMode><coordinates>10,20,30 11,21,40</coordinates></LineString><Polygon id='qa_polygon'><outerBoundaryIs id='qa_outer'><LinearRing><coordinates>0,0 10,0 10,10 0,0</coordinates></LinearRing></outerBoundaryIs><innerBoundaryIs id='qa_hole'><LinearRing><coordinates>1,1,7 2,1,8 2,2,9 1,1,7</coordinates></LinearRing></innerBoundaryIs></Polygon></MultiGeometry></Placemark></Document></kml>";
   try{
    Object doc=codec.getMethod("parse",byte[].class).invoke(null,(Object)xml.getBytes("UTF-8"));Map payload=(Map)codec.getField("assets").get(doc);payload.put("attachments/keep.bin",new byte[]{7,8,9});id=(Long)call(store,"insert",new Class[]{codec,String.class},doc,"QA_GEOMETRY_PROJECT");final Intent editor=new Intent().setClassName(context.getPackageName(),"org.rabochaya.projects.GeometryEditorActivity").putExtra("project",id).putExtra("feature",featureId).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-   activity=startActivitySync(new Intent().setClassName(context.getPackageName(),"org.rabochaya.projects.LocalMapActivity").putExtra("project",id).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));waitText("видимых объектов");doc=call(store,"load",new Class[]{long.class},id);final Object feature=((List)call(doc,"features",new Class[]{boolean.class},false)).get(0);runOnMainSync(new Runnable(){public void run(){try{call(activity,"picked",new Class[]{feature.getClass()},feature);}catch(Exception e){throw new RuntimeException(e);}}});ActivityMonitor monitor=addMonitor("org.rabochaya.projects.GeometryEditorActivity",null,false);click("Координаты и контуры");activity=waitForMonitorWithTimeout(monitor,45000);removeMonitor(monitor);check(activity!=null,"map card opens real geometry editor");geometryReady();check(geometryInput().equals("20 10 30\n21 11 40"),"route editor uses latitude longitude altitude");
+   activity=startActivitySync(new Intent().setClassName(context.getPackageName(),"org.rabochaya.projects.LocalMapActivity").putExtra("project",id).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));stableMainMap();doc=call(store,"load",new Class[]{long.class},id);final Object feature=((List)call(doc,"features",new Class[]{boolean.class},false)).get(0);runOnMainSync(new Runnable(){public void run(){try{call(activity,"picked",new Class[]{feature.getClass()},feature);}catch(Exception e){throw new RuntimeException(e);}}});ActivityMonitor monitor=addMonitor("org.rabochaya.projects.GeometryEditorActivity",null,false);click("Координаты и контуры");activity=waitForMonitorWithTimeout(monitor,45000);removeMonitor(monitor);check(activity!=null,"map card opens real geometry editor");geometryReady();check(geometryInput().equals("20 10 30\n21 11 40"),"route editor uses latitude longitude altitude");
    byte[] beforeVertices=(byte[])call(doc,"xml",new Class[]{});
    click("Действия");click("Редактировать вершины");click("1. 20.0 10.0 30.0");click("Изменить координаты");inputs("91 0");click("Применить");check(geometryInput().equals("20 10 30\n21 11 40"),"invalid vertex dialog leaves editor input intact");check(find(getUiAutomation().getRootInActiveWindow(),"Применить",true)!=null,"invalid vertex dialog stays open");inputs("22 32 42");click("Применить");check(geometryInput().startsWith("22.0 32.0 42.0"),"selected vertex updated in unsaved text");
    click("Действия");click("Редактировать вершины");click("1. 22.0 32.0 42.0");click("Вставить после");inputs("23 33 43");click("Применить");check(geometryInput().split("\\n").length==3,"vertex insertion adds one row");
@@ -1649,7 +1649,7 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
   Context context=getTargetContext();installTileFixture();int requestsBefore=requests.get();long sessionBefore=context.getSharedPreferences("workspace-session",0).getLong("last_project",-1);android.content.SharedPreferences panels=context.getSharedPreferences("org.rabochaya.projects.LocalMapActivity",0);boolean toolsBefore=panels.getBoolean("show_tools",true),coordinatesBefore=panels.getBoolean("show_coordinates",true);boolean labelsBefore=panels.getBoolean("show_labels",true),scaleBefore=panels.getBoolean("show_scale_bar",true);panels.edit().putBoolean("show_tools",true).putBoolean("show_coordinates",true).putBoolean("show_labels",true).putBoolean("show_scale_bar",true).commit();Object store=storeClass.getConstructor(Context.class).newInstance(context);android.content.SharedPreferences settings=context.getSharedPreferences("coordinate-display",0);Map<String,?> original=new HashMap<String,Object>(settings.getAll());long id=-1;
   try{
    settings.edit().clear().putInt("primary",0).putInt("secondary",3).putBoolean("show_secondary",true).commit();
-   Object doc=codec.getMethod("parse",byte[].class).invoke(null,(Object)XML.getBytes("UTF-8"));id=(Long)call(store,"insert",new Class[]{codec,String.class},doc,"QA_COORDINATES");final Intent intent=new Intent().setClassName(context.getPackageName(),"org.rabochaya.projects.LocalMapActivity").putExtra("project",id).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);activity=startActivitySync(intent);waitText("видимых объектов");
+   Object doc=codec.getMethod("parse",byte[].class).invoke(null,(Object)XML.getBytes("UTF-8"));id=(Long)call(store,"insert",new Class[]{codec,String.class},doc,"QA_COORDINATES");final Intent intent=new Intent().setClassName(context.getPackageName(),"org.rabochaya.projects.LocalMapActivity").putExtra("project",id).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);activity=startActivitySync(intent);stableMainMap();
    Field coordinateField=activity.getClass().getDeclaredField("coordinates");
    coordinateField.setAccessible(true);
    TextView coordinatePanel=(TextView)coordinateField.get(activity);
@@ -1704,7 +1704,7 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
     capture("display-controls-hidden");
     Activity hiddenOwner=activity;
     runOnMainSync(hiddenOwner::finish);waitForIdleSync();
-    activity=startActivitySync(intent);waitText("видимых объектов");
+    activity=startActivitySync(intent);stableMainMap();
     Bitmap restoredHidden=mapLabelCrop();
     try {
      check(findDescription(getUiAutomation().getRootInActiveWindow(),"Масштаб карты: 10 км")==null,
@@ -1990,6 +1990,8 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
   long previous=context.getSharedPreferences("workspace-session",0).getLong("last_project",-1);
   long id=-1;
   boolean oldConfirm=false,hadConfirm=false;
+  SharedPreferences online=context.getSharedPreferences("online-map",0);
+  Map<String,?> oldOnline=online.getAll();
   SharedPreferences prefs=null;
   try{
    Object fixture=codec.getMethod("parse",byte[].class).invoke(null,(Object)XML.getBytes("UTF-8"));
@@ -2006,7 +2008,21 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
    waitText("Выйти из приложения?");click("Отмена");
    stableMainMap();
    check(!activity.isFinishing(),"cancel exits the confirmation and keeps the map open");
+   check(!visibleText("Обзорная карта")&&!visibleText("видимых объектов"),"idle overview no longer exposes map title or count");
    mapEvidence("map-screen-settings-return","after","Отмена","same map after settings and cancelled exit");
+   online.edit().putBoolean("network",false).commit();
+   staticCall("OnlineMapSettings","save",new Class[]{Context.class,owned("TileSource"),long.class},
+     context,source("map-credit",true),id);
+   activity=recreateForStateCheck(activity);
+   stableMainMap();waitText("QA synthetic tiles");
+   Field notesField=activity.getClass().getDeclaredField("mapNotes");
+   notesField.setAccessible(true);
+   android.widget.LinearLayout notes=(android.widget.LinearLayout)notesField.get(activity);
+   TextView credit=(TextView)notes.getChildAt(1);
+   check(credit.getBackground()==null&&credit.getTextSize()<=10*context.getResources().getDisplayMetrics().scaledDensity
+     &&android.graphics.Color.alpha(credit.getCurrentTextColor())<255,"provider text is small, transparent and unboxed");
+   check(!visibleText("QA_TILE_SOURCE")&&!visibleText("только кеш"),"name and mode are omitted from the map");
+   mapEvidence("map-raster-attribution","after","QA synthetic tiles","only the required source credit remains");
   }finally{
    if(prefs!=null){
     if(hadConfirm)prefs.edit().putBoolean("map_confirm_exit",oldConfirm).commit();
@@ -2017,6 +2033,7 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
     call(store,"remove",new Class[]{long.class},id);
     staticCall("LocalMapActivity","cleanupDeletedProject",new Class[]{Context.class,long.class},context,id);
    }
+   restoreMapOnlinePreferences(online,oldOnline);
    call(store,"close",new Class[]{});
    context.getSharedPreferences("workspace-session",0).edit().putLong("last_project",previous).commit();
   }
@@ -2064,9 +2081,9 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
    check((mapDecorFlags()&mask)==mask,"map applies fullscreen and immersive flags");
    Field dockField=activity.getClass().getDeclaredField("mapDock");dockField.setAccessible(true);
    android.view.View dock=(android.view.View)dockField.get(activity);
-   android.view.WindowInsets insets=dock.getRootWindowInsets();
-   check(insets!=null&&((android.widget.FrameLayout.LayoutParams)dock.getLayoutParams()).bottomMargin
-       >=insets.getStableInsetBottom(),"immersive dock stays above the stable system gesture area");
+   checkMapDockAtEdge(dock);
+   if("mapscreenoptions".equals(args.getString("mode")))
+    mapEvidence("map-dock-immersive","after","Режим погружения","the hidden Android bar leaves no reserved gap below the controls");
    check((activity.getWindow().getAttributes().flags&keepAwake)!=0,"map stays awake only with the option enabled");
    acknowledgeImmersiveEducation();
    clickDescription("Меню");waitText("Опции");
@@ -2075,7 +2092,7 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
    check((mapDecorFlags()&mask)==mask,"closing the main menu restores fullscreen");
    Activity previous=activity;
    runOnMainSync(previous::finish);waitForIdleSync();
-   activity=startActivitySync(intent);waitText("видимых объектов");
+   activity=startActivitySync(intent);stableMainMap();
    check((mapDecorFlags()&mask)==mask&&(activity.getWindow().getAttributes().flags&keepAwake)!=0,
      "map screen preferences survive reopening");
    acknowledgeImmersiveEducation();
@@ -2084,6 +2101,9 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
    click("Закрыть");waitForIdleSync();
    check((mapDecorFlags()&mask)==0&&(activity.getWindow().getAttributes().flags&keepAwake)==0,
      "clearing screen preferences restores system bars and normal timeout");
+   checkMapDockAtEdge((android.view.View)dockField.get(activity));
+   if("mapscreenoptions".equals(args.getString("mode")))
+    mapEvidence("map-dock-android-bars","after","Экран карты","controls follow the resized viewport with Android navigation visible");
   }finally{
    SharedPreferences.Editor restore=panels.edit();
    for(int i=0;i<keys.length;i++){
@@ -2091,6 +2111,11 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
    }
    restore.commit();
   }
+ }
+ private void checkMapDockAtEdge(android.view.View dock)throws Exception{
+  android.view.View surface=stableMainMap();
+  int edge=Math.round(2*activity.getResources().getDisplayMetrics().density);
+  check(surface.getBottom()-dock.getBottom()==edge,"map tools sit at the current viewport edge");
  }
  void acknowledgeImmersiveEducation()throws Exception{
   if(android.os.Build.VERSION.SDK_INT!=35)return;
@@ -2322,13 +2347,30 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
 
   tapExplorer(web,"document.querySelectorAll('article')[0].querySelectorAll('.item')[0]");
   awaitExplorer(web,"panels[0].sel.size===1&&[...panels[0].sel].some(n=>title(n)==='QA_LEFT_1')");
-  tapExplorer(web,"document.querySelector('#touchCtrl')");
-  awaitExplorer(web,"document.querySelector('#touchCtrl').getAttribute('aria-pressed')==='true'");
-  tapExplorer(web,"document.querySelectorAll('article')[0].querySelectorAll('.item')[1]");
-  awaitExplorer(web,"panels[0].sel.size===2");
-  tapExplorer(web,"document.querySelector('#touchCtrl')");
-  awaitExplorer(web,"document.querySelector('#touchCtrl').getAttribute('aria-pressed')==='false'");
-  check(true,"touch Ctrl permits the same multi-selection as the PC command");
+  String rows="document.querySelectorAll('article')[0].querySelectorAll('.item')";
+  String selected="[...panels[0].sel].map(title).join('|')";
+  tapExplorer(web,"document.querySelector('#selectionMode')");
+  awaitExplorer(web,"pressed(selectionMode)&&!document.querySelector('#touchCtrl')");
+  tapExplorer(web,rows+"[2]");
+  awaitExplorer(web,selected+"==='QA_LEFT_1|QA_LEFT_4'");
+  tapExplorer(web,rows+"[2]");
+  awaitExplorer(web,selected+"==='QA_LEFT_1'");
+  check(true,"selection mode adds and removes individual rows by touch");
+
+  tapExplorer(web,rows+"[0]");
+  tapExplorer(web,rows+"[0]");
+  tapExplorer(web,"document.querySelector('#selectRange')");
+  awaitExplorer(web,"pressed(selectRange)&&pressed(selectionMode)");
+  tapExplorer(web,rows+"[3]");
+  awaitExplorer(web,selected+"==='QA_LEFT_1|QA_LEFT_3|QA_LEFT_4|QA_LEFT_5'&&!pressed(selectRange)");
+  check(true,"range selects both endpoints and the intervening rows");
+  tapExplorer(web,rows+"[1]");
+  awaitExplorer(web,selected+"==='QA_LEFT_1|QA_LEFT_4|QA_LEFT_5'");
+  mapEvidence("kml-explorer-selection","after","Режим выделения","individual rows can be removed after a range selection");
+  tapExplorer(web,"document.querySelector('#selectionMode')");
+  tapExplorer(web,rows+"[3]");
+  awaitExplorer(web,selected+"==='QA_LEFT_5'&&!pressed(selectionMode)&&!pressed(selectRange)");
+  check(true,"turning off selection mode restores exclusive taps");
 
   runOnMainSync(()->host.setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE));
   awaitExplorer(web,"innerWidth>innerHeight");
@@ -2351,7 +2393,8 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
 
  private float[] explorerPoint(android.webkit.WebView web,String element)throws Exception{
   String result=explorerJs(web,"(()=>{const element="+element+
-    ";if(!element)return null;const r=element.getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2,innerWidth]})()");
+    ";if(!element)return null;element.scrollIntoView({block:'nearest',inline:'nearest'});"+
+    "const r=element.getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2,innerWidth]})()");
   org.json.JSONArray point=new org.json.JSONArray(result);
   int[] view={0,0,0};
   runOnMainSync(()->{
@@ -2679,14 +2722,11 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
   final String cacheSwitch="Использовать только сохранённый кэш карты";
   final String favorites="Избранные карты и наборы карт";
   Context context=getTargetContext();
-  SharedPreferences mapPrefs=context.getSharedPreferences("org.rabochaya.projects.LocalMapActivity",0);
   SharedPreferences online=context.getSharedPreferences("online-map",0);
   Map<String,?> previous=online.getAll();
-  boolean previousName=mapPrefs.getBoolean("show_map_name",true);
   try{
-   clickDescription("Меню");click("Опции");click("Информеры");click("Название карты");click("Закрыть");
-   check(find(getUiAutomation().getRootInActiveWindow(),"Обзорная карта",false)==null,"map title can be hidden independently");
-   waitText("видимых объектов");
+   check(!visibleText("Обзорная карта"),"overview map has no persistent title readout");
+   stableMainMap();
 
    clickDescription("Карты");click(favorites);
    waitText("Сохранить в избранные");capture("reference-map-favorites");
@@ -2710,7 +2750,7 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
    check(!online.getBoolean("network",true),"saving an XYZ source preserves cache-only mode");
    Activity old=activity;
    runOnMainSync(old::finish);waitForIdleSync();
-   activity=startActivitySync(mapIntent);waitText("только кеш");
+   activity=startActivitySync(mapIntent);stableMainMap();
    waitText("QA synthetic tiles");
    check(find(getUiAutomation().getRootInActiveWindow(),"QA_TILE_SOURCE",false)==null,"hidden online name survives reopening");
    check(requests.get()==before,"cache-only map still shows attribution without tile transport");
@@ -2724,16 +2764,18 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
    capture("reference-map-single-area");
    click("Отмена");click("К карте");stableMainMap();
   }finally{
-   mapPrefs.edit().putBoolean("show_map_name",previousName).commit();
-   SharedPreferences.Editor restore=online.edit().clear();
-   for(Map.Entry<String,?> entry:previous.entrySet()){
-    Object value=entry.getValue();
-    if(value instanceof String)restore.putString(entry.getKey(),(String)value);
-    else if(value instanceof Boolean)restore.putBoolean(entry.getKey(),(Boolean)value);
-    else if(value instanceof Integer)restore.putInt(entry.getKey(),(Integer)value);
-   }
-   restore.commit();
+   restoreMapOnlinePreferences(online,previous);
   }
+ }
+ private void restoreMapOnlinePreferences(SharedPreferences online,Map<String,?> previous){
+  SharedPreferences.Editor restore=online.edit().clear();
+  for(Map.Entry<String,?> entry:previous.entrySet()){
+   Object value=entry.getValue();
+   if(value instanceof String)restore.putString(entry.getKey(),(String)value);
+   else if(value instanceof Boolean)restore.putBoolean(entry.getKey(),(Boolean)value);
+   else if(value instanceof Integer)restore.putInt(entry.getKey(),(Integer)value);
+  }
+  restore.commit();
  }
  Bitmap mapLabelCrop()throws Exception{
   android.view.View surface=(android.view.View)map();
@@ -2755,6 +2797,14 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
  android.view.View findMainMap(android.view.View root){if(root.getClass().getName().equals("org.rabochaya.projects.LocalMapView"))return root;if(root instanceof android.view.ViewGroup){android.view.ViewGroup group=(android.view.ViewGroup)root;for(int i=0;i<group.getChildCount();i++){android.view.View found=findMainMap(group.getChildAt(i));if(found!=null)return found;}}return null;}
  android.view.View stableMainMap()throws Exception{
   return stableMainMap(activity.getIntent().getLongExtra("project",-1),15000);
+ }
+ android.view.View waitMapFeatureCount(int expected)throws Exception{
+  android.view.View view=stableMainMap();
+  Field field=activity.getClass().getDeclaredField("features");
+  field.setAccessible(true);
+  int actual=((List<?>)field.get(activity)).size();
+  check(actual==expected,"map loaded "+expected+" visible objects, found "+actual);
+  return view;
  }
  android.view.View stableMainMap(long expectedProject,long timeout)throws Exception{
   long end=System.currentTimeMillis()+timeout;android.view.View previous=null;int stable=0;
@@ -2793,7 +2843,7 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
   double[] camera=(double[])call(mapView,"viewport",new Class[]{});
   Field zoomField=owner.getClass().getDeclaredField("zoomButtons");zoomField.setAccessible(true);
   android.view.View zoom=(android.view.View)zoomField.get(owner);
-  Field statusField=owner.getClass().getDeclaredField("status");statusField.setAccessible(true);
+  Field statusField=owner.getClass().getDeclaredField("mapNotes");statusField.setAccessible(true);
   android.view.View status=(android.view.View)statusField.get(owner);
   int fullWidth=mapView.getWidth();
   Field toggleField=dock.getClass().getDeclaredField("toggle");toggleField.setAccessible(true);
@@ -2811,11 +2861,9 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
     android.widget.HorizontalScrollView scroll=(android.widget.HorizontalScrollView)dock.getChildAt(0);
     android.widget.LinearLayout tools=(android.widget.LinearLayout)scroll.getChildAt(0);
     check(tools.getChildCount()==5,"dock contains exactly five primary tools");
-    android.view.WindowInsets insets=mapView.getRootWindowInsets();
-    boolean hidden=(owner.getWindow().getDecorView().getSystemUiVisibility()&android.view.View.SYSTEM_UI_FLAG_HIDE_NAVIGATION)!=0;
-    int bottomInset=Math.round(2*density)+(hidden&&insets!=null?insets.getStableInsetBottom():0);
+    int bottomInset=Math.round(2*density);
     check(dock.getHeight()==Math.round(48*density)&&mapView.getBottom()-dock.getBottom()==bottomInset,
-        "dock retains 48 dp controls and the immersive navigation inset");
+        "dock retains 48 dp controls at the map edge");
     for(int i=0;i<tools.getChildCount();i++){
      android.widget.ImageButton button=(android.widget.ImageButton)tools.getChildAt(i);
      check(button.getWidth()>=Math.round(48*density)&&button.getHeight()>=Math.round(48*density)
@@ -2828,7 +2876,7 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
     android.graphics.Rect visible=new android.graphics.Rect();
     check(tools.getChildAt(tools.getChildCount()-1).getGlobalVisibleRect(visible)&&visible.width()>=Math.round(48*density),"last tool reachable at compact width");
     check(toggle.getGlobalVisibleRect(visible)&&visible.width()>=Math.round(48*density)
-      &&toggle.getBottom()<=dock.getTop()&&toggle.getRight()<status.getLeft(),
+      &&toggle.getBottom()<=dock.getTop()&&(status.getHeight()==0||toggle.getRight()<status.getLeft()),
       "narrow dock disclosure is above the toolbar and does not obscure attribution");
     check(mapMenu.isShowing()&&mapMenu.getWidth()<=mapView.getWidth()-Math.round(16*density),
       "open map menu fits the narrowed window without dismissal");
@@ -2891,7 +2939,7 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
   });
   check(bounds[0].bottom==bounds[1].bottom,"zoom and shortcuts share the bottom inset: "+bounds[0]+" / "+bounds[1]);
   check(bounds[0].right<=bounds[1].left,"tool buttons do not overlap zoom targets");
-  check(bounds[2].right<bounds[1].left&&bounds[2].bottom<bounds[0].top,"attribution clears both control areas");
+  check(bounds[2].height()==0||bounds[2].right<bounds[1].left&&bounds[2].bottom<bounds[0].top,"attribution clears both control areas");
  }
  void waitForMapOrientation(int orientation)throws Exception {
   long until=android.os.SystemClock.uptimeMillis()+15000;
@@ -3020,7 +3068,7 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
    Activity reopened=launchWorkspace(id);
    double[] restored=(double[])call(map(),"viewport",new Class[]{});
    check(reopened!=fresh&&restored[0]==.5&&restored[1]==.5&&restored[2]==2,"reopening retains the saved z=2 camera");
-   check(waitText("0 видимых объектов")!=null,"reopened overview stays empty");
+   check(waitMapFeatureCount(0)!=null,"reopened overview stays empty");
    android.view.View saved=(android.view.View)map();
    if(saved.getHeight()>1040){
     check(overviewPixel(saved,64,4)==color&&overviewPixel(saved,67,4)==color,"outside the saved world stays neutral, without a grid");
@@ -3191,7 +3239,7 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
     waitForMapOrientation(android.content.res.Configuration.ORIENTATION_PORTRAIT);
     getUiAutomation().setRotation(UiAutomation.ROTATION_UNFREEZE);
    }
-   click("Сохранить");waitText("4 видимых объектов");
+   click("Сохранить");waitMapFeatureCount(4);
    mapWriteConflict(store,id);
    check(((List)call(call(store,"load",new Class[]{long.class},id),"features",new Class[]{boolean.class},false)).size()==4,"new toolbar retains marker creation and existing objects");
    capture("before-longpress");final android.view.View target=stableMainMap();setViewport(.5,.5,4);waitForIdleSync();check(target==(android.view.View)map()&&target.isAttachedToWindow(),"long press uses current attached map, not a replaced view");final int[] position=new int[2];final List<double[]> touchTrace=Collections.synchronizedList(new ArrayList<double[]>());runOnMainSync(new Runnable(){public void run(){target.getLocationOnScreen(position);target.setOnTouchListener(new android.view.View.OnTouchListener(){public boolean onTouch(android.view.View v,android.view.MotionEvent e){touchTrace.add(new double[]{e.getActionMasked(),e.getX(),e.getY()});return false;}});}});check(target.getWidth()>0&&target.getHeight()>0,"long press targets a laid out map");
@@ -3212,15 +3260,15 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
  }
  void editor()throws Exception{
   project=getTargetContext().getSharedPreferences("qa_maptests",0).getLong("project",-1);
-  Intent i=new Intent().setClassName(getTargetContext().getPackageName(),"org.rabochaya.projects.LocalMapActivity").putExtra("project",project).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);activity=startActivitySync(i);waitText("3 видимых объектов");
+  Intent i=new Intent().setClassName(getTargetContext().getPackageName(),"org.rabochaya.projects.LocalMapActivity").putExtra("project",project).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);activity=startActivitySync(i);waitMapFeatureCount(3);
   click("Создать");click("Метка");inputs("QA_CREATED_ONE","QA_SAVED_NOTE","91 0");click("Сохранить");
   check(find(getUiAutomation().getRootInActiveWindow(),"Новый объект",true)!=null,"invalid coordinate keeps editor open");check(features().size()==3,"invalid coordinate leaves SQLite unchanged");
-  inputs("QA_CREATED_ONE","QA_SAVED_NOTE","20 30 42");click("Сохранить");waitText("4 видимых объектов");
-  click("Создать");click("Метка");inputs("QA_CREATED_TWO","QA_SECOND_NOTE","21 31");click("Сохранить");waitText("5 видимых объектов");check(features().size()==5,"two sequential new markers persist without crash");
-  click("Создать");click("Маршрут");inputs("QA_CREATED_ROUTE","QA_ROUTE_NOTE","0 -60\n0 60");click("Сохранить");waitText("6 видимых объектов");
-  click("Создать");click("Область");inputs("QA_CREATED_AREA","QA_AREA_NOTE","-10 -10\n-10 10\n10 10");click("Сохранить");waitText("7 видимых объектов");
+  inputs("QA_CREATED_ONE","QA_SAVED_NOTE","20 30 42");click("Сохранить");waitMapFeatureCount(4);
+  click("Создать");click("Метка");inputs("QA_CREATED_TWO","QA_SECOND_NOTE","21 31");click("Сохранить");waitMapFeatureCount(5);check(features().size()==5,"two sequential new markers persist without crash");
+  click("Создать");click("Маршрут");inputs("QA_CREATED_ROUTE","QA_ROUTE_NOTE","0 -60\n0 60");click("Сохранить");waitMapFeatureCount(6);
+  click("Создать");click("Область");inputs("QA_CREATED_AREA","QA_AREA_NOTE","-10 -10\n-10 10\n10 10");click("Сохранить");waitMapFeatureCount(7);
   final Object f=feature("QA_CREATED_ONE");runOnMainSync(new Runnable(){public void run(){try{call(activity,"picked",new Class[]{f.getClass()},f);}catch(Exception e){throw new RuntimeException(e);}}});
-  check(waitText("QA_SAVED_NOTE")!=null,"created point description available");click("Изменить");inputs("QA_EDITED_ONE","QA_EDITED_NOTE","22 32 84");click("Сохранить");waitText("7 видимых объектов");
+  check(waitText("QA_SAVED_NOTE")!=null,"created point description available");click("Изменить");inputs("QA_EDITED_ONE","QA_EDITED_NOTE","22 32 84");click("Сохранить");waitMapFeatureCount(7);
   Object edited=feature("QA_EDITED_ONE");List shapes=(List)edited.getClass().getField("shapes").get(edited);Object geometry=shapes.get(0);List rings=(List)geometry.getClass().getField("rings").get(geometry);double[] c=(double[])((List)rings.get(0)).get(0);check(c[0]==32&&c[1]==22&&c[2]==84,"edited point coordinates persisted in KML order");
   Object document=projectDocument();ByteArrayOutputStream out=new ByteArrayOutputStream();call(document,"kmz",new Class[]{OutputStream.class},out);Object parsed=codec.getMethod("read",InputStream.class,boolean.class).invoke(null,new ByteArrayInputStream(out.toByteArray()),true);check(((List)call(parsed,"features",new Class[]{boolean.class},false)).size()==7,"edited project KMZ roundtrip retains all seven objects");
   // Exercise actual midpoint hit selection, far from route endpoints and outside other areas.
@@ -3229,8 +3277,8 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
  }
  void stale()throws Exception{
   project=getTargetContext().getSharedPreferences("qa_maptests",0).getLong("project",-1);
-  Intent i=new Intent().setClassName(getTargetContext().getPackageName(),"org.rabochaya.projects.ProjectsActivity").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);startActivitySync(i);waitText("QA_EDITED_ONE");ActivityMonitor monitor=addMonitor("org.rabochaya.projects.LocalMapActivity",null,false);click("Карта");activity=waitForMonitorWithTimeout(monitor,45000);removeMonitor(monitor);waitText("7 видимых объектов");
-  final Object f=feature("QA_EDITED_ONE");runOnMainSync(new Runnable(){public void run(){try{call(activity,"picked",new Class[]{f.getClass()},f);}catch(Exception e){throw new RuntimeException(e);}}});click("Изменить");inputs("QA_EDITED_REFRESH","QA_REFRESHED","22 32 84");click("Сохранить");waitText("7 видимых объектов");click("К списку");check(waitText("QA_EDITED_REFRESH")!=null,"same manager activity reloads metadata edited by child map");
+  Intent i=new Intent().setClassName(getTargetContext().getPackageName(),"org.rabochaya.projects.ProjectsActivity").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);startActivitySync(i);waitText("QA_EDITED_ONE");ActivityMonitor monitor=addMonitor("org.rabochaya.projects.LocalMapActivity",null,false);click("Карта");activity=waitForMonitorWithTimeout(monitor,45000);removeMonitor(monitor);waitMapFeatureCount(7);
+  final Object f=feature("QA_EDITED_ONE");runOnMainSync(new Runnable(){public void run(){try{call(activity,"picked",new Class[]{f.getClass()},f);}catch(Exception e){throw new RuntimeException(e);}}});click("Изменить");inputs("QA_EDITED_REFRESH","QA_REFRESHED","22 32 84");click("Сохранить");waitMapFeatureCount(7);click("К списку");check(waitText("QA_EDITED_REFRESH")!=null,"same manager activity reloads metadata edited by child map");
   Object store=storeClass.getConstructor(Context.class).newInstance(getTargetContext());try{Object doc=call(store,"load",new Class[]{long.class},project);Object changed=call(doc,"byId",new Class[]{String.class},((org.w3c.dom.Element)f.getClass().getField("element").get(f)).getAttribute("id"));Class.forName("org.rabochaya.projects.FeatureEdits",true,getTargetContext().getClassLoader()).getMethod("metadata",org.w3c.dom.Element.class,String.class,String.class).invoke(null,changed,"QA_EDITED_ONE","QA_EDITED_NOTE");call(store,"saveDocument",new Class[]{long.class,codec},project,doc);}finally{call(store,"close",new Class[]{});}
  }
  Class<?> owned(String name)throws Exception{return Class.forName("org.rabochaya.projects."+name,true,getTargetContext().getClassLoader());}
@@ -3276,7 +3324,7 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
  void media()throws Exception{
   Object store=storeClass.getConstructor(Context.class).newInstance(getTargetContext());long id;
   try{Object doc=codec.getMethod("parse",byte[].class).invoke(null,(Object)XML.replace("QA_MAP_PROJECT","QA_MEDIA_PROJECT").getBytes("UTF-8"));id=(Long)call(store,"insert",new Class[]{codec,String.class},doc,"QA_MEDIA_PROJECT");}finally{call(store,"close",new Class[]{});}getTargetContext().getSharedPreferences("qa_media",0).edit().putLong("project",id).commit();
-  Intent intent=new Intent().setClassName(getTargetContext().getPackageName(),"org.rabochaya.projects.LocalMapActivity").putExtra("project",id).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);activity=startActivitySync(intent);waitText("Обзорная карта");Object doc=mediaDocument();List all=(List)call(doc,"features",new Class[]{boolean.class},false);final Object point=all.get(0);runOnMainSync(new Runnable(){public void run(){try{call(activity,"picked",new Class[]{point.getClass()},point);}catch(Exception e){throw new RuntimeException(e);}}});ActivityMonitor monitor=addMonitor("org.rabochaya.projects.AttachmentsActivity",null,false);click("Вложения");activity=waitForMonitorWithTimeout(monitor,45000);removeMonitor(monitor);check(activity!=null,"map card opens own attachment panel");waitText("Вложений: 0");
+  Intent intent=new Intent().setClassName(getTargetContext().getPackageName(),"org.rabochaya.projects.LocalMapActivity").putExtra("project",id).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);activity=startActivitySync(intent);stableMainMap();Object doc=mediaDocument();List all=(List)call(doc,"features",new Class[]{boolean.class},false);final Object point=all.get(0);runOnMainSync(new Runnable(){public void run(){try{call(activity,"picked",new Class[]{point.getClass()},point);}catch(Exception e){throw new RuntimeException(e);}}});ActivityMonitor monitor=addMonitor("org.rabochaya.projects.AttachmentsActivity",null,false);click("Вложения");activity=waitForMonitorWithTimeout(monitor,45000);removeMonitor(monitor);check(activity!=null,"map card opens own attachment panel");waitText("Вложений: 0");
   Bitmap blue=Bitmap.createBitmap(64,64,Bitmap.Config.ARGB_8888);blue.eraseColor(Color.BLUE);File photo1=new File(getTargetContext().getExternalFilesDir(null),"qa_photo1.png"),photo2=new File(getTargetContext().getExternalFilesDir(null),"qa_photo2.png");for(File f:new File[]{photo1,photo2})try(FileOutputStream out=new FileOutputStream(f)){blue.compress(Bitmap.CompressFormat.PNG,100,out);}blue.recycle();
   File audio=assetFixture("qa_audio.wav"),video=assetFixture("qa_video.mp4");int count=0;for(File file:new File[]{photo1,photo2,audio,video}){mediaResult(file);waitText("Вложений: "+(++count));}
   doc=mediaDocument();check(links(doc,"qa_point").size()==4&&assets(doc).size()==4,"four media attachments and their bytes saved in SQLite");
@@ -3293,7 +3341,7 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
   store=storeClass.getConstructor(Context.class).newInstance(getTargetContext());try{doc=call(store,"load",new Class[]{long.class},id);org.w3c.dom.Element original=element(doc,"qa_point"),copy=(org.w3c.dom.Element)original.cloneNode(true);org.w3c.dom.NodeList children=copy.getElementsByTagName("*");for(int n=0;n<children.getLength();n++)((org.w3c.dom.Element)children.item(n)).removeAttribute("id");copy.setAttribute("id","qa_media_copy");codec.getMethod("child",org.w3c.dom.Element.class,String.class).invoke(null,copy,"name");((org.w3c.dom.Element)codec.getMethod("child",org.w3c.dom.Element.class,String.class).invoke(null,copy,"name")).setTextContent("QA_MEDIA_COPY");((org.w3c.dom.Element)call(doc,"root",new Class[]{})).appendChild(copy);staticCall("FeatureEdits","metadata",new Class[]{org.w3c.dom.Element.class,String.class,String.class},original,"QA_MEDIA_EDITED","QA_MEDIA_NEW_NOTE");call(store,"saveDocument",new Class[]{long.class,codec},id,doc);}finally{call(store,"close",new Class[]{});}
   doc=mediaDocument();check(links(doc,"qa_point").size()==4&&links(doc,"qa_media_copy").size()==4&&assets(doc).size()==4,"duplication shares bytes without losing links; editing notes keeps media");
   click("qa_photo1.png");click("Убрать из объекта");click("Убрать");waitText("Вложений: 3");doc=mediaDocument();check(links(doc,"qa_point").size()==3&&assets(doc).size()==4,"removing from original keeps file referenced by duplicate");
-  final Activity panel=activity;runOnMainSync(new Runnable(){public void run(){panel.finish();}});waitForIdleSync();check(waitText("Обзорная карта")!=null,"returning from attachments reloads map");
+  final Activity panel=activity;runOnMainSync(new Runnable(){public void run(){panel.finish();}});waitForIdleSync();check(stableMainMap()!=null,"returning from attachments reloads map");
  }
  void mediaReopen()throws Exception{
   long id=getTargetContext().getSharedPreferences("qa_media",0).getLong("project",-1);Object doc=mediaDocument();check(links(doc,"qa_point").size()==3&&links(doc,"qa_media_copy").size()==4&&assets(doc).size()==4,"media links and shared file persist after process stop");
@@ -3311,13 +3359,13 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
  void drawing()throws Exception{
   Object store=storeClass.getConstructor(Context.class).newInstance(getTargetContext());long id;
   try{Object doc=codec.getMethod("parse",byte[].class).invoke(null,(Object)"<kml xmlns='http://www.opengis.net/kml/2.2'><Document><name>QA_DRAW_PROJECT</name></Document></kml>".getBytes("UTF-8"));id=(Long)call(store,"insert",new Class[]{codec,String.class},doc,"QA_DRAW_PROJECT");}finally{call(store,"close",new Class[]{});}getTargetContext().getSharedPreferences("qa_drawing",0).edit().putLong("project",id).commit();
-  Intent i=new Intent().setClassName(getTargetContext().getPackageName(),"org.rabochaya.projects.LocalMapActivity").putExtra("project",id).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);activity=startActivitySync(i);waitText("Обзорная карта");setViewport(.5,.5,4);click("Создать");click("Нарисовать маршрут");
+  Intent i=new Intent().setClassName(getTargetContext().getPackageName(),"org.rabochaya.projects.LocalMapActivity").putExtra("project",id).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);activity=startActivitySync(i);stableMainMap();setViewport(.5,.5,4);click("Создать");click("Нарисовать маршрут");
   android.view.View view=(android.view.View)map();tapLocal(view.getWidth()/2f-100,view.getHeight()/2f);click("В центре");tapLocal(view.getWidth()/2f+100,view.getHeight()/2f+50);check(draft().size()==3,"map taps and center button add three draft vertices");click("Шаг назад");check(draft().size()==2,"undo removes only last draft vertex");List<double[]> expected=draft();check(expected.get(0)[0]<-8&&expected.get(0)[0]>-10&&Math.abs(expected.get(1)[0])<1e-8&&Math.abs(expected.get(1)[1])<1e-8,"draft coordinates match map projection and center");
   final Activity old=activity;final Activity[] recreated=new Activity[1];final java.util.concurrent.CountDownLatch ready=new java.util.concurrent.CountDownLatch(1);final Application.ActivityLifecycleCallbacks callbacks=new Application.ActivityLifecycleCallbacks(){public void onActivityCreated(Activity a,Bundle b){}public void onActivityStarted(Activity a){}public void onActivityResumed(Activity a){if(a!=old&&a.getClass()==old.getClass()){recreated[0]=a;ready.countDown();}}public void onActivityPaused(Activity a){}public void onActivityStopped(Activity a){}public void onActivitySaveInstanceState(Activity a,Bundle b){}public void onActivityDestroyed(Activity a){}};runOnMainSync(new Runnable(){public void run(){old.getApplication().registerActivityLifecycleCallbacks(callbacks);old.recreate();}});boolean delivered=ready.await(45,java.util.concurrent.TimeUnit.SECONDS);runOnMainSync(new Runnable(){public void run(){old.getApplication().unregisterActivityLifecycleCallbacks(callbacks);}});activity=recreated[0];check(delivered&&activity!=null&&activity!=old,"Activity recreation performed");ActivityMonitor monitor;waitText("Рисование: вершин 2");List<double[]> restored=draft();check(restored.size()==2&&Arrays.equals(expected.get(0),restored.get(0))&&Arrays.equals(expected.get(1),restored.get(1)),"unfinished drawing survives Activity recreation");
-  click("Записать");final List<android.widget.EditText> fields=new ArrayList<>();runOnMainSync(new Runnable(){public void run(){collectInputs(activeDialogRoot(),fields);fields.get(0).setText("QA_DRAWN_ROUTE");fields.get(1).setText("QA_DRAWN_NOTE");}});check(fields.get(2).getText().toString().trim().split("[\r\n]+").length==2,"drawn route prefilled in coordinate editor");click("Сохранить");waitText("Обзорная карта");check(call(map(),"drawingType",new Class[]{})==null,"saving ends drawing mode");
-  setViewport(.5,.5,4);click("Создать");click("Нарисовать область");click("В центре");setViewport(.51,.5,4);click("В центре");setViewport(.51,.49,4);click("В центре");click("Записать");fields.clear();runOnMainSync(new Runnable(){public void run(){collectInputs(activeDialogRoot(),fields);fields.get(0).setText("QA_DRAWN_AREA");fields.get(1).setText("QA_AREA_DRAWN_NOTE");}});click("Сохранить");waitText("Обзорная карта");
+  click("Записать");final List<android.widget.EditText> fields=new ArrayList<>();runOnMainSync(new Runnable(){public void run(){collectInputs(activeDialogRoot(),fields);fields.get(0).setText("QA_DRAWN_ROUTE");fields.get(1).setText("QA_DRAWN_NOTE");}});check(fields.get(2).getText().toString().trim().split("[\r\n]+").length==2,"drawn route prefilled in coordinate editor");click("Сохранить");stableMainMap();check(call(map(),"drawingType",new Class[]{})==null,"saving ends drawing mode");
+  setViewport(.5,.5,4);click("Создать");click("Нарисовать область");click("В центре");setViewport(.51,.5,4);click("В центре");setViewport(.51,.49,4);click("В центре");click("Записать");fields.clear();runOnMainSync(new Runnable(){public void run(){collectInputs(activeDialogRoot(),fields);fields.get(0).setText("QA_DRAWN_AREA");fields.get(1).setText("QA_AREA_DRAWN_NOTE");}});click("Сохранить");stableMainMap();
   click("Создать");click("Нарисовать маршрут");click("В центре");click("К списку");click("Продолжить рисование");check(draft().size()==1,"back cancellation keeps unfinished draft");click("Отмена");click("Отменить рисунок");check(call(map(),"drawingType",new Class[]{})==null,"explicit discard clears draft");
-  monitor=addMonitor("org.rabochaya.projects.CompassActivity",null,false);click("Компас");Activity compass=waitForMonitorWithTimeout(monitor,45000);removeMonitor(monitor);check(compass!=null,"map opens own compass");check(waitText("Магнитный азимут")!=null,"real Android sensor callbacks update magnetic heading");Field h=compass.getClass().getDeclaredField("heading");h.setAccessible(true);double heading=h.getDouble(compass);check(!Double.isNaN(heading)&&heading>=0&&heading<360,"magnetic heading finite and normalized");capture("compass");final Activity c=compass;runOnMainSync(new Runnable(){public void run(){c.finish();}});waitForIdleSync();waitText("Обзорная карта");
+  monitor=addMonitor("org.rabochaya.projects.CompassActivity",null,false);click("Компас");Activity compass=waitForMonitorWithTimeout(monitor,45000);removeMonitor(monitor);check(compass!=null,"map opens own compass");check(waitText("Магнитный азимут")!=null,"real Android sensor callbacks update magnetic heading");Field h=compass.getClass().getDeclaredField("heading");h.setAccessible(true);double heading=h.getDouble(compass);check(!Double.isNaN(heading)&&heading>=0&&heading<360,"magnetic heading finite and normalized");capture("compass");final Activity c=compass;runOnMainSync(new Runnable(){public void run(){c.finish();}});waitForIdleSync();stableMainMap();
  }
  void drawingReopen()throws Exception{
   long id=getTargetContext().getSharedPreferences("qa_drawing",0).getLong("project",-1);Object store=storeClass.getConstructor(Context.class).newInstance(getTargetContext());try{Object doc=call(store,"load",new Class[]{long.class},id);List features=(List)call(doc,"features",new Class[]{boolean.class},false);check(features.size()==2,"saved route and area survive process stop; cancelled draft not saved");for(Object f:features){String name=(String)f.getClass().getField("name").get(f);Object geometry=((List)f.getClass().getField("shapes").get(f)).get(0);List ring=(List)((List)geometry.getClass().getField("rings").get(geometry)).get(0);if(name.equals("QA_DRAWN_AREA"))check(ring.size()==4&&Arrays.equals((double[])ring.get(0),(double[])ring.get(3)),"drawn polygon is closed with exactly three original vertices");else check(name.equals("QA_DRAWN_ROUTE")&&ring.size()==2,"drawn route retains two undo-adjusted vertices");}call(store,"remove",new Class[]{long.class},id);staticCall("LocalMapActivity","cleanupDeletedProject",new Class[]{Context.class,long.class},getTargetContext(),id);}finally{call(store,"close",new Class[]{});}
@@ -3333,7 +3381,7 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
   try{Object doc=codec.getMethod("parse",byte[].class).invoke(null,(Object)XML.getBytes("UTF-8"));id=(Long)call(store,"insert",new Class[]{codec,String.class},doc,"QA_VIDEO_PROBE");item=staticCall("MediaLinks","add",new Class[]{codec,org.w3c.dom.Element.class,String.class,String.class,byte[].class},doc,element(doc,"qa_point"),fixture,fixture.endsWith(".webm")?"video/webm":"video/mp4",bytes);call(store,"saveDocument",new Class[]{long.class,codec},id,doc);}finally{call(store,"close",new Class[]{});}
   Intent intent=new Intent().setClassName(getTargetContext().getPackageName(),"org.rabochaya.projects.MediaPlaybackActivity").putExtra("project",id).putExtra("feature","qa_point").putExtra("attachment",value(item,"id")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);activity=startActivitySync(intent);waitText("Видео готово");verifyVideoFrame(activity,fixture);final Activity preview=activity;runOnMainSync(new Runnable(){public void run(){preview.finish();}});store=storeClass.getConstructor(Context.class).newInstance(getTargetContext());try{call(store,"remove",new Class[]{long.class},id);}finally{call(store,"close",new Class[]{});}
  }
- void reopen()throws Exception{project=getTargetContext().getSharedPreferences("qa_maptests",0).getLong("project",-1);check(project>0,"project id retained");Intent i=new Intent();i.setClassName(getTargetContext().getPackageName(),"org.rabochaya.projects.LocalMapActivity");i.putExtra("project",project).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);activity=startActivitySync(i);waitText("Локальная карта MBTiles");waitText("7 видимых объектов");check(waitText("Центр WGS 84: 0.000000, 10.000000")!=null,"center survives process stop");double[] v=(double[])call(map(),"viewport",new Class[]{});check(Math.abs(v[2]-4)<1e-6,"zoom survives process stop");check(feature("QA_EDITED_ONE")!=null&&feature("QA_CREATED_TWO")!=null,"created and edited markers survive process stop");Thread.sleep(2500);}
+ void reopen()throws Exception{project=getTargetContext().getSharedPreferences("qa_maptests",0).getLong("project",-1);check(project>0,"project id retained");Intent i=new Intent();i.setClassName(getTargetContext().getPackageName(),"org.rabochaya.projects.LocalMapActivity");i.putExtra("project",project).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);activity=startActivitySync(i);stableMainMap();waitMapFeatureCount(7);check(waitText("Центр WGS 84: 0.000000, 10.000000")!=null,"center survives process stop");double[] v=(double[])call(map(),"viewport",new Class[]{});check(Math.abs(v[2]-4)<1e-6,"zoom survives process stop");check(feature("QA_EDITED_ONE")!=null&&feature("QA_CREATED_TWO")!=null,"created and edited markers survive process stop");Thread.sleep(2500);}
  void delete()throws Exception{project=getTargetContext().getSharedPreferences("qa_maptests",0).getLong("project",-1);Intent i=new Intent().setClassName(getTargetContext().getPackageName(),"org.rabochaya.projects.ProjectsActivity").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);startActivitySync(i);waitText("QA_MAP_POINT");click("Ещё");click("Удалить проект");click("Удалить");waitText("Локальные KML/KMZ");check(!new File(getTargetContext().getFilesDir(),"local_basemap_"+project+".mbtiles").exists(),"project deletion removes only its private basemap copy");check(new File(getTargetContext().getFilesDir(),"qa_valid.mbtiles").isFile(),"project deletion retains original map source");Object store=storeClass.getConstructor(Context.class).newInstance(getTargetContext());check(!((Boolean)call(store,"exists",new Class[]{long.class},project)),"project removed from SQLite");call(store,"close",new Class[]{});}
  void capture(String mode)throws Exception{waitForIdleSync();Thread.sleep(1500);File directory=getTargetContext().getExternalFilesDir(null);if(directory==null||(!directory.isDirectory()&&!directory.mkdirs()))throw new IOException("QA shared storage unavailable; screenshot cannot be retained");Bitmap b=getUiAutomation().takeScreenshot();if(b==null)throw new IOException("QA screenshot unavailable");try{try(FileOutputStream out=new FileOutputStream(new File(directory,"map_"+mode+".png"))){if(!b.compress(Bitmap.CompressFormat.PNG,100,out))throw new IOException("QA screenshot encoding failed");}}finally{b.recycle();}}
  static final java.util.concurrent.atomic.AtomicInteger requests=new java.util.concurrent.atomic.AtomicInteger();static volatile boolean failNetwork, esriDnsFailure, allDnsFailure;static volatile int fixtureDelay;static final List<String> requested=Collections.synchronizedList(new ArrayList<String>());static volatile boolean conditionalSeen;
@@ -3414,7 +3462,6 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
   allDnsFailure=true;
   activity=startActivitySync(new Intent().setClassName(getTargetContext().getPackageName(),
     "org.rabochaya.projects.LocalMapActivity").putExtra("project",project).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
-  waitText("ESRI — спутник");
   stableMainMap();
   setViewport(.5,.5,2);
   check(awaitDescription("Ошибка загрузки карты"),"network failure is indicated by a compact control");
@@ -3442,7 +3489,7 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
   check(!waitText("Загружать тайлы из интернета").isEnabled(),"retired source disables its website toggle");
   check(find(getUiAutomation().getRootInActiveWindow(),"Скачать область в кеш",true)==null,"retired service offers no download action");
   click("Показать выбранную карту");
-  waitText("только кеш");
+  stableMainMap();
   capture("catalog-retired-cache-only");
 
 
@@ -3603,7 +3650,7 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
   long now=123456789;check((Long)staticCall("OnlineTiles","expiry",new Class[]{String.class,long.class,long.class},null,0L,now)==now+604800000L,"default cache retention seven days");check((Long)staticCall("OnlineTiles","expiry",new Class[]{String.class,long.class,long.class},"max-age=15",0L,now)==now+15000,"Cache-Control honoured");
   Object store=storeClass.getConstructor(Context.class).newInstance(getTargetContext());try{Object doc=codec.getMethod("parse",byte[].class).invoke(null,(Object)XML.getBytes("UTF-8"));project=(Long)call(store,"insert",new Class[]{codec,String.class},doc,"QA_ONLINE_PROJECT");}finally{call(store,"close",new Class[]{});}getTargetContext().getSharedPreferences("qa_online",0).edit().putLong("project",project).commit();
   Object uiSource=source("ui",true);Object resetCache=onlineCache(uiSource);call(resetCache,"clear",new Class[]{});call(resetCache,"close",new Class[]{});staticCall("OnlineMapSettings","save",new Class[]{Context.class,owned("TileSource"),long.class},getTargetContext(),uiSource,project);
-  activity=startActivitySync(new Intent().setClassName(getTargetContext().getPackageName(),"org.rabochaya.projects.LocalMapActivity").putExtra("project",project).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));waitText("QA_TILE_SOURCE");setViewport(.5,.5,2);Thread.sleep(4000);waitText("QA synthetic tiles");final Bitmap[] scene=new Bitmap[1];runOnMainSync(new Runnable(){public void run(){try{android.view.View view=(android.view.View)map();scene[0]=Bitmap.createBitmap(view.getWidth(),view.getHeight(),Bitmap.Config.ARGB_8888);view.draw(new Canvas(scene[0]));}catch(Exception e){throw new RuntimeException(e);}}});check(Color.blue(scene[0].getPixel(50,50))>180,"online raster visible under KML objects");scene[0].recycle();capture("online-map");
+  activity=startActivitySync(new Intent().setClassName(getTargetContext().getPackageName(),"org.rabochaya.projects.LocalMapActivity").putExtra("project",project).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));stableMainMap();setViewport(.5,.5,2);Thread.sleep(4000);waitText("QA synthetic tiles");final Bitmap[] scene=new Bitmap[1];runOnMainSync(new Runnable(){public void run(){try{android.view.View view=(android.view.View)map();scene[0]=Bitmap.createBitmap(view.getWidth(),view.getHeight(),Bitmap.Config.ARGB_8888);view.draw(new Canvas(scene[0]));}catch(Exception e){throw new RuntimeException(e);}}});check(Color.blue(scene[0].getPixel(50,50))>180,"online raster visible under KML objects");scene[0].recycle();capture("online-map");
   ActivityMonitor monitor=addMonitor("org.rabochaya.projects.OnlineMapActivity",null,false);click("Кеш / онлайн");Activity panel=waitForMonitorWithTimeout(monitor,45000);removeMonitor(monitor);check(panel!=null,"map opens source/cache screen");activity=panel;
   // A tiny 2-level area exercises actual UI parsing, count confirmation, writer and result.
   click("Скачать область в кеш");inputs("5","5","6","6","3","4");click("Рассчитать");waitText("2 тайлов");click("Скачать");waitText("Готово.");click("Объём кеша");waitText("для областей: 2");check(true,"UI area download persists both zoom levels");
@@ -3611,27 +3658,27 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
   click("Скачать область в кеш");inputs("20","20","40","40","5","6");click("Рассчитать");click("Скачать");Thread.sleep(900);click("Отменить загрузку");waitText("Отменено.");Object uiCache=onlineCache(uiSource);long[] partial=(long[])call(uiCache,"stats",new Class[]{});check(partial[2]>=2,"cancellation preserves completed area tiles");call(uiCache,"close",new Class[]{});
   click("Продолжить предыдущую область");click("Рассчитать");click("Скачать");waitText("Готово.");uiCache=onlineCache(uiSource);long[] full=(long[])call(uiCache,"stats",new Class[]{});check(full[2]>partial[2],"resume fills remaining area tiles");call(uiCache,"close",new Class[]{});capture("online-cache");
   // Switch via the real UI; revisit downloaded area without any transport requests.
-  click("Загружать тайлы из интернета");click("Показать выбранную карту");waitText("только кеш");failNetwork=true;before=requests.get();Thread.sleep(2000);check(requests.get()==before,"offline map mode never calls transport");
+  click("Загружать тайлы из интернета");click("Показать выбранную карту");stableMainMap();failNetwork=true;before=requests.get();Thread.sleep(2000);check(requests.get()==before,"offline map mode never calls transport");
   SharedPreferences prefs=getTargetContext().getSharedPreferences("online-map",0);check(!prefs.getBoolean("network",true),"network choice persisted");
   for(String url:requested)check(!url.contains("QA_PRIVATE_NOTE")&&!url.contains("QA_MAP_POINT")&&!url.contains("leak.invalid"),"request restricted to selected tile URL");
  }
  void onlineReopen()throws Exception{
   installTileFixture();failNetwork=true;project=getTargetContext().getSharedPreferences("qa_online",0).getLong("project",-1);check(project>0,"online project retained after process restart");Object source=staticCall("OnlineMapSettings","source",new Class[]{Context.class},getTargetContext()),cache=onlineCache(source);Bitmap image=onlineTile(cache,3,4,3,false);check(image!=null&&Color.blue(image.getPixel(100,100))>200,"downloaded level 3 survives process restart");image.recycle();image=onlineTile(cache,4,8,7,false);check(image!=null,"downloaded level 4 survives process restart");image.recycle();long[] stats=(long[])call(cache,"stats",new Class[]{});check(stats[2]>2,"resumed area persisted");call(cache,"close",new Class[]{});
-  activity=startActivitySync(new Intent().setClassName(getTargetContext().getPackageName(),"org.rabochaya.projects.LocalMapActivity").putExtra("project",project).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));waitText("только кеш");setViewport(.515,.485,3);Thread.sleep(2500);check(requests.get()==0,"cold offline map uses disk cache without requests");check(features().size()==3,"KML objects remain local and intact");capture("offline-cached-map");
+  activity=startActivitySync(new Intent().setClassName(getTargetContext().getPackageName(),"org.rabochaya.projects.LocalMapActivity").putExtra("project",project).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));stableMainMap();setViewport(.515,.485,3);Thread.sleep(2500);check(requests.get()==0,"cold offline map uses disk cache without requests");check(features().size()==3,"KML objects remain local and intact");capture("offline-cached-map");
  }
  void catalog()throws Exception{
   getTargetContext().getSharedPreferences("online-map",0).edit().putBoolean("network",false).commit();installTileFixture();List entries=(List)staticCall("MapCatalog","entries",new Class[]{});check(entries.size()==57,"all 54 original sources and 3 composites bundled");int leaves=0,composites=0;
   for(Object entry:entries){Object s=entry.getClass().getField("source").get(entry);Object[] children=(Object[])call(s,"leafs",new Class[]{});if(children.length>1){composites++;continue;}leaves++;int z=s.getClass().getField("minZoom").getInt(s);Object cache=onlineCache(s);call(cache,"clear",new Class[]{});Bitmap image=onlineTile(cache,z,0,0,true);boolean cacheOnly=(Boolean)call(s,"cacheOnly",new Class[]{});check(cacheOnly?image==null:image!=null,"original source availability: "+entry.getClass().getField("key").get(entry));if(image!=null)image.recycle();call(cache,"close",new Class[]{});}
   check(leaves==54&&composites==3,"no source or ready-made mapset omitted");
   project=getTargetContext().getSharedPreferences("qa_online",0).getLong("project",-1);Object hybrid=staticCall("MapCatalog","find",new Class[]{String.class},"ESRI_IMAGERY_LABELS");for(Object leaf:(Object[])call(hybrid,"leafs",new Class[]{})){Object cache=onlineCache(leaf);call(cache,"clear",new Class[]{});call(cache,"close",new Class[]{});}
-  activity=startActivitySync(new Intent().setClassName(getTargetContext().getPackageName(),"org.rabochaya.projects.LocalMapActivity").putExtra("project",project).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));final Activity resumedMap=activity;waitText("только кеш");ActivityMonitor monitor=addMonitor("org.rabochaya.projects.OnlineMapActivity",null,false);click("Кеш / онлайн");Activity panel=waitForMonitorWithTimeout(monitor,45000);removeMonitor(monitor);check(panel!=null,"catalogue accessible in main map flow");activity=panel;
-  click("Все исходные карты и наборы");click("ESRI Community Maps");click("ESRI — спутник, дороги и названия · набор слоёв");waitText("Карта выбрана.");check(!(Boolean)staticCall("OnlineMapSettings","network",new Class[]{Context.class},getTargetContext()),"selection preserves cache-only mode");click("Загружать тайлы из интернета");click("Показать выбранную карту");waitText("ESRI — спутник, дороги и названия");
+  activity=startActivitySync(new Intent().setClassName(getTargetContext().getPackageName(),"org.rabochaya.projects.LocalMapActivity").putExtra("project",project).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));final Activity resumedMap=activity;stableMainMap();ActivityMonitor monitor=addMonitor("org.rabochaya.projects.OnlineMapActivity",null,false);click("Кеш / онлайн");Activity panel=waitForMonitorWithTimeout(monitor,45000);removeMonitor(monitor);check(panel!=null,"catalogue accessible in main map flow");activity=panel;
+  click("Все исходные карты и наборы");click("ESRI Community Maps");click("ESRI — спутник, дороги и названия · набор слоёв");waitText("Карта выбрана.");check(!(Boolean)staticCall("OnlineMapSettings","network",new Class[]{Context.class},getTargetContext()),"selection preserves cache-only mode");click("Загружать тайлы из интернета");click("Показать выбранную карту");stableMainMap(project,15000);
   // The original map activity is resumed; find it via lifecycle rather than starting another.
   activity=resumedMap;setViewport(.5,.5,3);Thread.sleep(4000);
   Object selected=staticCall("OnlineMapSettings","source",new Class[]{Context.class},getTargetContext());check(((Object[])call(selected,"leafs",new Class[]{})).length==3,"composite choice persists all constituent layers");for(String expected:new String[]{"World_Imagery","World_Transportation","World_Boundaries_and_Places"}){boolean seen=false;for(String url:requested)if(url.contains(expected))seen=true;check(seen,"renderer requests mapset constituent "+expected);}final Bitmap[] composed=new Bitmap[1];runOnMainSync(new Runnable(){public void run(){try{android.view.View v=(android.view.View)map();composed[0]=Bitmap.createBitmap(v.getWidth(),v.getHeight(),Bitmap.Config.ARGB_8888);v.draw(new Canvas(composed[0]));}catch(Exception e){throw new RuntimeException(e);}}});int color=composed[0].getPixel(50,50);check(Color.red(color)>140&&Color.blue(color)<150,"both transparent reference layers blend over satellite base");composed[0].recycle();capture("catalog-hybrid");
   // The catalog composition is blocked for manual offline download.
   monitor=addMonitor("org.rabochaya.projects.OnlineMapActivity",null,false);click("Кеш / онлайн");activity=waitForMonitorWithTimeout(monitor,45000);removeMonitor(monitor);click("Скачать область в кеш");waitText("Этот источник разрешает только просмотр");click("Закрыть");capture("catalog-cache");
-  click("Все исходные карты и наборы");click("Яндекс Карты");click("Яндекс — схема");click("Показать выбранную карту");waitText("Яндекс — схема");activity=resumedMap;double cy=(Double)staticCall("MapMath","y",new Class[]{double.class},55.0);setViewport(.6,cy,8);Thread.sleep(4500);final Bitmap[] warped=new Bitmap[1];runOnMainSync(new Runnable(){public void run(){try{android.view.View v=(android.view.View)map();warped[0]=Bitmap.createBitmap(v.getWidth(),v.getHeight(),Bitmap.Config.ARGB_8888);v.draw(new Canvas(warped[0]));}catch(Exception e){throw new RuntimeException(e);}}});double sphericalY=cy+(50-warped[0].getHeight()/2.0)/65536.0;double latitude=(Double)staticCall("MapMath","lat",new Class[]{double.class},sphericalY),ey=(Double)staticCall("TileProjection","y",new Class[]{double.class,boolean.class},latitude,true);int expectedGreen=(int)((ey*256-Math.floor(ey*256))*256);int actualGreen=Color.green(warped[0].getPixel(50,50));check(Math.abs(expectedGreen-actualGreen)<9,"Yandex EPSG:3395 raster rows align with WGS84 viewport: expected "+expectedGreen+" actual "+actualGreen);warped[0].recycle();capture("catalog-yandex");
+  click("Все исходные карты и наборы");click("Яндекс Карты");click("Яндекс — схема");click("Показать выбранную карту");stableMainMap(project,15000);activity=resumedMap;double cy=(Double)staticCall("MapMath","y",new Class[]{double.class},55.0);setViewport(.6,cy,8);Thread.sleep(4500);final Bitmap[] warped=new Bitmap[1];runOnMainSync(new Runnable(){public void run(){try{android.view.View v=(android.view.View)map();warped[0]=Bitmap.createBitmap(v.getWidth(),v.getHeight(),Bitmap.Config.ARGB_8888);v.draw(new Canvas(warped[0]));}catch(Exception e){throw new RuntimeException(e);}}});double sphericalY=cy+(50-warped[0].getHeight()/2.0)/65536.0;double latitude=(Double)staticCall("MapMath","lat",new Class[]{double.class},sphericalY),ey=(Double)staticCall("TileProjection","y",new Class[]{double.class,boolean.class},latitude,true);int expectedGreen=(int)((ey*256-Math.floor(ey*256))*256);int actualGreen=Color.green(warped[0].getPixel(50,50));check(Math.abs(expectedGreen-actualGreen)<9,"Yandex EPSG:3395 raster rows align with WGS84 viewport: expected "+expectedGreen+" actual "+actualGreen);warped[0].recycle();capture("catalog-yandex");
  }
  void liveProxy()throws Exception{
   final int port=Integer.parseInt(args.getString("proxyport"));final java.net.ProxySelector previous=java.net.ProxySelector.getDefault();

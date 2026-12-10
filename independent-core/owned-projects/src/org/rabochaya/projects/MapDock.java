@@ -13,22 +13,19 @@ import android.widget.LinearLayout;
 final class MapDock extends LinearLayout {
  private static final String[] GLYPHS = {"menu", "maps", "marks", "files", "compass"};
  private final FrameLayout scene;
- private final View attribution, zoom;
+ private final View mapNotes, zoom;
  private final HorizontalScrollView scroll;
  private final ImageButton toggle;
  private ImageButton menuButton;
  private final SharedPreferences preferences;
- private final int touch, edge, bottom, toolsWidth, attributionBottom;
- private boolean navigationHidden;
- private int stableBottom;
+ private final int touch, edge, bottom, toolsWidth;
  private View layerPanel;
  private boolean expanded,layerToolsExpanded;
 
- MapDock(Activity activity, FrameLayout scene, View attribution, View zoom, WorkspaceUi.Item... actions) {
+ MapDock(Activity activity, FrameLayout scene, View mapNotes, View zoom, WorkspaceUi.Item... actions) {
   super(activity);
   this.scene = scene;
-  this.attribution = attribution;
-  attributionBottom=((FrameLayout.LayoutParams)attribution.getLayoutParams()).bottomMargin;
+  this.mapNotes = mapNotes;
   this.zoom = zoom;
   touch = WorkspaceUi.dp(activity, MapHud.TOUCH_DP);
   edge = WorkspaceUi.dp(activity, 4);
@@ -58,13 +55,6 @@ final class MapDock extends LinearLayout {
   scene.addView(this, dock);
   scene.addView(toggle, new FrameLayout.LayoutParams(touch, touch, Gravity.LEFT | Gravity.BOTTOM));
   scroll.setVisibility(expanded ? VISIBLE : GONE);
-  scene.setOnApplyWindowInsetsListener((view,insets)->{
-   updateStableBottom(insets.getStableInsetBottom());
-   return view.onApplyWindowInsets(insets);
-  });
-  android.view.WindowInsets insets=scene.getRootWindowInsets();
-  if(insets!=null)updateStableBottom(insets.getStableInsetBottom());
-  scene.requestApplyInsets();
   scene.addOnLayoutChangeListener((view, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
    if (right - left != oldRight - oldLeft) layoutControls();
   });
@@ -111,18 +101,6 @@ final class MapDock extends LinearLayout {
   return showTools() && available < toolsWidth + touch;
  }
 
- void setNavigationHidden(boolean hidden){
-  if(navigationHidden==hidden)return;
-  navigationHidden=hidden;
-  layoutControls();
- }
-
- private void updateStableBottom(int inset){
-  if(stableBottom==inset)return;
-  stableBottom=inset;
-  if(navigationHidden)layoutControls();
- }
-
  void setLayerPanel(View panel){
   if(panel==layerPanel)return;
   layerPanel=panel;
@@ -130,16 +108,9 @@ final class MapDock extends LinearLayout {
   layoutControls();
  }
 
- private int effectiveBottom(){
-  int inset=navigationHidden?stableBottom:0;
-  if(layerPanel==null)return bottom+inset;
-  if(layerPanel.getPaddingBottom()!=inset)layerPanel.setPadding(0,0,0,inset);
-  return bottom;
- }
-
  int menuClearance(int width) {
   int rows = hasSeparateToggle(availableWidth(width)) ? 2 : 1;
-  return rows * touch + effectiveBottom() + edge;
+  return rows * touch + bottom + edge;
  }
 
  void layoutControls() {
@@ -150,7 +121,7 @@ final class MapDock extends LinearLayout {
   int strip = reveal ? Math.min(toolsWidth, available - (separate ? 0 : touch)) : touch;
   scroll.setVisibility(reveal ? VISIBLE : GONE);
   FrameLayout.LayoutParams dock=(FrameLayout.LayoutParams)getLayoutParams();
-  int dockBottom=effectiveBottom();
+  int dockBottom=bottom;
   FrameLayout.LayoutParams zoomParams=(FrameLayout.LayoutParams)zoom.getLayoutParams();
   if(zoomParams.bottomMargin!=dockBottom){
    zoomParams.bottomMargin=dockBottom;
@@ -169,13 +140,11 @@ final class MapDock extends LinearLayout {
    params.bottomMargin = offset;
    toggle.setLayoutParams(params);
   }
-  FrameLayout.LayoutParams status = (FrameLayout.LayoutParams) attribution.getLayoutParams();
-  int statusLeft = separate ? edge * 2 + touch : edge;
-  int statusBottom=attributionBottom+dockBottom-bottom;
-  if (status.leftMargin != statusLeft||status.bottomMargin!=statusBottom) {
-   status.leftMargin = statusLeft;
-   status.bottomMargin=statusBottom;
-   attribution.setLayoutParams(status);
+  FrameLayout.LayoutParams notes = (FrameLayout.LayoutParams)mapNotes.getLayoutParams();
+  int notesLeft=separate?edge*2+touch:edge;
+  if(notes.leftMargin!=notesLeft){
+   notes.leftMargin=notesLeft;
+   mapNotes.setLayoutParams(notes);
   }
  }
 }
