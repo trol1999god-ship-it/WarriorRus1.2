@@ -2437,7 +2437,9 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
    Activity owner=layers.main(id);
    setViewport(.5,.5,2);
    android.view.View baseline=stableMainMap();
+   int fullWidth=baseline.getWidth();
    int fullHeight=baseline.getHeight();
+   boolean side=fullWidth>fullHeight;
    double[] viewport=(double[])call(map(),"viewport",new Class[]{});
    byte[] original=layers.encoded(stack);
    byte[] projectBefore=(byte[])call(call(store,"load",new Class[]{long.class},id),"xml",new Class[]{});
@@ -2467,11 +2469,19 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
    find(window,"ESRI — улицы",true).getBoundsInScreen(top);
    find(window,"Базовая карта",true).getBoundsInScreen(bottom);
    check(top.bottom<=bottom.top,"the top layer appears before the base card");
-   check(baseline==map()&&activity==owner&&baseline.getHeight()<fullHeight,
-     "the panel docks below the same map viewport");
+   check(baseline==map()&&activity==owner,"the panel reuses the same map viewport");
+   if(side){
+    int[] mapPosition=new int[2];
+    baseline.getLocationOnScreen(mapPosition);
+    check(Math.abs(baseline.getWidth()*2-fullWidth)<=1&&baseline.getHeight()==fullHeight
+      &&top.left>=mapPosition[0]+baseline.getWidth(),"landscape panel fills the right half");
+   }else{
+    check(baseline.getWidth()==fullWidth&&baseline.getHeight()<fullHeight,
+      "portrait panel docks below the map");
+   }
    check(Arrays.equals(viewport,(double[])call(map(),"viewport",new Class[]{})),
      "reducing the map's visible area preserves geographic center and zoom");
-   mapEvidence("onscreen-layers","after","Карты на экране","map and its ordered layer cards share one screen");
+   mapEvidence("onscreen-layers","after","Карты на экране",side?"layers dock beside the map":"layers dock below the map");
 
    click("ESRI — улицы");waitText("Убрать");
    mapEvidence("onscreen-layer-menu","after","ESRI — улицы","selected layer menu is above the map panel");
@@ -2493,6 +2503,7 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
 
    sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK);stableMainMap();
    check(!visibleText("Карты на экране")&&((android.view.View)map()).getHeight()==fullHeight
+     &&((android.view.View)map()).getWidth()==fullWidth
      &&Arrays.equals(viewport,(double[])call(map(),"viewport",new Class[]{})),
      "Back closes only the panel and keeps the map position");
    clickDescription("Карты");click("Карты на экране");

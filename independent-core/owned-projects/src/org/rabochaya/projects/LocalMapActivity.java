@@ -37,14 +37,18 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
   }
  }
  public static void open(Activity parent,long project){Intent i=new Intent(parent,LocalMapActivity.class);i.putExtra("project",project);parent.startActivity(i);}
- protected void onCreate(Bundle state){super.onCreate(state);mapCompass=new MagneticHeading(this,this::displayCompassReading);projectId=getIntent().getLongExtra("project",-1);root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);root.setBackgroundColor(MapHud.BAR);setContentView(root);WorkspaceUi.systemBars(this);applyMapScreenOptions(false);if(state!=null){pendingMapSnapshot=state.getString("pending_map_snapshot");mapInputLocked=state.getBoolean("map_input_locked");mapOnly=state.getBoolean("map_only");layersPanelOpen=state.getBoolean("map_layers_open");pendingEdit=state.getBundle("map_edit");pendingDrawType=state.getString("drawing_type");Object saved=state.getSerializable("drawing_points");if(saved instanceof ArrayList)pendingDrawPoints=(ArrayList<double[]>)saved;}load();}
+ protected void onCreate(Bundle state){super.onCreate(state);mapCompass=new MagneticHeading(this,this::displayCompassReading);projectId=getIntent().getLongExtra("project",-1);root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);root.setBackgroundColor(MapHud.BAR);
+  root.addOnLayoutChangeListener((view,left,top,right,bottom,oldLeft,oldTop,oldRight,oldBottom)->{
+   if(right-left!=oldRight-oldLeft||bottom-top!=oldBottom-oldTop)layoutMapLayersPanel();
+  });
+  setContentView(root);WorkspaceUi.systemBars(this);applyMapScreenOptions(false);if(state!=null){pendingMapSnapshot=state.getString("pending_map_snapshot");mapInputLocked=state.getBoolean("map_input_locked");mapOnly=state.getBoolean("map_only");layersPanelOpen=state.getBoolean("map_layers_open");pendingEdit=state.getBundle("map_edit");pendingDrawType=state.getString("drawing_type");Object saved=state.getSerializable("drawing_points");if(saved instanceof ArrayList)pendingDrawPoints=(ArrayList<double[]>)saved;}load();}
  private TextView label(String s,int size){TextView t=new TextView(this);t.setText(s);t.setTypeface(WorkspaceUi.font(this));t.setTextColor(0xffffffff);t.setTextSize(size);t.setPadding(14,10,14,10);return t;}
  private void button(LinearLayout row,String name,final Runnable action){Button b=WorkspaceUi.button(this,name,()->{if(!busy)action.run();});b.setTextSize(12);LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,(int)(50*getResources().getDisplayMetrics().density),1);p.setMargins(2,2,2,2);row.addView(b,p);}
  private File mapFile(){return new File(getFilesDir(),"local_basemap_"+projectId+".mbtiles");}
  private void message(String s){root.removeAllViews();root.addView(label(s,17));}
  private void load(){busy=true;message("Открытие локальной карты…");worker.execute(()->{ProjectStore store=new ProjectStore(this);try{final KmlProject snapshot=store.load(projectId);final List<KmlProject.Feature> f=snapshot.features(true);final KmlSymbolAssets icons=new KmlSymbolAssets(snapshot.root().getOwnerDocument(),snapshot.entry,snapshot.assets);runOnUiThread(()->{if(!disposed){features=f;symbolAssets=icons;busy=false;ProjectSession.remember(this,projectId);show(true);restoreEditForm();}});}catch(final Exception e){runOnUiThread(()->{if(!disposed){busy=false;message("Не удалось открыть проект: "+e.getMessage());LinearLayout row=new LinearLayout(this);root.addView(row);button(row,"К списку",()->finish());}});}finally{store.close();}});}
  private void show(boolean restore){
-  if(disposed)return;if(map!=null){saveView();map.close();map=null;}closeDem();try{File terrain=DemActivity.file(this,projectId);if(terrain.isFile())dem=HgtRaster.owned(terrain,projectId);}catch(IOException e){warning="DEM недоступен: "+e.getMessage();}root.removeAllViews();layersPanel=null;
+  if(disposed)return;if(map!=null){saveView();map.close();map=null;}closeDem();try{File terrain=DemActivity.file(this,projectId);if(terrain.isFile())dem=HgtRaster.owned(terrain,projectId);}catch(IOException e){warning="DEM недоступен: "+e.getMessage();}root.removeAllViews();root.setOrientation(LinearLayout.VERTICAL);layersPanel=null;
   boolean onlineMode=OnlineMapSettings.active(this,projectId);TileSource source=onlineMode?OnlineMapSettings.source(this):null;
   MapComposition composition=null;String compositionError="";try{if(MapCompositionSettings.active(this,projectId))composition=MapCompositionSettings.load(this,projectId).composition;}catch(Exception e){compositionError="Состав карт не прочитан: "+e.getMessage();}
   FrameLayout scene=new FrameLayout(this){
@@ -874,6 +878,7 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
     });
   layersPanel=panel;
   root.addView(panel,new LinearLayout.LayoutParams(-1,-2));
+  layoutMapLayersPanel();
   panel.setVisibility(mapOnly?View.GONE:View.VISIBLE);
   mapDock.setLayerPanel(mapOnly?null:panel);
  }
@@ -883,7 +888,24 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
   if(layersPanel==null)return;
   root.removeView(layersPanel);
   layersPanel=null;
+  if(root.getOrientation()==LinearLayout.HORIZONTAL){
+   root.setOrientation(LinearLayout.VERTICAL);
+   mapScene.setLayoutParams(new LinearLayout.LayoutParams(-1,0,1));
+  }
   mapDock.setLayerPanel(null);
+ }
+
+ private void layoutMapLayersPanel(){
+  if(layersPanel==null)return;
+  boolean side=root.getWidth()>root.getHeight();
+  int orientation=side?LinearLayout.HORIZONTAL:LinearLayout.VERTICAL;
+  if(root.getOrientation()==orientation)return;
+  root.setOrientation(orientation);
+  mapScene.setLayoutParams(side?new LinearLayout.LayoutParams(0,-1,1):
+    new LinearLayout.LayoutParams(-1,0,1));
+  layersPanel.setLayoutParams(side?new LinearLayout.LayoutParams(0,-1,1):
+    new LinearLayout.LayoutParams(-1,-2));
+  layersPanel.setOnSide(side);
  }
 
  private void openMapLayers(boolean favorites){openMapLayers(favorites,null);}

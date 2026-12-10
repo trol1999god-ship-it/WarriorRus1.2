@@ -14,7 +14,7 @@ import android.widget.ScrollView;
 import android.widget.SeekBar;
 import android.widget.TextView;
 
-/** Compact map composition controls docked below the current viewport. */
+/** Map composition controls beside a wide viewport or below a narrow viewport. */
 final class MapLayersPanel extends LinearLayout {
  interface Actions {
   void close();
@@ -33,6 +33,8 @@ final class MapLayersPanel extends LinearLayout {
  private final Actions actions;
  private final boolean editable;
  private final MapComposition composition;
+ private final ScrollView scroll;
+ private final int compactHeight;
 
  MapLayersPanel(Activity owner,MapComposition composition,boolean editable,Actions actions) {
   super(owner);
@@ -69,7 +71,7 @@ final class MapLayersPanel extends LinearLayout {
   button(header,"×","Закрыть панель карт",0xff8d2c20,actions::close);
   addView(header,new LayoutParams(-1,-2));
 
-  ScrollView scroll=new ScrollView(owner);
+  scroll=new ScrollView(owner);
   LinearLayout rows=new LinearLayout(owner);
   rows.setOrientation(VERTICAL);
   rows.setPadding(dp(8),dp(3),dp(8),dp(3));
@@ -80,7 +82,12 @@ final class MapLayersPanel extends LinearLayout {
    rows.addView(empty,new LayoutParams(-1,-2));
   }
   for(int i=composition.layers.size()-1;i>=0;i--)addLayer(rows,composition.layers.get(i));
-  addView(scroll,new LayoutParams(-1,dp(Math.max(32,Math.min(3,composition.layers.size())*54+6))));
+  compactHeight=dp(Math.max(32,Math.min(3,composition.layers.size())*54+6));
+  addView(scroll,new LayoutParams(-1,compactHeight));
+ }
+
+ void setOnSide(boolean side){
+  scroll.setLayoutParams(side?new LayoutParams(-1,0,1):new LayoutParams(-1,compactHeight));
  }
 
  private int dp(int value){return WorkspaceUi.dp(owner,value);}
