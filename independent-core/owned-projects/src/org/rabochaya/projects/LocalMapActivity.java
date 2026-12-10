@@ -93,7 +93,8 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
   mapReadout.addView(tileCoverage,new LinearLayout.LayoutParams(-2,-2));
   applyTileIndicators();
   applyTarget();
-  ImageButton collapse=MapHud.button(this,"collapse","Свернуть / развернуть координаты",()->{boolean visible=coordinates.getVisibility()!=View.VISIBLE;coordinates.setVisibility(visible?View.VISIBLE:View.GONE);getPreferences(0).edit().putBoolean("show_coordinates",visible).commit();});
+  ImageButton collapse=MapHud.button(this,"collapse","Свернуть / развернуть координаты",
+    ()->setCenterReadoutVisible(coordinates.getVisibility()!=View.VISIBLE));
   MapHud.insetButton(this,collapse,8,15);
   coordinateBar.addView(collapse,new LinearLayout.LayoutParams(control,control));
   mapScale=new MapScaleView(this);
@@ -225,19 +226,46 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
   snapshotViewportWidth=mapScene.getWidth();
   snapshotViewportHeight=mapScene.getHeight();
   applyMapScreenOptions(true);
-  popup = WorkspaceUi.menu(this, (View) mapDock.getParent(), mapDock, "Меню",
+  SharedPreferences prefs=getPreferences(0);
+  popup = WorkspaceUi.recordedDockMenu(this, (View) mapDock.getParent(), mapDock, "Рабочая карта",
     () -> applyMapScreenOptions(false),
-    item("Проекты и файлы KML/KMZ", () -> manager(true)), item("Новый проект", this::newProject),
-    item("Информеры", this::display), item("Опции", this::optionsMenu),
     item("Скрыть кнопки меню",mapDock::hideButtons),
     item(mapInputLocked ? "Разблокировать экран" : "Блокировать экран", this::toggleMapInputLock),
-    WorkspaceUi.Item.toggle("Ночной режим",getPreferences(0).getBoolean("map_night_raster",false),()->{
-     boolean enabled=!getPreferences(0).getBoolean("map_night_raster",false);
-     getPreferences(0).edit().putBoolean("map_night_raster",enabled).apply();
+    item("Снимок экрана",this::mapSnapshotOptions),
+    item("Настройки",()->openCanvasPreferences(true)),
+    item("Выход",this::onBackPressed),
+    WorkspaceUi.Item.options(),
+    WorkspaceUi.Item.heading("Опции",null,null),
+    WorkspaceUi.Item.inlineToggle("Координатная сетка: "+Coordinates.name(CoordinateSettings.primary(this)),
+      prefs.getBoolean("show_geographic_grid",false),
+      ()->setPrimaryGridVisible(!prefs.getBoolean("show_geographic_grid",false))),
+    WorkspaceUi.Item.inlineToggle("Координатная сетка: "+Coordinates.name(CoordinateSettings.secondary(this)),
+      prefs.getBoolean("show_secondary_grid",false),
+      ()->setSecondaryGridVisible(!prefs.getBoolean("show_secondary_grid",false))),
+    WorkspaceUi.Item.inlineToggle("Круговая масштабная линейка",prefs.getBoolean("show_radius_ruler",false),
+      ()->setRadiusRulerVisible(!prefs.getBoolean("show_radius_ruler",false))),
+    WorkspaceUi.Item.toggle("Ночной режим",prefs.getBoolean("map_night_raster",false),()->{
+     boolean enabled=!prefs.getBoolean("map_night_raster",false);
+     prefs.edit().putBoolean("map_night_raster",enabled).apply();
      map.setNightRaster(enabled);
     }),
-    item("Снимок экрана",this::mapSnapshotOptions),
-    item("Настройки",()->openCanvasPreferences(true)),item("Закрыть карту",this::onBackPressed));
+    WorkspaceUi.Item.heading("Информеры",null,this::display),
+    WorkspaceUi.Item.toggle("Координаты центра экрана",prefs.getBoolean("show_coordinates",true),
+      ()->setCenterReadoutVisible(!prefs.getBoolean("show_coordinates",true))),
+    item("Настройки координат центра",this::coordinateOptions),
+    item("Кеш / онлайн",this::onlineSettings),
+    item("Экран карты",this::screenOptions),
+    item("Управление масштабом",this::zoomOptions),
+    item("Долгое нажатие на карту",this::longPressOptions),
+    item("Вид координатных сеток",this::gridAppearance),
+    item("Единицы измерения",this::displayUnits),
+    item("Стиль статус-панелей",this::mapAppearance),
+    item("Уровень детализации",this::tileDetail),
+    item("Цель на карте",this::targetMenu),
+    WorkspaceUi.Item.toggle("Предварительная обработка треков",
+      prefs.getBoolean("preprocess_gpx_tracks",false),this::toggleTrackPreprocessing),
+    item("Проекты и файлы KML/KMZ",()->manager(true)),
+    item("Новый проект",this::newProject));
  }
  private void toggleMapInputLock() {
   if (!canLeave()) return;
@@ -257,15 +285,21 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
   for(int i=0;i<zoomButtons.getChildCount();i++)zoomButtons.getChildAt(i).setEnabled(!mapInputLocked);
   if(zoomSlider!=null)zoomSlider.setEnabled(!mapInputLocked);
  }
- private void optionsMenu(){
-  menu("Опции",item("Координаты центра экрана",this::coordinateOptions),
-    item("Кеш / онлайн",this::onlineSettings),item("Информеры",this::display),
-    item("Экран карты",this::screenOptions),item("Управление масштабом",this::zoomOptions),
-    item("Долгое нажатие на карту",this::longPressOptions),item("Вид координатных сеток",this::gridAppearance),
-    item("Единицы измерения",this::displayUnits),item("Стиль статус-панелей",this::mapAppearance),
-    item("Уровень детализации",this::tileDetail),item("Цель на карте",this::targetMenu),
-    WorkspaceUi.Item.toggle("Предварительная обработка треков",
-        getPreferences(0).getBoolean("preprocess_gpx_tracks",false),this::toggleTrackPreprocessing));
+ private void setCenterReadoutVisible(boolean visible){
+  getPreferences(0).edit().putBoolean("show_coordinates",visible).apply();
+  coordinates.setVisibility(visible?View.VISIBLE:View.GONE);
+ }
+ private void setPrimaryGridVisible(boolean visible){
+  getPreferences(0).edit().putBoolean("show_geographic_grid",visible).apply();
+  map.setGeographicGridVisible(visible);
+ }
+ private void setSecondaryGridVisible(boolean visible){
+  getPreferences(0).edit().putBoolean("show_secondary_grid",visible).apply();
+  map.setSecondaryGridVisible(visible);
+ }
+ private void setRadiusRulerVisible(boolean visible){
+  getPreferences(0).edit().putBoolean("show_radius_ruler",visible).apply();
+  map.setRadiusRulerVisible(visible);
  }
  private void longPressOptions(){WorkspaceUi.showDialog(this,longPressOptionsDialog());}
  private AlertDialog longPressOptionsDialog(){
@@ -770,9 +804,9 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
     WorkspaceUi.Item.heading("Информеры",null,null),
     WorkspaceUi.Item.toggle("Название карты",prefs.getBoolean("show_map_name",true),
       ()->setMapNameVisible(!prefs.getBoolean("show_map_name",true))),
-    WorkspaceUi.Item.toggle("Масштаб карты",scaleValue.getVisibility()==View.VISIBLE,
+    WorkspaceUi.Item.inlineToggle("Масштаб карты",scaleValue.getVisibility()==View.VISIBLE,
       ()->showScaleValue(scaleValue.getVisibility()!=View.VISIBLE)),
-    WorkspaceUi.Item.toggle("Масштабная линейка",mapScale.getVisibility()==View.VISIBLE,
+    WorkspaceUi.Item.inlineToggle("Масштабная линейка",mapScale.getVisibility()==View.VISIBLE,
       ()->setScaleBarVisible(mapScale.getVisibility()!=View.VISIBLE)));
   popup=WorkspaceUi.recordedDockMenu(this,(View)mapDock.getParent(),mapDock,"Карты",
     rows.toArray(new WorkspaceUi.Item[0]));
@@ -1173,26 +1207,27 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
      int visibility = visible ? View.VISIBLE : View.GONE;
      if(item==2){setScaleBarVisible(visible);return;}
      if(item==4){setMapNameVisible(visible);return;}
-     preferences.edit().putBoolean(keys[item], visible).apply();
      switch (item) {
       case 0:
-       coordinates.setVisibility(visibility);
+       setCenterReadoutVisible(visible);
        break;
       case 1:
+       preferences.edit().putBoolean(keys[item],visible).apply();
        zoomButtons.setVisibility(visibility);
        mapDock.layoutControls();
        break;
       case 3:
+       preferences.edit().putBoolean(keys[item],visible).apply();
        map.setLabelsVisible(visible);
        break;
       case 5:
-       map.setGeographicGridVisible(visible);
+       setPrimaryGridVisible(visible);
        break;
       case 6:
-       map.setSecondaryGridVisible(visible);
+       setSecondaryGridVisible(visible);
        break;
       case 7:
-       map.setRadiusRulerVisible(visible);
+       setRadiusRulerVisible(visible);
        break;
       default:
        throw new IllegalArgumentException("Unknown map display option " + item);

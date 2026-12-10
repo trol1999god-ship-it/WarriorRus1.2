@@ -165,13 +165,18 @@ public final class WorkspaceUi {
   final Boolean checked;
   private final Kind kind;
   private final String icon;
+  private final boolean dismissOnAction;
   public Item(String title,Runnable action){this(title,action,null,Kind.ACTION,null);}
   private Item(String title,Runnable action,Boolean checked,Kind kind,String icon){
+   this(title,action,checked,kind,icon,true);
+  }
+  private Item(String title,Runnable action,Boolean checked,Kind kind,String icon,boolean dismissOnAction){
    this.title=title;
    this.action=action;
    this.checked=checked;
    this.kind=kind;
    this.icon=icon;
+   this.dismissOnAction=dismissOnAction;
   }
   static Item withIcon(String title,String icon,Runnable action){
    return new Item(title,action,null,Kind.ACTION,icon);
@@ -183,6 +188,9 @@ public final class WorkspaceUi {
   static Item options(){return new Item("Опции",null,null,Kind.OPTIONS,"options");}
   static Item toggle(String title,boolean checked,Runnable action){
    return new Item(title,action,checked,Kind.ACTION,null);
+  }
+  static Item inlineToggle(String title,boolean checked,Runnable action){
+   return new Item(title,action,checked,Kind.ACTION,null,false);
   }
  }
 
@@ -200,7 +208,12 @@ public final class WorkspaceUi {
  }
 
  static PopupWindow recordedDockMenu(Activity a,View anchor,MapDock dock,String title,Item... items){
-  return buildMenu(a,anchor,dock,title,null,true,items);
+  return recordedDockMenu(a,anchor,dock,title,null,items);
+ }
+
+ static PopupWindow recordedDockMenu(Activity a,View anchor,MapDock dock,String title,Runnable onDismiss,
+                                     Item... items){
+  return buildMenu(a,anchor,dock,title,onDismiss,true,items);
  }
 
  private static Drawable menuIcon(Activity a,String name){
@@ -269,7 +282,7 @@ public final class WorkspaceUi {
    styleMenuRow(a,row,item,ink,recorded);
    group.addView(row,new LinearLayout.LayoutParams(-1,-2));
    if(item.action!=null)row.setOnClickListener(view->{
-    popup.dismiss();
+    if(item.dismissOnAction)popup.dismiss();
     item.action.run();
    });
   }

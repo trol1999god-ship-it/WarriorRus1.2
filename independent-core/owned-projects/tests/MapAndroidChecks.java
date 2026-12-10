@@ -7,7 +7,7 @@ public final class MapAndroidChecks extends Instrumentation {
  public void onCreate(Bundle a){super.onCreate(a);args=a;start();}
  void check(boolean ok,String name){if(!ok)throw new AssertionError(name);checks++;}
  Object call(Object object,String name,Class<?>[] types,Object...values)throws Exception{return object.getClass().getMethod(name,types).invoke(object,values);}
- public void onStart(){Bundle b=new Bundle();try{ClassLoader cl=getTargetContext().getClassLoader();codec=Class.forName("org.rabochaya.projects.KmlProject",true,cl);storeClass=Class.forName("org.rabochaya.projects.ProjectStore",true,cl);tilesClass=Class.forName("org.rabochaya.projects.OfflineTiles",true,cl);String mode=args.getString("mode","flow");Bundle status=new Bundle();status.putString("stream","START "+mode+"\n");sendStatus(0,status);if(mode.equals("acceptance")||mode.equals("acceptance-resume"))new AcceptanceChecks(this).run(mode.endsWith("resume"));else if(mode.equals("markerlifecycle"))new MarkerLifecycleChecks(this).run();else if(mode.equals("iconlibrary"))new MarkerLifecycleChecks(this).iconLibrary();else if(mode.equals("ozf2"))new OziChecks(this).ozf2();else if(mode.equals("ozidata"))oziObjects();else if(mode.equals("markerlifecyclereopen"))new MarkerLifecycleChecks(this).reopen();else if(mode.equals("mapfavorites"))mapFavorites();else if(mode.equals("maptargetmenu"))mapTargetMenu();else if(mode.equals("mapapplywarning"))new CompositionPresetChecks(this,new MapLayersChecks(this)).applyWarning();else if(mode.equals("maplayers")||mode.equals("maplayersreopen"))new MapLayersChecks(this).run(mode.endsWith("reopen"));else if(mode.equals("geometrycloseconfirm"))new GeometryCloseConfirmationChecks(this).run();else if(mode.equals("mappartconfirm"))new MapPartConfirmationChecks(this).run();else if(mode.equals("mapundorotation"))new MapUndoRotationChecks(this).run();else if(mode.equals("mapholeconfirm"))new MapHoleConfirmationChecks(this).run();else if(mode.equals("mapvertexconfirm"))new MapVertexConfirmationChecks(this).run();else if(mode.equals("geometrynewholeguards"))new NewHoleIntentChecks(this).run(true);else if(mode.equals("geometrynewhole"))new NewHoleIntentChecks(this).run(false);else if(mode.equals("vertexinsertion"))new VertexInsertionChecks(this).run();else if(mode.equals("geometryvertexconfirm"))new GeometryConfirmationChecks(this).run(false);else if(mode.equals("geometryholeconfirm"))new GeometryConfirmationChecks(this).run(true);else if(mode.equals("vertexscroll"))new VertexScrollChecks(this).run();else if(mode.equals("vertexrotation"))new VertexRotationChecks(this).run();else if(mode.equals("managerchooser"))new ManagerChooserChecks(this).run();else if(mode.equals("managerpasteconfirm"))new ManagerConfirmationChecks(this).run(true);else if(mode.equals("managerconfirm"))new ManagerConfirmationChecks(this).run(false);else if(mode.equals("managermove"))new ManagerMoveChecks(this).run();else if(mode.equals("managerforms"))new ManagerFormChecks(this).run();else if(mode.equals("managerrotation"))new ManagerRotationChecks(this).run();else if(mode.equals("managervisual"))new ManagerVisualChecks(this).run();else if(mode.equals("managercontext"))managerContext();else if(mode.equals("managercontextreopen"))managerContextReopen();else if(mode.equals("managerdescription"))managerDescription();else if(mode.equals("managerdescriptionreopen"))managerDescriptionReopen();else if(mode.equals("managerdates"))managerDates();else if(mode.equals("managerdatesreopen"))managerDatesReopen();else if(mode.equals("managervisibility"))managerVisibility();else if(mode.equals("managervisibilityreopen"))managerVisibilityReopen();else if(mode.equals("mapmenugroups"))mapMenuGroups();else if(mode.equals("mapscreenoptions"))mapScreenOptions();else if(mode.equals("mapsettingsoverview"))mapSettingsOverview();else if(mode.equals("explorerpaths"))explorerPaths();else if(mode.equals("explorerpanes"))explorerPanes();else if(mode.equals("managerfilters"))managerFilters();else if(mode.equals("managerfiltersreopen"))managerFiltersReopen();else if(mode.equals("objectformats"))formatsBeforeRestart();else if(mode.equals("objectformatsreopen"))formatsAfterRestart();else if(mode.equals("clipboard"))clipboardScreen();else if(mode.equals("clipboardreopen"))clipboardReopen();else if(mode.equals("objectmanager"))objectManager();else if(mode.equals("objectmanagerreopen"))objectManagerReopen();else if(mode.equals("geometrymap"))geometryMapScreen();else if(mode.equals("geometrymapreopen"))geometryMapReopen();else if(mode.equals("geometryedit"))geometryScreen();else if(mode.equals("geometrysplit"))geometrySplit();else if(mode.equals("gridstyle"))gridStyle();else if(mode.equals("mapcompass"))mapCompassSettings();else if(mode.equals("barometer"))barometerSettings();else if(mode.equals("displayunits"))displayUnits();else if(mode.equals("northreference"))northReference();else if(mode.equals("mapappearance"))mapAppearance();else if(mode.equals("maptwist"))mapTwist();else if(mode.equals("tiledetail"))tileDetail();else if(mode.equals("mapsnapshot"))mapSnapshot();else if(mode.equals("mappanel"))mapLayersPanel();else if(mode.equals("kmlexplorer"))kmlExplorer();else if(mode.equals("geometryungroup"))geometryUngroup();else if(mode.equals("coordinates"))coordinateScreen();else if(mode.equals("catalogscreen"))catalogScreen();else if(mode.equals("independence"))independence();else if(mode.equals("offlineformats"))offlineFormats();else if(mode.equals("svg"))new SvgChecks(this).run();else if(mode.equals("cacheexport"))cacheExport();else if(mode.equals("cachewrites"))cacheWrites();else if(mode.equals("binary"))binary();else if(mode.equals("liveproxy"))liveProxy();else if(mode.equals("live"))live();else if(mode.equals("catalog"))catalog();else if(mode.equals("online"))online();else if(mode.equals("onlinereopen"))onlineReopen();else if(mode.equals("launcher"))launcher();else if(mode.equals("flow"))flow();else if(mode.equals("editor"))editor();else if(mode.equals("stale"))stale();else if(mode.equals("videoprobe"))videoProbe();else if(mode.equals("drawing"))drawing();else if(mode.equals("drawingreopen"))drawingReopen();else if(mode.equals("media"))media();else if(mode.equals("mediareopen"))mediaReopen();else if(mode.equals("mediadelete"))mediaDelete();else if(mode.equals("reopen"))reopen();else if(mode.equals("delete"))delete();else throw new AssertionError("mode");capture(mode);b.putString("stream","PASS "+mode+": "+checks+" assertions\n");finish(Activity.RESULT_OK,b);}catch(Throwable t){StringWriter sw=new StringWriter();t.printStackTrace(new PrintWriter(sw));b.putString("stream","FAIL\n"+sw);finish(Activity.RESULT_CANCELED,b);}}
+ public void onStart(){Bundle b=new Bundle();try{ClassLoader cl=getTargetContext().getClassLoader();codec=Class.forName("org.rabochaya.projects.KmlProject",true,cl);storeClass=Class.forName("org.rabochaya.projects.ProjectStore",true,cl);tilesClass=Class.forName("org.rabochaya.projects.OfflineTiles",true,cl);String mode=args.getString("mode","flow");Bundle status=new Bundle();status.putString("stream","START "+mode+"\n");sendStatus(0,status);if(mode.equals("acceptance")||mode.equals("acceptance-resume"))new AcceptanceChecks(this).run(mode.endsWith("resume"));else if(mode.equals("markerlifecycle"))new MarkerLifecycleChecks(this).run();else if(mode.equals("iconlibrary"))new MarkerLifecycleChecks(this).iconLibrary();else if(mode.equals("ozf2"))new OziChecks(this).ozf2();else if(mode.equals("ozidata"))oziObjects();else if(mode.equals("markerlifecyclereopen"))new MarkerLifecycleChecks(this).reopen();else if(mode.equals("mapfavorites"))mapFavorites();else if(mode.equals("maptargetmenu"))mapTargetMenu();else if(mode.equals("mapapplywarning"))new CompositionPresetChecks(this,new MapLayersChecks(this)).applyWarning();else if(mode.equals("maplayers")||mode.equals("maplayersreopen"))new MapLayersChecks(this).run(mode.endsWith("reopen"));else if(mode.equals("geometrycloseconfirm"))new GeometryCloseConfirmationChecks(this).run();else if(mode.equals("mappartconfirm"))new MapPartConfirmationChecks(this).run();else if(mode.equals("mapundorotation"))new MapUndoRotationChecks(this).run();else if(mode.equals("mapholeconfirm"))new MapHoleConfirmationChecks(this).run();else if(mode.equals("mapvertexconfirm"))new MapVertexConfirmationChecks(this).run();else if(mode.equals("geometrynewholeguards"))new NewHoleIntentChecks(this).run(true);else if(mode.equals("geometrynewhole"))new NewHoleIntentChecks(this).run(false);else if(mode.equals("vertexinsertion"))new VertexInsertionChecks(this).run();else if(mode.equals("geometryvertexconfirm"))new GeometryConfirmationChecks(this).run(false);else if(mode.equals("geometryholeconfirm"))new GeometryConfirmationChecks(this).run(true);else if(mode.equals("vertexscroll"))new VertexScrollChecks(this).run();else if(mode.equals("vertexrotation"))new VertexRotationChecks(this).run();else if(mode.equals("managerchooser"))new ManagerChooserChecks(this).run();else if(mode.equals("managerpasteconfirm"))new ManagerConfirmationChecks(this).run(true);else if(mode.equals("managerconfirm"))new ManagerConfirmationChecks(this).run(false);else if(mode.equals("managermove"))new ManagerMoveChecks(this).run();else if(mode.equals("managerforms"))new ManagerFormChecks(this).run();else if(mode.equals("managerrotation"))new ManagerRotationChecks(this).run();else if(mode.equals("managervisual"))new ManagerVisualChecks(this).run();else if(mode.equals("managercontext"))managerContext();else if(mode.equals("managercontextreopen"))managerContextReopen();else if(mode.equals("managerdescription"))managerDescription();else if(mode.equals("managerdescriptionreopen"))managerDescriptionReopen();else if(mode.equals("managerdates"))managerDates();else if(mode.equals("managerdatesreopen"))managerDatesReopen();else if(mode.equals("managervisibility"))managerVisibility();else if(mode.equals("managervisibilityreopen"))managerVisibilityReopen();else if(mode.equals("mapmenugroups"))mapMenuGroups();else if(mode.equals("mapscreenoptions"))mapScreenOptions();else if(mode.equals("mapsettingsoverview"))mapSettingsOverview();else if(mode.equals("mainmapmenu"))mainMapMenu();else if(mode.equals("explorerpaths"))explorerPaths();else if(mode.equals("explorerpanes"))explorerPanes();else if(mode.equals("managerfilters"))managerFilters();else if(mode.equals("managerfiltersreopen"))managerFiltersReopen();else if(mode.equals("objectformats"))formatsBeforeRestart();else if(mode.equals("objectformatsreopen"))formatsAfterRestart();else if(mode.equals("clipboard"))clipboardScreen();else if(mode.equals("clipboardreopen"))clipboardReopen();else if(mode.equals("objectmanager"))objectManager();else if(mode.equals("objectmanagerreopen"))objectManagerReopen();else if(mode.equals("geometrymap"))geometryMapScreen();else if(mode.equals("geometrymapreopen"))geometryMapReopen();else if(mode.equals("geometryedit"))geometryScreen();else if(mode.equals("geometrysplit"))geometrySplit();else if(mode.equals("gridstyle"))gridStyle();else if(mode.equals("mapcompass"))mapCompassSettings();else if(mode.equals("barometer"))barometerSettings();else if(mode.equals("displayunits"))displayUnits();else if(mode.equals("northreference"))northReference();else if(mode.equals("mapappearance"))mapAppearance();else if(mode.equals("maptwist"))mapTwist();else if(mode.equals("tiledetail"))tileDetail();else if(mode.equals("mapsnapshot"))mapSnapshot();else if(mode.equals("mappanel"))mapLayersPanel();else if(mode.equals("kmlexplorer"))kmlExplorer();else if(mode.equals("geometryungroup"))geometryUngroup();else if(mode.equals("coordinates"))coordinateScreen();else if(mode.equals("catalogscreen"))catalogScreen();else if(mode.equals("independence"))independence();else if(mode.equals("offlineformats"))offlineFormats();else if(mode.equals("svg"))new SvgChecks(this).run();else if(mode.equals("cacheexport"))cacheExport();else if(mode.equals("cachewrites"))cacheWrites();else if(mode.equals("binary"))binary();else if(mode.equals("liveproxy"))liveProxy();else if(mode.equals("live"))live();else if(mode.equals("catalog"))catalog();else if(mode.equals("online"))online();else if(mode.equals("onlinereopen"))onlineReopen();else if(mode.equals("launcher"))launcher();else if(mode.equals("flow"))flow();else if(mode.equals("editor"))editor();else if(mode.equals("stale"))stale();else if(mode.equals("videoprobe"))videoProbe();else if(mode.equals("drawing"))drawing();else if(mode.equals("drawingreopen"))drawingReopen();else if(mode.equals("media"))media();else if(mode.equals("mediareopen"))mediaReopen();else if(mode.equals("mediadelete"))mediaDelete();else if(mode.equals("reopen"))reopen();else if(mode.equals("delete"))delete();else throw new AssertionError("mode");capture(mode);b.putString("stream","PASS "+mode+": "+checks+" assertions\n");finish(Activity.RESULT_OK,b);}catch(Throwable t){StringWriter sw=new StringWriter();t.printStackTrace(new PrintWriter(sw));b.putString("stream","FAIL\n"+sw);finish(Activity.RESULT_CANCELED,b);}}
  AccessibilityNodeInfo find(AccessibilityNodeInfo n,String text,boolean exact){if(n==null)return null;CharSequence s=n.getText();if(UiText.matches(s,n.getClassName(),text,exact,Locale.getDefault()))return n;for(int i=0;i<n.getChildCount();i++){AccessibilityNodeInfo r=find(n.getChild(i),text,exact);if(r!=null)return r;}return null;}
  AccessibilityNodeInfo waitText(String text)throws Exception{long end=System.currentTimeMillis()+45000;while(System.currentTimeMillis()<end){AccessibilityNodeInfo n=find(getUiAutomation().getRootInActiveWindow(),text,false);if(n!=null)return n;Thread.sleep(250);}reportActiveWindow(text);try{capture("missing-text");}catch(Exception ignored){}throw new AssertionError("UI missing "+text);}
  String diagnosticText(CharSequence text){if(text==null)return "null";String value=text.toString();return value.length()>200?value.substring(0,200)+"…":value;}
@@ -26,7 +26,7 @@ public final class MapAndroidChecks extends Instrumentation {
  void click(String text)throws Exception{if(find(getUiAutomation().getRootInActiveWindow(),text,false)==null){AccessibilityNodeInfo icon=findDescription(getUiAutomation().getRootInActiveWindow(),text);if(icon!=null){clickDescription(text);return;}if(text.equals("Создать")||text.equals("Все объекты"))clickDescription("Метки");else if(text.equals("Подложка")||text.equals("Кеш / онлайн")){
  if(!visibleText("Доступные карты"))clickDescription("Карты");
  click("Опции");
-}else if(text.equals("Компас"))clickDescription("Ориентирование");else if(text.equals("К списку")){clickDescription("Меню");text="Закрыть карту";}}for(int i=0;i<16&&!visibleText(text);i++){if(!scrollNode(getUiAutomation().getRootInActiveWindow(),i<8?AccessibilityNodeInfo.ACTION_SCROLL_FORWARD:AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD))break;Thread.sleep(300);}AccessibilityNodeInfo n=waitText(text),exact=find(getUiAutomation().getRootInActiveWindow(),text,true);if(exact!=null)n=exact;boolean accepted=false;for(int attempt=0;attempt<12;attempt++){if(n!=null&&n.refresh()&&n.isEnabled()&&n.isVisibleToUser()&&n.performAction(AccessibilityNodeInfo.ACTION_CLICK)){accepted=true;break;}waitForIdleSync();Thread.sleep(150);AccessibilityNodeInfo root=getUiAutomation().getRootInActiveWindow();n=find(root,text,true);if(n==null)n=find(root,text,false);}if(!accepted)capture("click-failure");check(accepted,"click "+text);Thread.sleep(600);}
+}else if(text.equals("Компас"))clickDescription("Ориентирование");else if(text.equals("К списку")){clickDescription("Меню");text="Выход";}}for(int i=0;i<16&&!visibleText(text);i++){if(!scrollNode(getUiAutomation().getRootInActiveWindow(),i<8?AccessibilityNodeInfo.ACTION_SCROLL_FORWARD:AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD))break;Thread.sleep(300);}AccessibilityNodeInfo n=waitText(text),exact=find(getUiAutomation().getRootInActiveWindow(),text,true);if(exact!=null)n=exact;boolean accepted=false;for(int attempt=0;attempt<12;attempt++){if(n!=null&&n.refresh()&&n.isEnabled()&&n.isVisibleToUser()&&n.performAction(AccessibilityNodeInfo.ACTION_CLICK)){accepted=true;break;}waitForIdleSync();Thread.sleep(150);AccessibilityNodeInfo root=getUiAutomation().getRootInActiveWindow();n=find(root,text,true);if(n==null)n=find(root,text,false);}if(!accepted)capture("click-failure");check(accepted,"click "+text);Thread.sleep(600);}
  File fixture()throws Exception{File f=new File(getTargetContext().getFilesDir(),"qa_map.kml");try(FileOutputStream out=new FileOutputStream(f)){out.write(XML.getBytes("UTF-8"));}return f;}
  File tiles(String name,boolean index,boolean raster)throws Exception{
   File f=new File(getTargetContext().getFilesDir(),name);if(f.exists())f.delete();SQLiteDatabase db=SQLiteDatabase.openOrCreateDatabase(f,null);db.execSQL("CREATE TABLE tiles(zoom_level INTEGER,tile_column INTEGER,tile_row INTEGER,tile_data BLOB)");if(index)db.execSQL("CREATE UNIQUE INDEX tile_index ON tiles(zoom_level,tile_column,tile_row)");db.beginTransaction();
@@ -621,12 +621,15 @@ public final class MapAndroidChecks extends Instrumentation {
    click("Опции");
    click("Масштабная линейка");
    check(!activity.getPreferences(0).getBoolean("show_scale_bar",true),"map scale bar switch uses the saved display preference");
+   check(visibleText("Масштабная линейка"),"scale bar switch leaves the expanded maps menu open");
+   sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK);
    clickDescription("Карты");click("Опции");
    android.view.accessibility.AccessibilityNodeInfo row=waitText("Масштабная линейка");
    check(row.isCheckable()&&!row.isChecked(),"expanded menu restores the scale bar state");
    click("Масштаб карты");
    check(activity.getPreferences(0).getBoolean("show_scale_value",false),"map scale value is independent");
-   clickDescription("Карты");click("Опции");click("Название карты");
+   check(visibleText("Масштаб карты"),"numeric scale switch leaves the expanded maps menu open");
+   click("Название карты");
    check(!activity.getPreferences(0).getBoolean("show_map_name",true),"map name switch updates the shared display setting");
    clickDescription("Карты");click("Опции");
    for(int move=0;move<4&&!visibleText("Информеры");move++){
@@ -1688,7 +1691,7 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
    check(awaitDescription("Масштаб карты: 10 км"),"scale bar visible before display change");
    Bitmap markerLabel=mapLabelCrop();
    try {
-    clickDescription("Меню");click("Информеры");
+    clickDescription("Меню");click("Опции");click("Информеры");
     click("Масштабная линейка");click("Названия меток");click("Закрыть");
     check(findDescription(getUiAutomation().getRootInActiveWindow(),"Масштаб карты: 10 км")==null,
       "hidden scale bar leaves the accessibility tree");
@@ -1710,7 +1713,7 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
     } finally {
      restoredHidden.recycle();
     }
-    clickDescription("Меню");click("Информеры");
+    clickDescription("Меню");click("Опции");click("Информеры");
     click("Масштабная линейка");click("Названия меток");click("Закрыть");
     check(awaitDescription("Масштаб карты: 10 км"),"scale bar returns without changing zoom");
     capture("display-controls-restored");
@@ -1755,7 +1758,7 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
    dragMapSurface(surface);
    check(!Arrays.equals(viewport,(double[])call(surface,"viewport",new Class[]{})),
      "unlocking restores pan gestures");
-   clickDescription("Меню");click("Информеры");click("Координатная сетка");click("Закрыть");
+   clickDescription("Меню");click("Опции");click("Информеры");click("Координатная сетка");click("Закрыть");
    check(panels.getBoolean("show_geographic_grid",false)!=before,"grid setting saved");
    final boolean[] different={false};
    final Method grid=surface.getClass().getDeclaredMethod("setGeographicGridVisible",boolean.class);
@@ -1784,11 +1787,11 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
   boolean[] before=new boolean[keys.length];
   for(int i=0;i<keys.length;i++)before[i]=panels.getBoolean(keys[i],false);
   try{
-   clickDescription("Меню");click("Информеры");
+   clickDescription("Меню");click("Опции");click("Информеры");
    for(String option:options)click(option);
    click("Закрыть");
    for(int i=0;i<options.length;i++)check(panels.getBoolean(keys[i],false)!=before[i],options[i]+" changes its display preference");
-   clickDescription("Меню");click("Ночной режим");
+   clickDescription("Меню");click("Опции");click("Ночной режим");
    check(panels.getBoolean(keys[2],false)!=before[2],"night raster setting changes independently");
    clickDescription("Меню");click("Опции");click("Экран карты");
    if(!before[3])click("Подтверждать выход");
@@ -1830,6 +1833,76 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
    }
   });
  }
+ void mainMapMenu()throws Exception{
+  Context context=getTargetContext();
+  Object store=storeClass.getConstructor(Context.class).newInstance(context);
+  long previous=context.getSharedPreferences("workspace-session",0).getLong("last_project",-1);
+  String[] keys={"show_geographic_grid","show_secondary_grid","show_radius_ruler","show_coordinates"};
+  String[] fields={"geographicGridVisible","secondaryGridVisible","radiusRulerVisible"};
+  Object[] before=new Object[keys.length];
+  SharedPreferences prefs=null;
+  long id=-1;
+  try{
+   Object fixture=codec.getMethod("parse",byte[].class).invoke(null,(Object)XML.getBytes("UTF-8"));
+   id=(Long)call(store,"insert",new Class[]{codec,String.class},fixture,"QA_MAIN_MENU");
+   new MapLayersChecks(this).main(id);
+   acknowledgeImmersiveEducation();
+   prefs=activity.getPreferences(0);
+   for(int i=0;i<keys.length;i++)before[i]=prefs.getAll().get(keys[i]);
+   Object surface=map();
+   double[] camera=(double[])call(surface,"viewport",new Class[]{});
+   Field center=activity.getClass().getDeclaredField("coordinates");
+   center.setAccessible(true);
+   android.view.View readout=(android.view.View)center.get(activity);
+
+   clickDescription("Меню");
+   check(find(getUiAutomation().getRootInActiveWindow(),"Круговая масштабная линейка",true)==null,
+     "compact menu hides the map option rows");
+   mapEvidence("main-menu-compact","after","Меню","compact menu docks above the map controls");
+   click("Опции");
+   String[] toggles={"Координатная сетка: WGS 84 · градусы","Координатная сетка: UTM · WGS 84",
+     "Круговая масштабная линейка"};
+   for(int i=0;i<toggles.length;i++){
+    boolean was=prefs.getBoolean(keys[i],false);
+    click(toggles[i]);
+    check(prefs.getBoolean(keys[i],false)!=was,"selection updates "+keys[i]);
+    Field flag=surface.getClass().getDeclaredField(fields[i]);
+    flag.setAccessible(true);
+    check(flag.getBoolean(surface)==!was,"open map shows the new state from "+keys[i]);
+    check(visibleText(toggles[i]),"option stays available after applying "+keys[i]);
+   }
+   mapEvidence("main-menu-expanded","after","Круговая масштабная линейка","grid and radius switches remain open");
+   boolean wasVisible=readout.getVisibility()==android.view.View.VISIBLE;
+   click("Координаты центра экрана");
+   stableMainMap();
+   check((readout.getVisibility()==android.view.View.VISIBLE)!=wasVisible,"informers switch updates the real center readout");
+   mapEvidence("main-menu-readout-hidden","after","Координаты центра экрана","switch closes the menu and updates the HUD");
+   clickDescription("Меню");click("Опции");click("Координаты центра экрана");
+   stableMainMap();
+   check((readout.getVisibility()==android.view.View.VISIBLE)==wasVisible,"reopening restores the readout using the same switch");
+   clickDescription("Меню");click("Опции");
+   click("Экран карты");waitText("Режим погружения");click("Закрыть");
+   stableMainMap();
+   check(Arrays.equals(camera,(double[])call(surface,"viewport",new Class[]{})),"settings and popup preserve the viewport");
+   mapEvidence("main-menu-return","after","Закрыть","technical settings close back to the same map");
+  }finally{
+   if(prefs!=null){
+    SharedPreferences.Editor restore=prefs.edit();
+    for(int i=0;i<keys.length;i++){
+     if(before[i] instanceof Boolean)restore.putBoolean(keys[i],(Boolean)before[i]);else restore.remove(keys[i]);
+    }
+    restore.commit();
+   }
+   if(activity!=null){Activity owner=activity;runOnMainSync(owner::finish);}
+   if(id>0){
+    call(store,"remove",new Class[]{long.class},id);
+    staticCall("LocalMapActivity","cleanupDeletedProject",new Class[]{Context.class,long.class},context,id);
+   }
+   call(store,"close",new Class[]{});
+   context.getSharedPreferences("workspace-session",0).edit().putLong("last_project",previous).commit();
+  }
+ }
+
  void mapSettingsOverview()throws Exception{
   Context context=getTargetContext();
   Object store=storeClass.getConstructor(Context.class).newInstance(context);
@@ -2507,7 +2580,7 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
    click("До цели от центра");click("Убрать цель");stableMainMap();
    check(!prefs.contains(targetKey),"existing remove-target action returns to the original state");
 
-   clickDescription("Меню");waitText("Проекты и файлы KML/KMZ");
+   clickDescription("Меню");waitText("Скрыть кнопки меню");
    android.widget.PopupWindow mainPopup=(android.widget.PopupWindow)popupField.get(owner);
    Field dockField=owner.getClass().getDeclaredField("mapDock");dockField.setAccessible(true);
    android.view.View dock=(android.view.View)dockField.get(owner);
@@ -2596,7 +2669,7 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
   Map<String,?> previous=online.getAll();
   boolean previousName=mapPrefs.getBoolean("show_map_name",true);
   try{
-   clickDescription("Меню");click("Информеры");click("Название карты");click("Закрыть");
+   clickDescription("Меню");click("Опции");click("Информеры");click("Название карты");click("Закрыть");
    check(find(getUiAutomation().getRootInActiveWindow(),"Обзорная карта",false)==null,"map title can be hidden independently");
    waitText("видимых объектов");
 
@@ -2948,12 +3021,13 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
   }
  }
  void referenceWorkspaceActions(Context context)throws Exception{
-  clickDescription("Меню");click("Опции");click("Координаты центра экрана");
+  clickDescription("Меню");click("Опции");click("Настройки координат центра");
   waitText("Формат местоположения");
   waitText("Доп. формат местоположения");
   click("Отмена");stableMainMap();
 
   clickDescription("Карты");click("Опции");click("Масштаб карты");
+  sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK);
   Field scaleField=activity.getClass().getDeclaredField("scaleValue");
   scaleField.setAccessible(true);
   android.widget.TextView scale=(android.widget.TextView)scaleField.get(activity);
@@ -2963,6 +3037,7 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
   setViewport(viewport[0],viewport[1],viewport[2]+1);
   check(!before.contentEquals(scale.getText()),"numeric map scale tracks zoom");
   clickDescription("Карты");click("Опции");click("Масштаб карты");
+  sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK);
   check(!scale.isShown(),"numeric map scale can be hidden independently");
 
   clickDescription("Метки");click("Метки на экране");click("QA_MAP_POINT");
@@ -3055,7 +3130,7 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
    clickDescription("Свернуть / развернуть инструменты");
    check(findDescription(getUiAutomation().getRootInActiveWindow(),"Меню")!=null,"disclosure restores the menu button");
    capture("workspace-overlay");
-   dockDestination("menu","Меню","Проекты и файлы KML/KMZ");
+   dockDestination("menu","Меню","Скрыть кнопки меню");
    dockDestination("maps","Карты","Карты на экране");
    dockDestination("orientation","Ориентирование","Перейти к координатам");
    dockDestination("files","Файловый менеджер","Работа в формате файлового менеджера");
