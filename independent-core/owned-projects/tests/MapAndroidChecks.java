@@ -1874,10 +1874,14 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
    mapEvidence("main-menu-expanded","after","Круговая масштабная линейка","grid and radius switches remain open");
    boolean wasVisible=readout.getVisibility()==android.view.View.VISIBLE;
    click("Координаты центра экрана");
-   stableMainMap();
+   check(visibleText("Координаты центра экрана"),"changing the center readout leaves the menu open");
    check((readout.getVisibility()==android.view.View.VISIBLE)!=wasVisible,"informers switch updates the real center readout");
-   mapEvidence("main-menu-readout-hidden","after","Координаты центра экрана","switch closes the menu and updates the HUD");
+   mapEvidence("main-menu-readout-hidden","after","Координаты центра экрана","the HUD changes while the menu stays open");
+   sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK);
+   stableMainMap();
+   check((readout.getVisibility()==android.view.View.VISIBLE)!=wasVisible,"closing the menu keeps the selected readout state");
    clickDescription("Меню");click("Опции");click("Координаты центра экрана");
+   sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK);
    stableMainMap();
    check((readout.getVisibility()==android.view.View.VISIBLE)==wasVisible,"reopening restores the readout using the same switch");
    clickDescription("Меню");click("Опции");

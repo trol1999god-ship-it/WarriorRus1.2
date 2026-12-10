@@ -250,7 +250,7 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
      map.setNightRaster(enabled);
     }),
     WorkspaceUi.Item.heading("Информеры",null,this::display),
-    WorkspaceUi.Item.toggle("Координаты центра экрана",prefs.getBoolean("show_coordinates",true),
+    WorkspaceUi.Item.inlineToggle("Координаты центра экрана",prefs.getBoolean("show_coordinates",true),
       ()->setCenterReadoutVisible(!prefs.getBoolean("show_coordinates",true))),
     item("Настройки координат центра",this::coordinateOptions),
     item("Кеш / онлайн",this::onlineSettings),
