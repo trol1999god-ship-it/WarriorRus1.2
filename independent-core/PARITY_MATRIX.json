@@ -1344,45 +1344,51 @@
       "id": "MENU-01",
       "screen": "Меню",
       "function": "Доступные действия, переходы, долгое нажатие",
-      "reference_behavior": "Состав и последовательность эталона недоступны.",
-      "current_behavior": "Фактические переходы «Меню», «Карты», «Метки», «Файловый менеджер», «Ориентирование» и поиск проверены. Открытое меню перестраивается при сужении окна и располагается над кнопками.",
+      "reference_behavior": "Записи 032945, 033008 и 035627 показывают свёрнутое и раскрытое меню, изменение сеток, линейки, координат центра и двух информеров масштаба.",
+      "current_behavior": "Опции раскрываются внутри главного меню. Сетки, круговая линейка и табло координат меняются при открытой панели. В меню карт раздельно включаются масштаб и линейка.",
       "evidence_source": [
-        "Кадры, XML и журнал нажатий",
-        "https://chatgpt.com/library?file_id=libfile_b81ff868c1f88191a17fcd904a9414ac&account_id=personal"
+        "Screen_Recording_20261210_032945_   .mp4, 00:14–00:28",
+        "Screen_Recording_20261210_033008_   .mp4, 00:03–00:08",
+        "Screen_Recording_20261210_035627_   .mp4, 00:04–00:16",
+        "https://github.com/trol1999god-ship-it/WarriorRus1.2/actions/runs/48464963643",
+        "https://github.com/trol1999god-ship-it/WarriorRus1.2/actions/runs/48471843833"
       ],
-      "visual_difference": "Сверка меню заблокирована.",
-      "functional_difference": "Полное соответствие действий неизвестно.",
+      "visual_difference": "Различаются название версии, иконки строк, оформление переключателей, дополнительные части меню, формат координат и параметры окна.",
+      "functional_difference": "Открыты «Ещё…», назначение пользовательской кнопки, рабочая область, правые кнопки параметров и остальные ветки по записям.",
       "priority": "P0",
-      "status": "BLOCKED",
-      "fixing_commit": null,
-      "retest": "API 23 — launcher 183, coordinates 51, maplayers 342, maplayersreopen 78. API 35 — launcher 183, coordinates 51, maplayers 343, maplayersreopen 78.",
+      "status": "MISMATCH",
+      "fixing_commit": "7744bcb831aec62c94f7de3eabff7222fc6b9f82",
+      "retest": "CI #380: на API 23 и 35 прошли mainmapmenu (30), mapsettingsoverview (36), mapmenugroups (36). CI #381: по 32 проверки на API 23/35, включая изменение координат при открытом меню.",
       "qa_verification": {
         "status": "DYNAMIC_VERIFIED",
-        "scope": "Утверждения launcher подтверждают переходы и открытие найденного объекта.",
-        "evidence": "https://chatgpt.com/library?file_id=libfile_b81ff868c1f88191a17fcd904a9414ac&account_id=personal"
+        "scope": "Проверки этапа раскрытия главного меню и переключения масштабов в меню карт.",
+        "evidence": "https://github.com/trol1999god-ship-it/WarriorRus1.2/actions/runs/48464963643"
       },
       "reference_parity": {
-        "status": "BLOCKED",
-        "scope": "Набор и порядок пунктов, переходы и долгие нажатия эталона недоступны."
+        "status": "MISMATCH",
+        "scope": "Сверены раскрытие и действия перенесённых флажков. Точное совпадение оформления и остальных переходов открыто."
       }
     },
     {
       "id": "LAYERS-01",
       "screen": "Карты и слои",
       "function": "Каталог, слои, кеш, порядок, прозрачность и офлайн-карты",
-      "reference_behavior": "Порядок, исходные источники, форматы и области проверяются в эталоне.",
-      "current_behavior": "Проверены выбор источников из каталога, видимость, непрозрачность, порядок, возврат на локальный MBTiles и восстановление после force-stop. При сбое DNS встроенные слои ESRI используют второй адрес того же сервиса. 43 из 54 разовых проб дали растровый тайл. Для 12 слоёв ESRI байты совпали на двух хостах.",
+      "reference_behavior": "В записях 033415–033634 показаны каталог, высоты, плавающая панель «Карты на экране» справа, изменение непрозрачности и загрузка участка.",
+      "current_behavior": "Проверены выбор источников из каталога, видимость, непрозрачность, порядок, возврат на локальный MBTiles и восстановление после force-stop. При сбое DNS встроенные слои ESRI используют второй адрес того же сервиса. 43 из 54 разовых проб дали растровый тайл. Для 12 слоёв ESRI байты совпали на двух хостах. «Карты на экране» занимают правую половину горизонтального окна или нижнюю панель в вертикальном.",
       "evidence_source": [
         "maplayers, maplayersreopen, кадры, XML и журнал",
         "https://chatgpt.com/library?file_id=libfile_b81ff868c1f88191a17fcd904a9414ac&account_id=personal",
-        "https://github.com/trol1999god-ship-it/WarriorRus1.2/actions/runs/44955719634"
+        "https://github.com/trol1999god-ship-it/WarriorRus1.2/actions/runs/44955719634",
+        "Screen_Recording_20261210_033415_   .mp4, 00:25.2",
+        "mappanel, API 23 и 35",
+        "https://github.com/trol1999god-ship-it/WarriorRus1.2/actions/runs/48472425523"
       ],
-      "visual_difference": "Парный снимок менеджера слоёв v26.1 отсутствует.",
-      "functional_difference": "Композиция QA проверена на синтетических источниках и локальном растре. Реакция менеджера эталона закрыта.",
+      "visual_difference": "Сверено размещение карты и панели в горизонтальном окне. Сохранены кадры при разных данных и параметрах окна. Точное оформление карточек, ручек и параметров непрозрачности открыто.",
+      "functional_difference": "Композиция QA проверена на синтетических источниках и локальном растре. Реакция менеджера эталона закрыта. Непрозрачность при открытой нижней панели и перетаскивание слоёв по видео открыты.",
       "priority": "P1",
       "status": "DYNAMIC_VERIFIED",
-      "fixing_commit": "53419cc00ec53bbe12898b56d97cc2bc5174e667",
-      "retest": "API 23 — launcher 183, coordinates 51, maplayers 342, maplayersreopen 78. API 35 — launcher 183, coordinates 51, maplayers 343, maplayersreopen 78.",
+      "fixing_commit": "3d8bf0fffaa3081607a7242dca9b10adb3ca686e",
+      "retest": "CI #382: mappanel, по 44 проверки на API 23 (320×640) и API 35 (900×720).",
       "qa_verification": {
         "status": "DYNAMIC_VERIFIED",
         "scope": "Проверены выбор источников из каталога, видимость, непрозрачность, порядок, возврат на локальный MBTiles и восстановление после force-stop.",
