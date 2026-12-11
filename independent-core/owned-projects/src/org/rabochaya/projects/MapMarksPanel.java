@@ -29,6 +29,7 @@ final class MapMarksPanel extends LinearLayout {
   void close();
   boolean hidden(KmlProject.Feature feature);
   void toggle(KmlProject.Feature feature);
+  void showAll();
   void hideAll();
   void center(KmlProject.Feature feature);
   void details(KmlProject.Feature feature);
@@ -123,15 +124,12 @@ final class MapMarksPanel extends LinearLayout {
   items.setPadding(dp(16),0,dp(16),0);
   AlertDialog dialog=WorkspaceUi.recordedSettingsDialog(owner,
     WorkspaceUi.recordedSettingsBuilder(owner).setTitle("Метки").setView(items).setNegativeButton("Отмена",null));
-  TextView hide=label("Скрыть все",16,INK);
-  hide.setMinHeight(dp(48));
-  hide.setGravity(Gravity.CENTER_VERTICAL);
-  android.graphics.drawable.Drawable eye=MapHud.controlIcon(owner,"eye_off");
-  eye.setBounds(0,0,dp(23),dp(23));
-  hide.setCompoundDrawables(eye,null,null,null);
-  hide.setCompoundDrawablePadding(dp(12));
-  hide.setOnClickListener(v->{actions.hideAll();adapter.notifyDataSetChanged();dialog.dismiss();});
-  items.addView(hide,new LayoutParams(-1,-2));
+  groupAction(items,dialog,"Убрать все","clear_marks",this::confirmClear);
+  TextView visibility=label("ПОКАЗАТЬ",12,INK);
+  visibility.setPadding(0,dp(6),0,0);
+  items.addView(visibility,new LayoutParams(-1,-2));
+  groupAction(items,dialog,"Показать все","eye",()->{actions.showAll();adapter.notifyDataSetChanged();});
+  groupAction(items,dialog,"Скрыть все","eye_off",()->{actions.hideAll();adapter.notifyDataSetChanged();});
   TextView heading=label("СОРТИРОВАТЬ ПО…",12,INK);
   heading.setPadding(0,dp(6),0,0);
   items.addView(heading,new LayoutParams(-1,-2));
@@ -146,6 +144,18 @@ final class MapMarksPanel extends LinearLayout {
    items.addView(order,new LayoutParams(-1,-2));
   }
   WorkspaceUi.showDialog(owner,dialog);
+ }
+
+ private void groupAction(LinearLayout list,AlertDialog dialog,String text,String glyph,Runnable action){
+  TextView row=label(text,16,INK);
+  row.setMinHeight(dp(48));
+  row.setGravity(Gravity.CENTER_VERTICAL);
+  android.graphics.drawable.Drawable icon=MapHud.controlIcon(owner,glyph);
+  icon.setBounds(0,0,dp(23),dp(23));
+  row.setCompoundDrawables(icon,null,null,null);
+  row.setCompoundDrawablePadding(dp(12));
+  row.setOnClickListener(v->{dialog.dismiss();action.run();});
+  list.addView(row,new LayoutParams(-1,-2));
  }
 
  private void changeNameOrder(boolean reverse){

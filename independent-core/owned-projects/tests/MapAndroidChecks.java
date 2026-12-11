@@ -2530,9 +2530,9 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
    check(area.top<route.top,"group menu applies the same name sort in the existing panel");
    clickDescription("Меню меток");click("Скрыть все");waitText("3 элем.");
    check(((List)drawn.get(viewport)).isEmpty(),"bulk hide keeps all rows while hiding their map geometry");
-   for(String name:new String[]{"QA_MAP_AREA","QA_MAP_POINT","QA_MAP_ROUTE"})clickDescription("Показать · "+name);
-   check(((List)drawn.get(viewport)).size()==3,"individually showing hidden marks restores the map");
-   clickDescription("Убрать все");waitText("Вы уверены?");
+   clickDescription("Меню меток");click("Показать все");waitText("3 элем.");
+   check(((List)drawn.get(viewport)).size()==3,"bulk show restores all marks in the panel");
+   clickDescription("Меню меток");click("Убрать все");waitText("Вы уверены?");
    mapEvidence("onscreen-marks-clear","after","Убрать все","confirmation before removing marks from the map display");
    click("Нет");waitText("3 элем.");
    check(((List)drawn.get(viewport)).size()==3,"cancellation keeps the displayed marks");
