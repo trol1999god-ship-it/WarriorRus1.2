@@ -2652,13 +2652,28 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
    mapEvidence("onscreen-layers","after","Карты на экране",side?"layers dock beside the map":"layers dock below the map");
 
    clickDescription("Меню слоя · ESRI — улицы");waitText("Убрать");
+   runOnMainSync(()->{
+    android.view.View menu=activeDialogRoot();
+    for(String label:Arrays.asList("Детали","Убрать","Переместить вверх","Непрозрачность","Отмена")){
+     ArrayList<android.view.View> matches=new ArrayList<>();
+     menu.findViewsWithText(matches,label,android.view.View.FIND_VIEWS_WITH_TEXT);
+     boolean icon=false;
+     for(android.view.View view:matches){
+      if(view instanceof android.widget.TextView){
+       android.widget.TextView text=(android.widget.TextView)view;
+       if(label.equalsIgnoreCase(text.getText().toString())&&text.getCompoundDrawables()[0]!=null)icon=true;
+      }
+     }
+     check(icon,"layer menu label has its own icon: "+label);
+    }
+   });
    mapEvidence("onscreen-layer-menu","after","ESRI — улицы","selected layer menu is above the map panel");
    click("Отмена");waitText("Карты на экране");
    check(Arrays.equals(original,layers.encoded(layers.f(layers.stored(id),"composition"))),
      "closing the layer menu leaves the exact stack intact");
 
    String opacityTitle="Непрозрачность · ESRI — улицы";
-   clickDescription(opacityTitle);waitText(opacityTitle);
+   clickDescription("Меню слоя · ESRI — улицы");click("Непрозрачность");waitText(opacityTitle);
    android.widget.SeekBar preview=layers.seek((android.view.View)editorField("layersPanel"));
    check(preview!=null&&baseline==map()&&baseline.getWidth()==fullWidth&&!visibleText("Карты на экране"),
      "opacity uses the full width under the same map");

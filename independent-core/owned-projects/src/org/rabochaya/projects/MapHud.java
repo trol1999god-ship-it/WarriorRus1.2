@@ -173,6 +173,36 @@ final class MapHud {
      canvas.drawLine(6,6,18,18,paint);
      canvas.drawLine(6,18,18,6,paint);
      break;
+    case "layer_details":
+     paint.setStyle(Paint.Style.FILL);
+     paint.setColor(0xffe9eef0);
+     outline(canvas,6,3,14,3,19,8,19,21,6,21,6,3);
+     paint.setStyle(Paint.Style.STROKE);
+     paint.setColor(0xff82aec8);
+     outline(canvas,14,3,14,8,19,8);
+     canvas.drawLine(9,12,16,12,paint);
+     canvas.drawLine(9,16,16,16,paint);
+     break;
+    case "layer_move_first":
+    case "layer_move_up":
+    case "layer_move_down":
+    case "layer_move_last":
+     if("layer_move_down".equals(name)||"layer_move_last".equals(name))canvas.rotate(180,12,12);
+     paint.setColor(0xff73b788);
+     paint.setStyle(Paint.Style.FILL);
+     outline(canvas,12,4,20,12,15,12,15,20,9,20,9,12,4,12,12,4);
+     paint.setStyle(Paint.Style.STROKE);
+     if("layer_move_first".equals(name)||"layer_move_last".equals(name))canvas.drawLine(5,2,19,2,paint);
+     break;
+    case "layer_info":
+     paint.setStyle(Paint.Style.FILL);
+     paint.setColor(0xff4a9bcc);
+     canvas.drawCircle(12,12,8,paint);
+     paint.setColor(0xffedf1e8);
+     canvas.drawCircle(12,8,1,paint);
+     paint.setStyle(Paint.Style.STROKE);
+     canvas.drawLine(12,11,12,16,paint);
+     break;
     case "mark_line":
      paint.setColor(0xffdabd61);
      outline(canvas,3,18,8,7,15,14,21,5);

@@ -12,6 +12,7 @@ import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.LayerDrawable;
 import android.view.Gravity;
 import android.view.View;
+import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.FrameLayout;
 import android.widget.ImageButton;
@@ -81,7 +82,7 @@ final class MapLayersPanel extends LinearLayout {
   MapHud.insetButton(owner,manager,5,11);
   header.addView(manager,new LayoutParams(dp(40),dp(36)));
   header.addView(control("bookmark",FAVORITES,actions::favorites),new LayoutParams(dp(36),dp(36)));
-  button(header,"×","Закрыть панель карт",0xff8d2c20,actions::close);
+  header.addView(control("close","Закрыть панель карт",actions::close),new LayoutParams(dp(36),dp(36)));
   addView(header,new LayoutParams(-1,-2));
 
   scroll=new ScrollView(owner);
@@ -125,20 +126,6 @@ final class MapLayersPanel extends LinearLayout {
   text.setTypeface(WorkspaceUi.font(owner));
   text.setTextColor(color);
   return text;
- }
-
- private void button(LinearLayout row,String glyph,String description,int color,Runnable action){
-  Button button=new Button(owner);
-  button.setText(glyph);
-  button.setTextColor(color);
-  button.setTextSize(20);
-  button.setContentDescription(description);
-  button.setMinWidth(0);
-  button.setMinimumWidth(0);
-  button.setPadding(0,0,0,0);
-  button.setBackgroundColor(Color.TRANSPARENT);
-  button.setOnClickListener(v->action.run());
-  row.addView(button,new LayoutParams(dp(36),dp(36)));
  }
 
  private String name(MapComposition.Layer layer){
@@ -213,49 +200,69 @@ final class MapLayersPanel extends LinearLayout {
  }
 
  private void layerMenu(MapComposition.Layer layer,int index){
-  AlertDialog.Builder builder=new AlertDialog.Builder(owner,android.R.style.Theme_Material_Dialog_Alert);
+  AlertDialog.Builder builder=WorkspaceUi.recordedSettingsBuilder(owner);
   LinearLayout list=new LinearLayout(builder.getContext());
   list.setOrientation(VERTICAL);
   ScrollView scroll=new ScrollView(builder.getContext());
   scroll.addView(list,new android.widget.FrameLayout.LayoutParams(-1,-2));
-  AlertDialog dialog=builder.setTitle(name(layer)).setView(scroll).setNegativeButton("Отмена",null).create();
-  action(list,dialog,"Детали",()->actions.manage(layer.id));
+  AlertDialog dialog=WorkspaceUi.recordedSettingsDialog(owner,
+    builder.setTitle(name(layer)).setView(scroll).setNegativeButton("Отмена",null));
+  action(list,dialog,"Детали","layer_details",()->actions.manage(layer.id));
   if(editable){
    section(list,"Упорядочить");
-   action(list,dialog,"Убрать",()->actions.save(composition.remove(layer.id)));
+   action(list,dialog,"Убрать","close",()->actions.save(composition.remove(layer.id)));
    int top=composition.layers.size()-1;
-   if(index+1<top)action(list,dialog,"Переместить в начало списка",()->actions.save(composition.move(layer.id,top)));
-   if(index<top)action(list,dialog,"Переместить вверх",()->actions.save(composition.move(layer.id,index+1)));
-   if(index>0)action(list,dialog,"Переместить вниз",()->actions.save(composition.move(layer.id,index-1)));
-   if(index>1)action(list,dialog,"Переместить в конец списка",()->actions.save(composition.move(layer.id,0)));
+   if(index+1<top)action(list,dialog,"Переместить в начало списка","layer_move_first",()->actions.save(composition.move(layer.id,top)));
+   if(index<top)action(list,dialog,"Переместить вверх","layer_move_up",()->actions.save(composition.move(layer.id,index+1)));
+   if(index>0)action(list,dialog,"Переместить вниз","layer_move_down",()->actions.save(composition.move(layer.id,index-1)));
+   if(index>1)action(list,dialog,"Переместить в конец списка","layer_move_last",()->actions.save(composition.move(layer.id,0)));
    section(list,"Изменить");
    TextView hint=label("Для сохранения изменений создайте/обновите избранную карту или набор карт.",
      13,0xffe6ebdf);
-   hint.setPadding(dp(20),dp(4),dp(20),dp(4));
+   hint.setPadding(dp(26),dp(4),dp(16),dp(4));
+   hint.setCompoundDrawables(menuIcon("layer_info",16),null,null,null);
+   hint.setCompoundDrawablePadding(dp(4));
    list.addView(hint,new LayoutParams(-1,-2));
-   action(list,dialog,"Непрозрачность",()->opacity(layer));
+   action(list,dialog,"Непрозрачность","opacity",()->opacity(layer));
   }
   WorkspaceUi.showDialog(owner,dialog);
-  GradientDrawable panel=new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-    new int[]{0xff35402b,0xff222b1c});
-  panel.setCornerRadius(dp(8));
-  panel.setStroke(dp(1),0xff444f39);
-  dialog.getWindow().setBackgroundDrawable(new android.graphics.drawable.InsetDrawable(panel,dp(16)));
+  View decor=owner.getWindow().getDecorView();
+  if(decor.getWidth()>decor.getHeight()){
+   dialog.getWindow().setLayout(decor.getWidth()*2/3+dp(32),ViewGroup.LayoutParams.WRAP_CONTENT);
+  }
+  Button cancel=dialog.getButton(AlertDialog.BUTTON_NEGATIVE);
+  cancel.setCompoundDrawables(menuIcon("close",16),null,null,null);
+  cancel.setCompoundDrawablePadding(dp(4));
  }
 
- private void action(LinearLayout list,AlertDialog dialog,String text,Runnable action){
+ private void action(LinearLayout list,AlertDialog dialog,String text,String glyph,Runnable action){
   TextView row=label(text,16,0xffedf1e8);
   row.setGravity(Gravity.CENTER_VERTICAL);
   row.setMinHeight(dp(48));
-  row.setPadding(dp(18),0,dp(18),0);
+  row.setPadding(dp(16),0,dp(16),0);
+  row.setCompoundDrawables(menuIcon(glyph,23),null,null,null);
+  row.setCompoundDrawablePadding(dp(12));
   row.setOnClickListener(v->{dialog.dismiss();action.run();});
   list.addView(row,new LayoutParams(-1,-2));
  }
 
+ private Drawable menuIcon(String glyph,int size){
+  Drawable icon=MapHud.controlIcon(owner,glyph);
+  icon.setBounds(0,0,dp(size),dp(size));
+  return icon;
+ }
+
  private void section(LinearLayout list,String text){
-  TextView title=label(text.toUpperCase(java.util.Locale.ROOT),12,0xffe6ebdf);
-  title.setPadding(dp(12),dp(7),dp(12),0);
-  list.addView(title,new LayoutParams(-1,-2));
+  LinearLayout row=new LinearLayout(owner);
+  row.setGravity(Gravity.CENTER_VERTICAL);
+  row.setPadding(dp(6),dp(6),dp(6),0);
+  row.addView(label(text.toUpperCase(java.util.Locale.ROOT),12,0xffe6ebdf),new LayoutParams(-2,-2));
+  View line=new View(owner);
+  line.setBackgroundColor(0xff46513b);
+  LayoutParams position=new LayoutParams(0,dp(1),1);
+  position.leftMargin=dp(6);
+  row.addView(line,position);
+  list.addView(row,new LayoutParams(-1,-2));
  }
 
  private void opacity(MapComposition.Layer layer){
