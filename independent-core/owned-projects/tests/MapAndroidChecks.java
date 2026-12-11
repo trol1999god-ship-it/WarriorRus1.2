@@ -2564,9 +2564,10 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
    clickDescription("Меню меток");click("Убрать все");waitText("Вы уверены?");
    runOnMainSync(()->{
     android.view.View dialog=activeDialogRoot();
-    for(int id:new int[]{android.R.id.button2,android.R.id.button1}){
-     android.widget.Button choice=dialog.findViewById(id);
-     check(choice!=null&&choice.getCompoundDrawables()[0]!=null,"clear marks confirmation choice has an icon");
+    for(int buttonId:new int[]{android.R.id.button2,android.R.id.button1}){
+     android.view.View choice=dialog.findViewById(buttonId);
+     check(choice instanceof android.widget.Button&&((android.widget.Button)choice).getCompoundDrawables()[0]!=null,
+       "clear marks confirmation choice has an icon");
     }
    });
    mapEvidence("onscreen-marks-clear","after","Убрать все","confirmation before removing marks from the map display");
