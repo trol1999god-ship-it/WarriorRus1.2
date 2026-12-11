@@ -1414,14 +1414,17 @@
         "markerlifecyclereopen",
         "https://github.com/trol1999god-ship-it/WarriorRus1.2/actions/runs/44917814738",
         "https://github.com/trol1999god-ship-it/WarriorRus1.2/actions/runs/48816702221/artifacts/16539074215",
-        "https://github.com/trol1999god-ship-it/WarriorRus1.2/actions/runs/48816702221/artifacts/16540237633"
+        "https://github.com/trol1999god-ship-it/WarriorRus1.2/actions/runs/48816702221/artifacts/16540237633",
+        "Синтетический LDK с одной точкой проверен независимым декодером",
+        "https://github.com/trol1999god-ship-it/WarriorRus1.2/actions/runs/48875296339/artifacts/16570385019",
+        "https://github.com/trol1999god-ship-it/WarriorRus1.2/actions/runs/48875296339/artifacts/16568953250"
       ],
-      "visual_difference": "Кадры меню группы при разных размерах окна и данных. Открыты точные значки, оформление диалогов, список сортировок и команды по типам объекта.",
-      "functional_difference": "Открыты сортировки по типу, дате, расстоянию, высоте и иконке, сохранение в LDK, переход к локальным меткам и результат «Убрать все» вне отображения.",
+      "visual_difference": "Сверены индикаторы сортировки, разделители, значок отмены и компактная ширина диалогов. Кадры при разных данных и окнах. Открыты точные значки, остальные сортировки и команды по типам объекта.",
+      "functional_difference": "Контейнер LDK и пять типов разобраны по образцу. Открыты совместимость записи LDK в v26.1, сохранение группы, остальные сортировки, переход к локальным меткам и результат «Убрать все» вне отображения.",
       "priority": "P1",
       "status": "DYNAMIC_VERIFIED",
-      "fixing_commit": "b5f7f70d32e6c2edccb7888ad1938921b64e7d77",
-      "retest": "CI #389: mapmarkspanel, по 43 проверки на API 23 и 35."
+      "fixing_commit": "4c3b6c2c1f6ee3934bed3bee940856ac60dcba1e",
+      "retest": "CI #391: mapmarkspanel, 45 проверок на API 23 и 46 на API 35."
     },
     {
       "id": "ROUTE-01",
