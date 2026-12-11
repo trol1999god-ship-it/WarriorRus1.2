@@ -2506,6 +2506,8 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
    mapEvidence("onscreen-marks","after","Метки на экране","marks and map stay in one window");
 
    clickDescription("Сортировать по…");waitText("Имя (z–a)");
+   check(waitText("Имя (a–z)").isChecked()&&!waitText("Имя (z–a)").isChecked(),
+     "sort shortcut highlights the active order only");
    mapEvidence("onscreen-marks-sort","after","Сортировать по…","confirmed name sorting choices");
    click("Имя (z–a)");
    waitText("QA_MAP_AREA").getBoundsInScreen(area);
@@ -2523,6 +2525,8 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
    clickDescription("Показать · QA_MAP_POINT");
    check(((List)drawn.get(viewport)).size()==3,"show restores the selected mark");
    clickDescription("Меню меток");waitText("Скрыть все");
+   check(waitText("Имя (z–a)").isChecked()&&!waitText("Имя (a–z)").isChecked(),
+     "group menu shows the selected sort from the separate shortcut");
    mapEvidence("onscreen-marks-group","after","Метки","separate group menu with bulk hide and name sorting");
    click("Имя (a–z)");
    waitText("QA_MAP_AREA").getBoundsInScreen(area);

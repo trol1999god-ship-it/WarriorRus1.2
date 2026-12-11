@@ -4,6 +4,10 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.graphics.Color;
 import android.graphics.Typeface;
+import android.graphics.drawable.Drawable;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.LayerDrawable;
+import android.graphics.drawable.StateListDrawable;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -13,6 +17,7 @@ import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ListView;
 import android.widget.RadioButton;
+import android.widget.ScrollView;
 import android.widget.TextView;
 import java.text.Collator;
 import java.util.ArrayList;
@@ -111,51 +116,95 @@ final class MapMarksPanel extends LinearLayout {
  }
 
  private void chooseSort(){
-  show(WorkspaceUi.recordedSettingsBuilder(owner).setTitle("Сортировать по…")
-    .setSingleChoiceItems(NAME_ORDER,descending?1:0,(dialog,index)->{
-     changeNameOrder(index==1);
-     dialog.dismiss();
-    }).setNegativeButton("Отмена",null));
+  sortingDialog("Сортировать по…",false);
  }
 
  private void groupMenu(){
+  sortingDialog("Метки",true);
+ }
+
+ private void sortingDialog(String title,boolean includeGroupActions){
   LinearLayout items=new LinearLayout(owner);
   items.setOrientation(VERTICAL);
   items.setPadding(dp(16),0,dp(16),0);
+  ScrollView scroll=new ScrollView(owner);
+  scroll.addView(items);
   AlertDialog dialog=WorkspaceUi.recordedSettingsDialog(owner,
-    WorkspaceUi.recordedSettingsBuilder(owner).setTitle("Метки").setView(items).setNegativeButton("Отмена",null));
-  groupAction(items,dialog,"Убрать все","clear_marks",this::confirmClear);
-  TextView visibility=label("ПОКАЗАТЬ",12,INK);
-  visibility.setPadding(0,dp(6),0,0);
-  items.addView(visibility,new LayoutParams(-1,-2));
-  groupAction(items,dialog,"Показать все","eye",()->{actions.showAll();adapter.notifyDataSetChanged();});
-  groupAction(items,dialog,"Скрыть все","eye_off",()->{actions.hideAll();adapter.notifyDataSetChanged();});
-  TextView heading=label("СОРТИРОВАТЬ ПО…",12,INK);
-  heading.setPadding(0,dp(6),0,0);
-  items.addView(heading,new LayoutParams(-1,-2));
+    WorkspaceUi.recordedSettingsBuilder(owner).setTitle(title).setView(scroll).setNegativeButton("Отмена",null));
+  if(includeGroupActions){
+   groupAction(items,dialog,"Убрать все","clear_marks",this::confirmClear);
+   section(items,"ПОКАЗАТЬ");
+   groupAction(items,dialog,"Показать все","eye",()->{actions.showAll();adapter.notifyDataSetChanged();});
+   groupAction(items,dialog,"Скрыть все","eye_off",()->{actions.hideAll();adapter.notifyDataSetChanged();});
+   section(items,"СОРТИРОВАТЬ ПО…");
+  }
   for(int index=0;index<NAME_ORDER.length;index++){
    final boolean reverse=index==1;
    RadioButton order=new RadioButton(owner);
    order.setText(NAME_ORDER[index]);
    order.setTextColor(INK);
+   order.setTextSize(16);
+   order.setButtonTintList(null);
+   order.setButtonDrawable(orderIndicator());
+   order.setCompoundDrawablePadding(dp(12));
    order.setChecked(descending==reverse);
    order.setMinHeight(dp(42));
    order.setOnClickListener(v->{changeNameOrder(reverse);dialog.dismiss();});
    items.addView(order,new LayoutParams(-1,-2));
   }
   WorkspaceUi.showDialog(owner,dialog);
+  android.widget.Button cancel=dialog.getButton(AlertDialog.BUTTON_NEGATIVE);
+  cancel.setCompoundDrawables(menuIcon("close",16),null,null,null);
+ }
+
+ private void section(LinearLayout list,String text){
+  LinearLayout row=new LinearLayout(owner);
+  row.setGravity(Gravity.CENTER_VERTICAL);
+  row.setPadding(0,dp(6),0,0);
+  row.addView(label(text,12,INK),new LayoutParams(-2,-2));
+  View line=new View(owner);
+  line.setBackgroundColor(0xff46513b);
+  LayoutParams position=new LayoutParams(0,dp(1),1);
+  position.leftMargin=dp(6);
+  row.addView(line,position);
+  list.addView(row,new LayoutParams(-1,-2));
+ }
+
+ private Drawable orderIndicator(){
+  GradientDrawable border=circle(0xff34566e,16);
+  border.setStroke(dp(1),0xffd0dce1);
+  GradientDrawable base=circle(0xffe6edf2,16);
+  LayerDrawable selected=new LayerDrawable(new Drawable[]{base,circle(0xff56b585,8)});
+  int inset=dp(4);
+  selected.setLayerInset(1,inset,inset,inset,inset);
+  StateListDrawable indicator=new StateListDrawable();
+  indicator.addState(new int[]{android.R.attr.state_checked},selected);
+  indicator.addState(new int[0],border);
+  return indicator;
+ }
+
+ private GradientDrawable circle(int color,int size){
+  GradientDrawable drawable=new GradientDrawable();
+  drawable.setShape(GradientDrawable.OVAL);
+  drawable.setColor(color);
+  drawable.setSize(dp(size),dp(size));
+  return drawable;
  }
 
  private void groupAction(LinearLayout list,AlertDialog dialog,String text,String glyph,Runnable action){
   TextView row=label(text,16,INK);
   row.setMinHeight(dp(48));
   row.setGravity(Gravity.CENTER_VERTICAL);
-  android.graphics.drawable.Drawable icon=MapHud.controlIcon(owner,glyph);
-  icon.setBounds(0,0,dp(23),dp(23));
-  row.setCompoundDrawables(icon,null,null,null);
+  row.setCompoundDrawables(menuIcon(glyph,23),null,null,null);
   row.setCompoundDrawablePadding(dp(12));
   row.setOnClickListener(v->{dialog.dismiss();action.run();});
   list.addView(row,new LayoutParams(-1,-2));
+ }
+
+ private Drawable menuIcon(String glyph,int size){
+  Drawable icon=MapHud.controlIcon(owner,glyph);
+  icon.setBounds(0,0,dp(size),dp(size));
+  return icon;
  }
 
  private void changeNameOrder(boolean reverse){
