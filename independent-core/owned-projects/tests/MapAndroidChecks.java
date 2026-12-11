@@ -2562,6 +2562,13 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
    clickDescription("Меню меток");click("Показать все");waitText("3 элем.");
    check(((List)drawn.get(viewport)).size()==3,"bulk show restores all marks in the panel");
    clickDescription("Меню меток");click("Убрать все");waitText("Вы уверены?");
+   runOnMainSync(()->{
+    android.view.View dialog=activeDialogRoot();
+    for(int id:new int[]{android.R.id.button2,android.R.id.button1}){
+     android.widget.Button choice=dialog.findViewById(id);
+     check(choice!=null&&choice.getCompoundDrawables()[0]!=null,"clear marks confirmation choice has an icon");
+    }
+   });
    mapEvidence("onscreen-marks-clear","after","Убрать все","confirmation before removing marks from the map display");
    click("Нет");waitText("3 элем.");
    check(((List)drawn.get(viewport)).size()==3,"cancellation keeps the displayed marks");

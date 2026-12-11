@@ -149,15 +149,6 @@ final class MapHud {
      paint.setColor(0xff5d9b40);
      outline(canvas,4,12,10,18,21,6);
      break;
-    case "clear_marks":
-     paint.setColor(0xffb7d1df);
-     canvas.drawLine(4,5,20,5,paint);
-     canvas.drawLine(4,10,16,10,paint);
-     canvas.drawLine(4,15,10,15,paint);
-     paint.setColor(0xffe3796e);
-     canvas.drawLine(14,14,21,21,paint);
-     canvas.drawLine(14,21,21,14,paint);
-     break;
     case "sort_name":
     case "sort_name_down":
      paint.setColor(0xffe6edf2);
@@ -174,6 +165,7 @@ final class MapHud {
      canvas.drawLine(6,18,18,6,paint);
      break;
     case "marks_list":
+    case "clear_marks":
      paint.setStyle(Paint.Style.FILL);
      paint.setColor(0xffedf4f6);
      canvas.drawRoundRect(3,3,21,21,2,2,paint);
@@ -183,6 +175,25 @@ final class MapHud {
       canvas.drawRect(10,y-.6f,18,y+.6f,paint);
      }
      paint.setStyle(Paint.Style.STROKE);
+     if("clear_marks".equals(name)){
+      paint.setColor(0xffc86755);
+      canvas.drawLine(14,14,21,21,paint);
+      canvas.drawLine(14,21,21,14,paint);
+     }
+     break;
+    case "marks_confirm":
+     paint.setStyle(Paint.Style.FILL);
+     paint.setColor(0xffeef2f5);
+     for(int tooth=0;tooth<8;tooth++){
+      canvas.drawRect(10,2,14,9,paint);
+      canvas.rotate(45,12,12);
+     }
+     canvas.drawCircle(12,12,8,paint);
+     paint.setColor(0xff588aaa);
+     canvas.drawCircle(12,12,4.7f,paint);
+     paint.setStyle(Paint.Style.STROKE);
+     paint.setColor(0xffdca45e);
+     canvas.drawLine(8,17,17,7,paint);
      break;
     case "mark_center":
     case "layer_details":

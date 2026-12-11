@@ -12,6 +12,7 @@ import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.BaseAdapter;
+import android.widget.Button;
 import android.widget.ImageButton;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -246,14 +247,17 @@ final class MapMarksPanel extends LinearLayout {
  }
 
  private void confirmClear(){
-  show(WorkspaceUi.recordedSettingsBuilder(owner).setTitle("Убрать все")
-    .setIcon(MapHud.controlIcon(owner,"clear_marks"))
-    .setMessage("Вы уверены?").setNegativeButton("Нет",null)
-    .setPositiveButton("Да",(dialog,which)->actions.clear()));
- }
-
- private void show(AlertDialog.Builder builder){
-  WorkspaceUi.showDialog(owner,WorkspaceUi.recordedSettingsDialog(owner,builder));
+  AlertDialog dialog=WorkspaceUi.recordedSettingsDialog(owner,
+    WorkspaceUi.recordedSettingsBuilder(owner).setTitle("Убрать все")
+      .setIcon(MapHud.controlIcon(owner,"clear_marks"))
+      .setMessage("Вы уверены?").setNegativeButton("Нет",null)
+      .setPositiveButton("Да",(confirmation,which)->actions.clear()));
+  WorkspaceUi.showDialog(owner,dialog);
+  for(int which:new int[]{AlertDialog.BUTTON_NEGATIVE,AlertDialog.BUTTON_POSITIVE}){
+   Button button=dialog.getButton(which);
+   button.setCompoundDrawables(menuIcon("marks_confirm",16),null,null,null);
+   button.setCompoundDrawablePadding(dp(6));
+  }
  }
 
  private void toggle(KmlProject.Feature feature){
