@@ -173,6 +173,18 @@ final class MapHud {
      canvas.drawLine(6,6,18,18,paint);
      canvas.drawLine(6,18,18,6,paint);
      break;
+    case "marks_list":
+     paint.setStyle(Paint.Style.FILL);
+     paint.setColor(0xffedf4f6);
+     canvas.drawRoundRect(3,3,21,21,2,2,paint);
+     paint.setColor(0xff679ab9);
+     for(int y=7;y<=17;y+=5){
+      canvas.drawCircle(7,y,1.1f,paint);
+      canvas.drawRect(10,y-.6f,18,y+.6f,paint);
+     }
+     paint.setStyle(Paint.Style.STROKE);
+     break;
+    case "mark_center":
     case "layer_details":
      paint.setStyle(Paint.Style.FILL);
      paint.setColor(0xffe9eef0);
@@ -182,6 +194,12 @@ final class MapHud {
      outline(canvas,14,3,14,8,19,8);
      canvas.drawLine(9,12,16,12,paint);
      canvas.drawLine(9,16,16,16,paint);
+     if("mark_center".equals(name)){
+      paint.setStyle(Paint.Style.FILL);
+      paint.setColor(0xff84bb8d);
+      canvas.drawCircle(18,18,3.8f,paint);
+      paint.setStyle(Paint.Style.STROKE);
+     }
      break;
     case "layer_move_first":
     case "layer_move_up":

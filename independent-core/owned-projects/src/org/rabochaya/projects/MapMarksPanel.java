@@ -66,7 +66,7 @@ final class MapMarksPanel extends LinearLayout {
   header.setGravity(Gravity.CENTER_VERTICAL);
   header.setBackgroundColor(0xffc7c8c4);
   ImageView icon=new ImageView(owner);
-  icon.setImageDrawable(MapHud.controlIcon(owner,"layer_handle"));
+  icon.setImageDrawable(MapHud.controlIcon(owner,"marks_list"));
   icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
   icon.setPadding(dp(6),dp(8),dp(6),dp(8));
   icon.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
@@ -132,10 +132,10 @@ final class MapMarksPanel extends LinearLayout {
   AlertDialog dialog=WorkspaceUi.recordedSettingsDialog(owner,
     WorkspaceUi.recordedSettingsBuilder(owner).setTitle(title).setView(scroll).setNegativeButton("Отмена",null));
   if(includeGroupActions){
-   groupAction(items,dialog,"Убрать все","clear_marks",this::confirmClear);
+   menuAction(items,dialog,"Убрать все","clear_marks",this::confirmClear);
    section(items,"ПОКАЗАТЬ");
-   groupAction(items,dialog,"Показать все","eye",()->{actions.showAll();adapter.notifyDataSetChanged();});
-   groupAction(items,dialog,"Скрыть все","eye_off",()->{actions.hideAll();adapter.notifyDataSetChanged();});
+   menuAction(items,dialog,"Показать все","eye",()->{actions.showAll();adapter.notifyDataSetChanged();});
+   menuAction(items,dialog,"Скрыть все","eye_off",()->{actions.hideAll();adapter.notifyDataSetChanged();});
    section(items,"СОРТИРОВАТЬ ПО…");
   }
   for(int index=0;index<NAME_ORDER.length;index++){
@@ -152,6 +152,10 @@ final class MapMarksPanel extends LinearLayout {
    order.setOnClickListener(v->{changeNameOrder(reverse);dialog.dismiss();});
    items.addView(order,new LayoutParams(-1,-2));
   }
+  showMenu(dialog);
+ }
+
+ private void showMenu(AlertDialog dialog){
   WorkspaceUi.showDialog(owner,dialog);
   View decor=owner.getWindow().getDecorView();
   if(decor.getWidth()>decor.getHeight()){
@@ -197,7 +201,7 @@ final class MapMarksPanel extends LinearLayout {
   return drawable;
  }
 
- private void groupAction(LinearLayout list,AlertDialog dialog,String text,String glyph,Runnable action){
+ private void menuAction(LinearLayout list,AlertDialog dialog,String text,String glyph,Runnable action){
   TextView row=label(text,16,INK);
   row.setMinHeight(dp(48));
   row.setGravity(Gravity.CENTER_VERTICAL);
@@ -223,13 +227,22 @@ final class MapMarksPanel extends LinearLayout {
  }
 
  private void featureMenu(KmlProject.Feature feature){
-  String[] commands={"Центрировать","Детали",actions.hidden(feature)?"Показать":"Скрыть"};
-  show(WorkspaceUi.recordedSettingsBuilder(owner).setTitle(feature.name)
-    .setItems(commands,(dialog,index)->{
-     if(index==0){actions.center(feature);adapter.notifyDataSetChanged();}
-     else if(index==1)actions.details(feature);
-     else toggle(feature);
-    }).setNegativeButton("Отмена",null));
+  LinearLayout items=new LinearLayout(owner);
+  items.setOrientation(VERTICAL);
+  items.setPadding(dp(16),0,dp(16),0);
+  ScrollView scroll=new ScrollView(owner);
+  scroll.addView(items);
+  AlertDialog dialog=WorkspaceUi.recordedSettingsDialog(owner,
+    WorkspaceUi.recordedSettingsBuilder(owner).setTitle(feature.name)
+      .setView(scroll).setNegativeButton("Отмена",null));
+  menuAction(items,dialog,"Центрировать","mark_center",()->{
+   actions.center(feature);
+   adapter.notifyDataSetChanged();
+  });
+  menuAction(items,dialog,"Детали","layer_details",()->actions.details(feature));
+  boolean hidden=actions.hidden(feature);
+  menuAction(items,dialog,hidden?"Показать":"Скрыть",hidden?"eye":"eye_off",()->toggle(feature));
+  showMenu(dialog);
  }
 
  private void confirmClear(){

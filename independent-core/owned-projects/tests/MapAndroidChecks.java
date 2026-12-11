@@ -2515,6 +2515,19 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
    check(route.top<area.top,"name sorting changes row order in place");
    click("QA_MAP_POINT");waitText("Центрировать");
    check(Arrays.equals(camera,(double[])call(map(),"viewport",new Class[]{})),"opening a row menu does not center the map");
+   Rect center=new Rect(),details=new Rect(),hide=new Rect();
+   waitText("Центрировать").getBoundsInScreen(center);
+   waitText("Детали").getBoundsInScreen(details);
+   waitText("Скрыть").getBoundsInScreen(hide);
+   check(center.bottom<=details.top&&details.bottom<=hide.top,"supported row actions keep their reference order");
+   if(width>height){
+    waitForIdleSync();
+    check(activeDialogRoot().getWidth()<=width*3/4,"wide mark menu shares the compact dialog width");
+   }
+   mapEvidence("onscreen-mark-menu","after","QA_MAP_POINT","mark menu is over the current panel");
+   click("Отмена");waitText("3 элем.");
+   check(Arrays.equals(camera,(double[])call(map(),"viewport",new Class[]{})),"cancelling the mark menu preserves the camera");
+   click("QA_MAP_POINT");
    click("Детали");waitText("QA_PRIVATE_NOTE");click("Закрыть");waitText("3 элем.");
 
    Field drawn=viewport.getClass().getDeclaredField("features");drawn.setAccessible(true);
@@ -2522,7 +2535,7 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
    check(((List)drawn.get(viewport)).size()==2,"hidden marks stay listed and leave the renderer and hit test");
    sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK);waitFullMarksMap(viewport);
    clickDescription("Метки");click("Метки на экране");
-   clickDescription("Показать · QA_MAP_POINT");
+   click("QA_MAP_POINT");click("Показать");waitText("3 элем.");
    check(((List)drawn.get(viewport)).size()==3,"show restores the selected mark");
    clickDescription("Меню меток");waitText("Скрыть все");
    check(waitText("Имя (z–a)").isChecked()&&!waitText("Имя (a–z)").isChecked(),
