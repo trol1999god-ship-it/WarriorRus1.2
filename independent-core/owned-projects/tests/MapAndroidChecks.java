@@ -2518,8 +2518,7 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
    Field drawn=viewport.getClass().getDeclaredField("features");drawn.setAccessible(true);
    clickDescription("Скрыть · QA_MAP_POINT");waitText("QA_MAP_POINT");
    check(((List)drawn.get(viewport)).size()==2,"hidden marks stay listed and leave the renderer and hit test");
-   sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK);stableMainMap();
-   check(viewport.getWidth()==width&&viewport.getHeight()==height,"Back restores the full map");
+   sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK);waitFullMarksMap(viewport);
    clickDescription("Метки");click("Метки на экране");
    clickDescription("Показать · QA_MAP_POINT");
    check(((List)drawn.get(viewport)).size()==3,"show restores the selected mark");
@@ -2527,7 +2526,7 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
    mapEvidence("onscreen-marks-clear","after","Убрать все","confirmation before removing marks from the map display");
    click("Нет");waitText("3 элем.");
    check(((List)drawn.get(viewport)).size()==3,"cancellation keeps the displayed marks");
-   clickDescription("Убрать все");waitText("Вы уверены?");click("Да");stableMainMap();
+   clickDescription("Убрать все");waitText("Вы уверены?");click("Да");waitFullMarksMap(viewport);
    check(((List)drawn.get(viewport)).isEmpty()&&!visibleText("Метки на экране"),"confirmation removes the marks from the screen and closes the panel");
    check(Arrays.equals(camera,(double[])call(map(),"viewport",new Class[]{})),"the sequence preserves map position and zoom");
    check(Arrays.equals(original,(byte[])call(call(store,"load",new Class[]{long.class},id),"xml",new Class[]{})),"display commands leave local KML unchanged");
@@ -2540,6 +2539,24 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
    }
    call(store,"close",new Class[]{});
   }
+ }
+
+ private void waitFullMarksMap(android.view.View viewport)throws Exception{
+  android.view.View root=(android.view.View)editorField("root");
+  long deadline=android.os.SystemClock.uptimeMillis()+6000;
+  boolean[] filled={false};
+  do{
+   runOnMainSync(()->filled[0]=viewport.isAttachedToWindow()&&viewport.getWidth()==root.getWidth()
+     &&viewport.getHeight()==root.getHeight());
+   if(filled[0]&&editorField("marksPanel")==null&&!visibleText("Метки на экране")){
+    check(true,"closing marks restores the map across the available window");
+    return;
+   }
+   Thread.sleep(100);
+  }while(android.os.SystemClock.uptimeMillis()<deadline);
+  mapEvidence("onscreen-marks-return-failed","after","Назад","return layout incomplete");
+  throw new AssertionError("Map "+viewport.getWidth()+"x"+viewport.getHeight()+" root "
+    +root.getWidth()+"x"+root.getHeight()+" marks attached="+(editorField("marksPanel")!=null));
  }
 
  void mapLayersPanel()throws Exception{

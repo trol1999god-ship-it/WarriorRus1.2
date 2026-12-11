@@ -126,6 +126,7 @@ final class MapMarksPanel extends LinearLayout {
 
  private void confirmClear(){
   show(WorkspaceUi.recordedSettingsBuilder(owner).setTitle("Убрать все")
+    .setIcon(MapHud.controlIcon(owner,"clear_marks"))
     .setMessage("Вы уверены?").setNegativeButton("Нет",null)
     .setPositiveButton("Да",(dialog,which)->actions.clear()));
  }
@@ -189,14 +190,17 @@ final class MapMarksPanel extends LinearLayout {
    icon.setPadding(dp(6),dp(7),dp(6),dp(7));
    icon.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
    addView(icon,new LayoutParams(dp(38),dp(38)));
+   LinearLayout body=new LinearLayout(owner);
+   body.setOrientation(VERTICAL);
+   addView(body,new LayoutParams(0,-2,1));
    name=label("",16,INK);
    name.setMaxLines(2);
    name.setEllipsize(android.text.TextUtils.TruncateAt.END);
    name.setOnClickListener(view->featureMenu(feature));
-   addView(name,new LayoutParams(0,-2,1));
+   body.addView(name,new LayoutParams(-1,-2));
    distance=label("",11,INK);
-   distance.setPadding(dp(3),0,0,0);
-   addView(distance,new LayoutParams(-2,-2));
+   distance.setGravity(Gravity.RIGHT);
+   body.addView(distance,new LayoutParams(-1,-2));
    eye=control("eye","",()->toggle(feature));
    addView(eye,new LayoutParams(dp(35),dp(35)));
   }
@@ -215,6 +219,8 @@ final class MapMarksPanel extends LinearLayout {
   void refreshDistance(){
    String next=actions.distance(feature);
    if(!next.contentEquals(distance.getText()))distance.setText(next);
+   int visibility=next.isEmpty()?GONE:VISIBLE;
+   if(distance.getVisibility()!=visibility)distance.setVisibility(visibility);
   }
  }
 }
