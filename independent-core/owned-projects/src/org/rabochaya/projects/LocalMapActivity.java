@@ -996,7 +996,7 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
     KmlProject.Geometry shape=feature.shapes.get(0);
     if(!"Point".equals(shape.type)||shape.rings.isEmpty()||shape.rings.get(0).isEmpty())return "";
     double[] point=shape.rings.get(0).get(0),center=map.viewport();
-    return DisplayUnits.distance(DemProfile.metres(MapMath.lon(center[0]),MapMath.lat(center[1]),point[0],point[1]),
+    return DisplayUnits.marksDistance(DemProfile.metres(MapMath.lon(center[0]),MapMath.lat(center[1]),point[0],point[1]),
       DisplayUnits.distanceMode(LocalMapActivity.this));
    }
    public void clear(){

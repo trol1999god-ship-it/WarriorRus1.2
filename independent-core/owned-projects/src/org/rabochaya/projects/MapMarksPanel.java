@@ -304,16 +304,18 @@ final class MapMarksPanel extends LinearLayout {
   MarkRow(){
    super(owner);
    setMinimumHeight(dp(52));
-   setPadding(dp(8),0,dp(8),0);
+   setPadding(dp(10),0,dp(16),0);
    setGravity(Gravity.CENTER_VERTICAL);
    icon=new ImageView(owner);
    icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
-   icon.setPadding(dp(6),dp(7),dp(6),dp(7));
+   icon.setPadding(dp(8),dp(4),dp(8),dp(4));
    icon.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
-   addView(icon,new LayoutParams(dp(38),dp(38)));
+   addView(icon,new LayoutParams(dp(48),dp(42)));
    LinearLayout body=new LinearLayout(owner);
    body.setOrientation(VERTICAL);
-   addView(body,new LayoutParams(0,-2,1));
+   LayoutParams textPosition=new LayoutParams(0,-2,1);
+   textPosition.leftMargin=dp(8);
+   addView(body,textPosition);
    name=label("",16,INK);
    name.setMaxLines(2);
    name.setEllipsize(android.text.TextUtils.TruncateAt.END);
@@ -321,9 +323,11 @@ final class MapMarksPanel extends LinearLayout {
    body.addView(name,new LayoutParams(-1,-2));
    distance=label("",11,INK);
    distance.setGravity(Gravity.RIGHT);
+   distance.setPadding(0,0,dp(12),0);
    body.addView(distance,new LayoutParams(-1,-2));
    eye=control("eye","",()->toggle(feature));
-   addView(eye,new LayoutParams(dp(35),dp(35)));
+   eye.setPadding(dp(9),dp(9),dp(9),dp(9));
+   addView(eye,new LayoutParams(dp(40),dp(40)));
   }
 
   void bind(KmlProject.Feature feature){

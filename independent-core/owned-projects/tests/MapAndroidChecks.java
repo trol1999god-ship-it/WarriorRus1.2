@@ -2503,7 +2503,15 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
    waitText("QA_MAP_AREA").getBoundsInScreen(area);
    waitText("QA_MAP_ROUTE").getBoundsInScreen(route);
    check(area.top<route.top,"initial name order is ascending");
+   waitText("1568,52 км");
    mapEvidence("onscreen-marks","after","Метки на экране","marks and map stay in one window");
+   double nearX=(Double)staticCall("MapMath","x",new Class[]{double.class},10.0);
+   double nearY=(Double)staticCall("MapMath","y",new Class[]{double.class},9.996466);
+   setViewport(nearX,nearY,camera[2]);
+   waitText("393 м");
+   mapEvidence("onscreen-marks-metres","after","Метки на экране","distance from the screen centre updates in whole metres");
+   setViewport(camera[0],camera[1],camera[2]);
+   waitText("1568,52 км");
 
    clickDescription("Сортировать по…");waitText("Имя (z–a)");
    check(waitText("Имя (a–z)").isChecked()&&!waitText("Имя (z–a)").isChecked(),

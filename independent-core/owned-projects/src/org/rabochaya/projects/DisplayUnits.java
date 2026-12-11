@@ -53,6 +53,11 @@ final class DisplayUnits {
         if(metres>=1000)return String.format(Locale.US,"%.3f км",metres/1000);
         return String.format(Locale.US,"%.1f м",metres);
     }
+    static String marksDistance(double metres,int mode){
+        if(mode>1)return distance(metres,mode);
+        if(metres>=1000)return String.format(Locale.forLanguageTag("ru"),"%.2f км",metres/1000);
+        return String.format(Locale.forLanguageTag("ru"),"%.0f м",metres);
+    }
     static String elevation(double metres,int mode){
         boolean feet=mode==1||mode==2||mode==4;
         if(Double.isNaN(metres)||Double.isInfinite(metres))return "—";
