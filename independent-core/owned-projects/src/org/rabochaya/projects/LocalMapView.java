@@ -115,6 +115,8 @@ public final class LocalMapView extends View {
  };
  private final Set<String> pending=new HashSet<String>(),missing=new HashSet<String>();private OfflineTiles tiles;private BundledTiles bundled;private volatile OnlineTiles[] online;private final TileSource onlineSource;private final boolean useNetwork;private volatile boolean paused;private volatile boolean disposed;
  private volatile RasterLayer[] compositionLayers;
+ private String opacityPreviewLayer;
+ private int opacityPreviewValue;
  private static final class RasterLayer {final MapComposition.Layer model;OnlineTiles[] online;OfflineTiles offline;BundledTiles bundled;RasterLayer(MapComposition.Layer model){this.model=model;}void interrupt(){if(online!=null)for(OnlineTiles t:online)t.interrupt();}void cancel(){if(online!=null)for(OnlineTiles t:online)t.cancel();}void close(){if(offline!=null)offline.close();if(online!=null)for(OnlineTiles t:online)if(t!=null)t.close();}Bitmap tile(int z,int x,int y,int child,boolean network)throws IOException{return online!=null?online[child].tile(z,x,y,network):offline!=null?offline.tile(z,x,y):bundled.tile(z,x,y);}}
  private volatile boolean mapReady;private int minZoom,maxZoom;private double cx=.5,cy=.5,zoom=2;private boolean fitted,restored,moved;private float downX,downY,lastX,lastY;private final ScaleGestureDetector scale;private final GestureDetector contextGesture;private boolean longConsumed;
  public LocalMapView(Context context,List<KmlProject.Feature> features,File map,Listener listener){this(context,features,map,listener,null,false);}
@@ -144,7 +146,7 @@ public final class LocalMapView extends View {
   else if(map!=null&&map.isFile())worker.execute(new Runnable(){public void run(){try{tiles=new OfflineTiles(map);minZoom=tiles.minZoom;maxZoom=tiles.maxZoom;mapReady=true;post(new Runnable(){public void run(){if(!disposed)invalidate();}});}catch(final Exception e){post(new Runnable(){public void run(){if(!disposed)listener.error(e.getMessage());}});}}});
   else {bundled=new BundledTiles(context.getAssets());minZoom=1;maxZoom=3;mapReady=true;}
  }
- private void openComposition(final Context context,final File map,final MapComposition composition){worker.execute(()->{ArrayList<RasterLayer> ready=new ArrayList<>();ArrayList<String> errors=new ArrayList<>();for(MapComposition.Layer item:composition.layers){if(disposed)break;if(!item.visible||item.opacity==0)continue;RasterLayer layer=new RasterLayer(item);try{if("local".equals(item.kind)){if(map==null||!map.isFile())throw new IOException("MBTiles проекта не найден");layer.offline=new OfflineTiles(map);}else if("bundled".equals(item.kind))layer.bundled=new BundledTiles(context.getAssets());else{TileSource source=item.source();if(source==null)throw new IOException("Источник отсутствует в каталоге");TileSource[] children=source.leafs();layer.online=new OnlineTiles[children.length];for(int i=0;i<children.length;i++)layer.online[i]=new OnlineTiles(context,children[i]);}ready.add(layer);}catch(Exception e){layer.close();errors.add(item.name+": "+e.getMessage());}}
+ private void openComposition(final Context context,final File map,final MapComposition composition){worker.execute(()->{ArrayList<RasterLayer> ready=new ArrayList<>();ArrayList<String> errors=new ArrayList<>();for(MapComposition.Layer item:composition.layers){if(disposed)break;if(!item.visible)continue;RasterLayer layer=new RasterLayer(item);try{if("local".equals(item.kind)){if(map==null||!map.isFile())throw new IOException("MBTiles проекта не найден");layer.offline=new OfflineTiles(map);}else if("bundled".equals(item.kind))layer.bundled=new BundledTiles(context.getAssets());else{TileSource source=item.source();if(source==null)throw new IOException("Источник отсутствует в каталоге");TileSource[] children=source.leafs();layer.online=new OnlineTiles[children.length];for(int i=0;i<children.length;i++)layer.online[i]=new OnlineTiles(context,children[i]);}ready.add(layer);}catch(Exception e){layer.close();if(item.opacity>0)errors.add(item.name+": "+e.getMessage());}}
   if(disposed){for(RasterLayer layer:ready)layer.close();return;}compositionLayers=ready.toArray(new RasterLayer[ready.size()]);mapReady=true;post(()->{if(disposed)return;if(!errors.isEmpty())listener.error(errors.get(0));invalidate();});});}
  private ArrayList<double[]> draft;private String draftType;
  private double world(){return 256*Math.pow(2,zoom)*displayResolutionScale;}
@@ -226,7 +228,7 @@ public final class LocalMapView extends View {
   canvas.concat(projection);
   int visibleWidth=visibleWidth(),visibleHeight=visibleHeight();
   float left=(getWidth()-visibleWidth)/2f,top=(getHeight()-visibleHeight)/2f;
-  if(mapReady){if(compositionLayers!=null){for(RasterLayer layer:compositionLayers){int saved=layer.model.opacity<100?canvas.saveLayerAlpha(left,top,left+visibleWidth,top+visibleHeight,Math.round(layer.model.opacity*255f/100f),Canvas.ALL_SAVE_FLAG):-1;if(layer.online!=null){for(int i=0;i<layer.online.length;i++)drawTiles(canvas,i,layer.online[i].source,layer);}else drawTiles(canvas,0,null,layer);if(saved!=-1)canvas.restoreToCount(saved);}}else if(online!=null){for(int layer=0;layer<online.length;layer++)drawTiles(canvas,layer,online[layer].source);}else drawTiles(canvas,0,null);}
+  if(mapReady)drawRasters(canvas,left,top,visibleWidth,visibleHeight);
   if(nightRaster)canvas.drawColor(0x99091826);
   if(geographicGridVisible||secondaryGridVisible||radiusRulerVisible) {
    int gridCanvas=canvas.save();
@@ -300,6 +302,34 @@ public final class LocalMapView extends View {
   canvas.drawCircle(x,y,CENTER_MARKER_RADIUS_DP*density,paint);
   paint.setStyle(Paint.Style.FILL);
  }
+ void previewOpacity(String layer,int opacity){
+  opacityPreviewLayer=layer;
+  opacityPreviewValue=opacity;
+  invalidate();
+ }
+
+ private void drawRasters(Canvas canvas,float left,float top,int width,int height){
+  RasterLayer[] stack=compositionLayers;
+  if(stack==null){
+   drawRaster(canvas,null,opacityPreviewLayer==null?100:opacityPreviewValue,left,top,width,height);
+   return;
+  }
+  for(RasterLayer layer:stack){
+   int opacity=layer.model.id.equals(opacityPreviewLayer)?opacityPreviewValue:layer.model.opacity;
+   drawRaster(canvas,layer,opacity,left,top,width,height);
+  }
+ }
+
+ private void drawRaster(Canvas canvas,RasterLayer group,int opacity,float left,float top,int width,int height){
+  if(opacity==0)return;
+  int saved=opacity<100?canvas.saveLayerAlpha(left,top,left+width,top+height,
+    Math.round(opacity*255f/100f),Canvas.ALL_SAVE_FLAG):-1;
+  OnlineTiles[] sources=group==null?online:group.online;
+  if(sources==null)drawTiles(canvas,0,null,group);
+  else for(int i=0;i<sources.length;i++)drawTiles(canvas,i,sources[i].source,group);
+  if(saved!=-1)canvas.restoreToCount(saved);
+ }
+
  private void drawTiles(Canvas canvas,int layer,TileSource source){drawTiles(canvas,layer,source,null);}
  void setLocalTarget(double[] point,boolean showLine,int color){
   localTarget=point;

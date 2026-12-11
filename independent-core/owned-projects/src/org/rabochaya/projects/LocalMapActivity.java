@@ -863,6 +863,8 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
       openMapLayers(false,layerId);
      }
      public void favorites(){openMapLayers(true);}
+     public void opacityPreview(String layerId,int value){map.previewOpacity(layerId,value);}
+     public void opacityLayoutChanged(){layoutMapLayersPanel();}
      public void save(MapComposition next){
       try{
        MapCompositionSettings.save(LocalMapActivity.this,projectId,snapshot,next,true);
@@ -884,6 +886,7 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
  private void closeMapLayersPanel(){
   layersPanelOpen=false;
   if(layersPanel==null)return;
+  if(layersPanel.editingOpacity()&&map!=null)map.previewOpacity(null,100);
   root.removeView(layersPanel);
   layersPanel=null;
   if(root.getOrientation()==LinearLayout.HORIZONTAL){
@@ -895,7 +898,7 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
 
  private void layoutMapLayersPanel(){
   if(layersPanel==null)return;
-  boolean side=root.getWidth()>root.getHeight();
+  boolean side=!layersPanel.editingOpacity()&&root.getWidth()>root.getHeight();
   int orientation=side?LinearLayout.HORIZONTAL:LinearLayout.VERTICAL;
   if(root.getOrientation()==orientation)return;
   root.setOrientation(orientation);
@@ -1670,7 +1673,7 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
   WorkspaceUi.showDialog(this,new AlertDialog.Builder(this).setMessage("Выйти из приложения?")
     .setPositiveButton("Выйти",(dialog,which)->finish()).setNegativeButton("Отмена",null));
  }
- public void onBackPressed(){if(canvasPreferencesOpen()){getFragmentManager().popBackStackImmediate();applyMapScreenOptions(false);return;}if(layersPanelOpen){closeMapLayersPanel();return;}if(mapOnly){mapOnly=false;applyMapOnly();return;}if(map!=null&&map.drawingType()!=null)discardDrawing(true);else requestMapExit();}
+ public void onBackPressed(){if(canvasPreferencesOpen()){getFragmentManager().popBackStackImmediate();applyMapScreenOptions(false);return;}if(layersPanelOpen){if(layersPanel!=null&&layersPanel.cancelOpacity())return;closeMapLayersPanel();return;}if(mapOnly){mapOnly=false;applyMapOnly();return;}if(map!=null&&map.drawingType()!=null)discardDrawing(true);else requestMapExit();}
  protected void onSaveInstanceState(Bundle state){
   state.putBoolean("map_input_locked",mapInputLocked);
   state.putBoolean("map_only",mapOnly);

@@ -104,6 +104,51 @@ final class MapHud {
      outline(canvas,7,3,17,3,17,21,12,17,7,21,7,3);
      paint.setStyle(Paint.Style.STROKE);
      break;
+    case "eye":
+    case "eye_off":
+     path.reset();
+     path.moveTo(2,12);
+     path.cubicTo(8,5,16,5,22,12);
+     path.cubicTo(16,19,8,19,2,12);
+     paint.setStyle(Paint.Style.FILL);
+     paint.setColor(0xffe6f4ff);
+     canvas.drawPath(path,paint);
+     paint.setColor(0xff469bcd);
+     canvas.drawCircle(12,12,4.2f,paint);
+     paint.setColor(0xff154e76);
+     canvas.drawCircle(12,12,2.1f,paint);
+     paint.setStyle(Paint.Style.STROKE);
+     if("eye_off".equals(name)){
+      paint.setColor(0xffd66a54);
+      canvas.drawLine(4,20,20,4,paint);
+     }
+     break;
+    case "opacity":
+     path.reset();
+     path.moveTo(12,2);
+     path.cubicTo(15,7,20,12,20,16);
+     path.cubicTo(20,25,4,25,4,16);
+     path.cubicTo(4,12,9,7,12,2);
+     path.close();
+     paint.setStyle(Paint.Style.FILL);
+     paint.setColor(0xff1788d0);
+     canvas.drawPath(path,paint);
+     paint.setStyle(Paint.Style.STROKE);
+     paint.setColor(0xff91d5f8);
+     canvas.drawArc(7,11,15,20,90,100,false,paint);
+     break;
+    case "layer_handle":
+     for(int y=6;y<=18;y+=6){
+      paint.setColor(0xff838e90);
+      canvas.drawLine(5,y+0.8f,19,y+0.8f,paint);
+      paint.setColor(0xffe2eaf0);
+      canvas.drawLine(5,y,19,y,paint);
+     }
+     break;
+    case "apply":
+     paint.setColor(0xff5d9b40);
+     outline(canvas,4,12,10,18,21,6);
+     break;
     case "marks":
      path.reset();
      path.moveTo(12, 22);

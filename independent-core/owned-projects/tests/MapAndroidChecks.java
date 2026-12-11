@@ -2497,10 +2497,12 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
    Object base=staticCall("MapComposition$Layer","bundled",new Class[]{});
    Object half=call(base,"opacity",new Class[]{int.class},50);
    Object street=staticCall("MapComposition$Layer","catalog",new Class[]{String.class},"ESRI_WORLD_STREETS");
+   Object places=staticCall("MapComposition$Layer","catalog",new Class[]{String.class},"ESRI_PLACES_LAYER");
+   String placesName="ESRI Places Layer — названия и границы";
    Object source=call(street,"source",new Class[]{});
    layers.fill(source,Color.BLUE);
    Object stack=owned("MapComposition").getConstructor(long.class,List.class)
-     .newInstance(id,Arrays.asList(half,street));
+     .newInstance(id,Arrays.asList(half,street,places));
    staticCall("MapCompositionSettings","save",
      new Class[]{Context.class,long.class,owned("MapCompositionSettings$Snapshot"),owned("MapComposition"),boolean.class},
      context,id,snapshot,stack,true);
@@ -2533,7 +2535,7 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
    sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK);stableMainMap();
    check(Arrays.equals(viewport,(double[])call(map(),"viewport",new Class[]{})),"dismissed options preserve the map");
    clickDescription("Карты");click("Карты на экране");
-   waitText("Карты на экране");waitText("50% непрозрачн.");
+   waitText("Карты на экране");waitText("50 % непрозрачн.");
    android.graphics.Rect top=new android.graphics.Rect(),bottom=new android.graphics.Rect();
    AccessibilityNodeInfo window=getUiAutomation().getRootInActiveWindow();
    find(window,"ESRI — улицы",true).getBoundsInScreen(top);
@@ -2553,16 +2555,66 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
      "reducing the map's visible area preserves geographic center and zoom");
    mapEvidence("onscreen-layers","after","Карты на экране",side?"layers dock beside the map":"layers dock below the map");
 
-   click("ESRI — улицы");waitText("Убрать");
+   clickDescription("Меню слоя · ESRI — улицы");waitText("Убрать");
    mapEvidence("onscreen-layer-menu","after","ESRI — улицы","selected layer menu is above the map panel");
    click("Отмена");waitText("Карты на экране");
    check(Arrays.equals(original,layers.encoded(layers.f(layers.stored(id),"composition"))),
      "closing the layer menu leaves the exact stack intact");
 
+   String opacityTitle="Непрозрачность · ESRI — улицы";
+   clickDescription(opacityTitle);waitText(opacityTitle);
+   android.widget.SeekBar preview=layers.seek((android.view.View)editorField("layersPanel"));
+   check(preview!=null&&baseline==map()&&baseline.getWidth()==fullWidth&&!visibleText("Карты на экране"),
+     "opacity uses the full width under the same map");
+   layers.pixel(Color.BLUE);
+   runOnMainSync(()->preview.setProgress(37));waitText("37 %");
+   int[] previewPixel={0};
+   runOnMainSync(()->{
+    Bitmap bitmap=Bitmap.createBitmap(baseline.getWidth(),baseline.getHeight(),Bitmap.Config.ARGB_8888);
+    baseline.draw(new Canvas(bitmap));
+    previewPixel[0]=bitmap.getPixel(35,45);
+    bitmap.recycle();
+   });
+   check(previewPixel[0]!=Color.BLUE&&Arrays.equals(original,layers.encoded(layers.f(layers.stored(id),"composition"))),
+     "moving the slider changes the raster preview without saving the draft");
+   mapEvidence("onscreen-layer-opacity","after",opacityTitle,"opacity draft is shown below the full-width map");
+   sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK);waitText("Карты на экране");
+   check(Arrays.equals(original,layers.encoded(layers.f(layers.stored(id),"composition"))),
+     "Back returns to the cards without applying the opacity draft");
+   layers.pixel(Color.BLUE);
+
+   clickDescription(opacityTitle);waitText(opacityTitle);
+   android.widget.SeekBar apply=layers.seek((android.view.View)editorField("layersPanel"));
+   runOnMainSync(()->apply.setProgress(37));
+   clickDescription("Применить непрозрачность");waitText("37 % непрозрачн.");
+   List adjusted=(List)layers.f(layers.f(layers.stored(id),"composition"),"layers");
+   check(Integer.valueOf(37).equals(layers.f(adjusted.get(1),"opacity")),"confirmation saves the selected opacity");
+   clickDescription(opacityTitle);waitText(opacityTitle);
+   android.widget.SeekBar restore=layers.seek((android.view.View)editorField("layersPanel"));
+   runOnMainSync(()->restore.setProgress(100));
+   clickDescription("Применить непрозрачность");waitText("Карты на экране");
+   check(Arrays.equals(original,layers.encoded(layers.f(layers.stored(id),"composition"))),
+     "restoring opacity restores the original composition bytes");
+
+   clickDescription("Скрыть слой · "+placesName);
+   Object hidden=((List)layers.f(layers.f(layers.stored(id),"composition"),"layers")).get(2);
+   check(Boolean.FALSE.equals(layers.f(hidden,"visible")),"eye hides the selected layer in the composition");
+   mapEvidence("onscreen-layer-hidden","after",placesName,"layer card retains its position with a crossed eye");
+   clickDescription("Показать слой · "+placesName);
+   check(Arrays.equals(original,layers.encoded(layers.f(layers.stored(id),"composition"))),
+     "restoring visibility restores the original stack bytes");
+
+   click("ESRI — улицы");click("Переместить вверх");waitText("Карты на экране");
+   List reordered=(List)layers.f(layers.f(layers.stored(id),"composition"),"layers");
+   check(layers.f(street,"id").equals(layers.f(reordered.get(2),"id")),"Move up places a layer above its immediate neighbour");
+   click(placesName);click("Переместить вверх");waitText("Карты на экране");
+   check(Arrays.equals(original,layers.encoded(layers.f(layers.stored(id),"composition"))),
+     "moving the other layer up restores the original order");
+
    click("ESRI — улицы");click("Убрать");waitText("Базовая карта");
    Object saved=layers.f(layers.stored(id),"composition");
    List remaining=(List)layers.f(saved,"layers");
-   check(remaining.size()==1&&layers.f(half,"id").equals(layers.f(remaining.get(0),"id"))
+   check(remaining.size()==2&&layers.f(half,"id").equals(layers.f(remaining.get(0),"id"))
      &&Integer.valueOf(50).equals(layers.f(remaining.get(0),"opacity")),"remove keeps the base id and opacity");
    check(!visibleText("ESRI — улицы"),"removed card disappears from the open panel");
    check(Arrays.equals(viewport,(double[])call(map(),"viewport",new Class[]{})),"removing a layer preserves the camera");
