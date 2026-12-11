@@ -1406,20 +1406,22 @@
       "id": "POINTS-01",
       "screen": "Метки",
       "function": "Создание, название, описание, координаты, копирование и удаление",
-      "reference_behavior": "Полный цикл карточки эталона неизвестен.",
-      "current_behavior": "Создание и правка названия, координат и описания подтверждены после force-stop и импорта KMZ.",
+      "reference_behavior": "Записи 040403, 040447 и 040603 показывают панель меток, меню объекта и группы, сортировку, подтверждение очистки и сохранение в LDK. Полный цикл карточки эталона неизвестен.",
+      "current_behavior": "Создание и правка названия, координат и описания подтверждены после force-stop и импорта KMZ. На карте проверены отдельные входы в сортировку и меню группы, порядок по имени, видимость и очистка отображения с подтверждением.",
       "evidence_source": [
         "launcher; clipboard; clipboardreopen",
         "markerlifecycle",
         "markerlifecyclereopen",
-        "https://github.com/trol1999god-ship-it/WarriorRus1.2/actions/runs/44917814738"
+        "https://github.com/trol1999god-ship-it/WarriorRus1.2/actions/runs/44917814738",
+        "https://github.com/trol1999god-ship-it/WarriorRus1.2/actions/runs/48816702221/artifacts/16539074215",
+        "https://github.com/trol1999god-ship-it/WarriorRus1.2/actions/runs/48816702221/artifacts/16540237633"
       ],
-      "visual_difference": "Парного снимка нет.",
-      "functional_difference": "Открыта сверка карточки эталона.",
+      "visual_difference": "Кадры меню группы при разных размерах окна и данных. Открыты точные значки, оформление диалогов, список сортировок и команды по типам объекта.",
+      "functional_difference": "Открыты сортировки по типу, дате, расстоянию, высоте и иконке, сохранение в LDK, переход к локальным меткам и результат «Убрать все» вне отображения.",
       "priority": "P1",
       "status": "DYNAMIC_VERIFIED",
-      "fixing_commit": null,
-      "retest": "Целевые сценарии прошли на API 23 и 35."
+      "fixing_commit": "b5f7f70d32e6c2edccb7888ad1938921b64e7d77",
+      "retest": "CI #389: mapmarkspanel, по 43 проверки на API 23 и 35."
     },
     {
       "id": "ROUTE-01",
