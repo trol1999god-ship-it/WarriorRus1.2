@@ -6,6 +6,14 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
  private static final int IMPORT_MAP=4301,IMPORT_TIFF=4302,IMPORT_OZI=4303,EXPORT_MAP_SNAPSHOT=4304,DEM=4602,CATALOG=4502,LAYERS=4503;private PopupWindow popup;private boolean mapInputLocked,mapOnly;private FrameLayout mapScene;private final IdentityHashMap<View,Integer> chromeAccessibility=new IdentityHashMap<>();private String pendingMapSnapshot;
  private boolean layersPanelOpen;
  private MapLayersPanel layersPanel;
+ private boolean marksPanelOpen;
+ private MapMarksPanel marksPanel;
+ private MarksPresentation marksPresentation=new MarksPresentation();
+ private static final class MarksPresentation {
+  final Set<String> hidden=new HashSet<>();
+  final Set<String> removed=new HashSet<>();
+ }
+ @Override public Object onRetainNonConfigurationInstance(){return marksPresentation;}
  private Runnable snapshotAfterDialog;
  private int snapshotViewportWidth,snapshotViewportHeight;
  private MagneticHeading mapCompass;
@@ -37,18 +45,18 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
   }
  }
  public static void open(Activity parent,long project){Intent i=new Intent(parent,LocalMapActivity.class);i.putExtra("project",project);parent.startActivity(i);}
- protected void onCreate(Bundle state){super.onCreate(state);mapCompass=new MagneticHeading(this,this::displayCompassReading);projectId=getIntent().getLongExtra("project",-1);root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);root.setBackgroundColor(MapHud.BAR);
+ protected void onCreate(Bundle state){super.onCreate(state);mapCompass=new MagneticHeading(this,this::displayCompassReading);projectId=getIntent().getLongExtra("project",-1);Object retained=getLastNonConfigurationInstance();if(retained instanceof MarksPresentation)marksPresentation=(MarksPresentation)retained;root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);root.setBackgroundColor(MapHud.BAR);
   root.addOnLayoutChangeListener((view,left,top,right,bottom,oldLeft,oldTop,oldRight,oldBottom)->{
-   if(right-left!=oldRight-oldLeft||bottom-top!=oldBottom-oldTop)layoutMapLayersPanel();
+   if(right-left!=oldRight-oldLeft||bottom-top!=oldBottom-oldTop)layoutMapPanels();
   });
-  setContentView(root);WorkspaceUi.systemBars(this);applyMapScreenOptions(false);if(state!=null){pendingMapSnapshot=state.getString("pending_map_snapshot");mapInputLocked=state.getBoolean("map_input_locked");mapOnly=state.getBoolean("map_only");layersPanelOpen=state.getBoolean("map_layers_open");pendingEdit=state.getBundle("map_edit");pendingDrawType=state.getString("drawing_type");Object saved=state.getSerializable("drawing_points");if(saved instanceof ArrayList)pendingDrawPoints=(ArrayList<double[]>)saved;}load();}
+  setContentView(root);WorkspaceUi.systemBars(this);applyMapScreenOptions(false);if(state!=null){pendingMapSnapshot=state.getString("pending_map_snapshot");mapInputLocked=state.getBoolean("map_input_locked");mapOnly=state.getBoolean("map_only");layersPanelOpen=state.getBoolean("map_layers_open");marksPanelOpen=state.getBoolean("map_marks_open");pendingEdit=state.getBundle("map_edit");pendingDrawType=state.getString("drawing_type");Object saved=state.getSerializable("drawing_points");if(saved instanceof ArrayList)pendingDrawPoints=(ArrayList<double[]>)saved;}load();}
  private TextView label(String s,int size){TextView t=new TextView(this);t.setText(s);t.setTypeface(WorkspaceUi.font(this));t.setTextColor(0xffffffff);t.setTextSize(size);t.setPadding(14,10,14,10);return t;}
  private void button(LinearLayout row,String name,final Runnable action){Button b=WorkspaceUi.button(this,name,()->{if(!busy)action.run();});b.setTextSize(12);LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,(int)(50*getResources().getDisplayMetrics().density),1);p.setMargins(2,2,2,2);row.addView(b,p);}
  private File mapFile(){return new File(getFilesDir(),"local_basemap_"+projectId+".mbtiles");}
  private void message(String s){root.removeAllViews();root.addView(label(s,17));}
  private void load(){busy=true;message("Открытие локальной карты…");worker.execute(()->{ProjectStore store=new ProjectStore(this);try{final KmlProject snapshot=store.load(projectId);final List<KmlProject.Feature> f=snapshot.features(true);final KmlSymbolAssets icons=new KmlSymbolAssets(snapshot.root().getOwnerDocument(),snapshot.entry,snapshot.assets);runOnUiThread(()->{if(!disposed){features=f;symbolAssets=icons;busy=false;ProjectSession.remember(this,projectId);show(true);restoreEditForm();}});}catch(final Exception e){runOnUiThread(()->{if(!disposed){busy=false;message("Не удалось открыть проект: "+e.getMessage());LinearLayout row=new LinearLayout(this);root.addView(row);button(row,"К списку",()->finish());}});}finally{store.close();}});}
  private void show(boolean restore){
-  if(disposed)return;if(map!=null){saveView();map.close();map=null;}closeDem();try{File terrain=DemActivity.file(this,projectId);if(terrain.isFile())dem=HgtRaster.owned(terrain,projectId);}catch(IOException e){error("DEM недоступен: "+e.getMessage());}root.removeAllViews();root.setOrientation(LinearLayout.VERTICAL);layersPanel=null;
+  if(disposed)return;if(map!=null){saveView();map.close();map=null;}closeDem();try{File terrain=DemActivity.file(this,projectId);if(terrain.isFile())dem=HgtRaster.owned(terrain,projectId);}catch(IOException e){error("DEM недоступен: "+e.getMessage());}root.removeAllViews();root.setOrientation(LinearLayout.VERTICAL);layersPanel=null;marksPanel=null;
   boolean onlineMode=OnlineMapSettings.active(this,projectId);TileSource source=onlineMode?OnlineMapSettings.source(this):null;
   MapComposition composition=null;String compositionError="";try{if(MapCompositionSettings.active(this,projectId))composition=MapCompositionSettings.load(this,projectId).composition;}catch(Exception e){compositionError="Состав карт не прочитан: "+e.getMessage();}
   FrameLayout scene=new FrameLayout(this){
@@ -65,6 +73,7 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
   chromeAccessibility.clear();
   root.addView(scene,new LinearLayout.LayoutParams(-1,0,1));
   map=new LocalMapView(this,features,mapFile(),this,source,OnlineMapSettings.network(this),composition);scene.addView(map,new FrameLayout.LayoutParams(-1,-1));if(symbolAssets!=null)map.setSymbols(symbolAssets);
+  map.showFeatures(visibleMapFeatures());
   map.restoreManualBearing(getPreferences(0).getFloat("view_"+projectId+"_bearing",0));
   map.setManualRotation(getPreferences(0).getBoolean("rotate_map_touch",true));
   applyZoomGestureSettings();
@@ -161,6 +170,7 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
   drawingRow=null;if(pendingDrawType!=null&&pendingDrawPoints!=null){String type=pendingDrawType;ArrayList<double[]> points=pendingDrawPoints;pendingDrawType=null;pendingDrawPoints=null;if(("LineString".equals(type)||"Polygon".equals(type))&&points.size()<=2000){startDrawing(type);for(double[] c:points)if(c!=null&&c.length>=2)map.addDrawingPoint(c[0],c[1]);}}
   if(restore){SharedPreferences p=getPreferences(0);String key="view_"+projectId+"_";if(p.contains(key+"x"))try{map.restore(Double.parseDouble(p.getString(key+"x",".5")),Double.parseDouble(p.getString(key+"y",".5")),p.getFloat(key+"z",2));}catch(RuntimeException ignored){}}
   if(layersPanelOpen)showMapLayersPanel();
+  if(marksPanelOpen)showMapMarksPanel();
  }
  @Override public void centerTapped(){
   if(busy||mapOnly||mapInputLocked||map==null)return;
@@ -333,6 +343,10 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
   if(layersPanel!=null){
    layersPanel.setVisibility(mapOnly?View.GONE:View.VISIBLE);
    mapDock.setLayerPanel(mapOnly?null:layersPanel);
+  }
+  if(marksPanel!=null){
+   marksPanel.setVisibility(mapOnly?View.GONE:View.VISIBLE);
+   mapDock.setLayerPanel(mapOnly?null:marksPanel);
   }
   applyMapScreenOptions(false);
   mapScene.invalidate();
@@ -844,6 +858,7 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
  }
  private void showMapLayersPanel(){
   if(!canLeave()||mapScene==null)return;
+  closeMapMarksPanel();
   closeMapLayersPanel();
   final MapCompositionSettings.Snapshot snapshot;
   final MapComposition displayed;
@@ -864,7 +879,7 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
      }
      public void favorites(){openMapLayers(true);}
      public void opacityPreview(String layerId,int value){map.previewOpacity(layerId,value);}
-     public void opacityLayoutChanged(){layoutMapLayersPanel();}
+     public void opacityLayoutChanged(){layoutMapPanels();}
      public void save(MapComposition next){
       try{
        MapCompositionSettings.save(LocalMapActivity.this,projectId,snapshot,next,true);
@@ -878,7 +893,7 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
     });
   layersPanel=panel;
   root.addView(panel,new LinearLayout.LayoutParams(-1,-2));
-  layoutMapLayersPanel();
+  layoutMapPanels();
   panel.setVisibility(mapOnly?View.GONE:View.VISIBLE);
   mapDock.setLayerPanel(mapOnly?null:panel);
  }
@@ -889,24 +904,24 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
   if(layersPanel.editingOpacity()&&map!=null)map.previewOpacity(null,100);
   root.removeView(layersPanel);
   layersPanel=null;
-  if(root.getOrientation()==LinearLayout.HORIZONTAL){
-   root.setOrientation(LinearLayout.VERTICAL);
-   mapScene.setLayoutParams(new LinearLayout.LayoutParams(-1,0,1));
-  }
+  layoutMapPanels();
   mapDock.setLayerPanel(null);
  }
 
- private void layoutMapLayersPanel(){
-  if(layersPanel==null)return;
-  boolean side=!layersPanel.editingOpacity()&&root.getWidth()>root.getHeight();
+ private void layoutMapPanels(){
+  if(mapScene==null)return;
+  View panel=layersPanel==null?marksPanel:layersPanel;
+  boolean side=panel!=null&&(layersPanel==null||!layersPanel.editingOpacity())&&root.getWidth()>root.getHeight();
   int orientation=side?LinearLayout.HORIZONTAL:LinearLayout.VERTICAL;
   if(root.getOrientation()==orientation)return;
   root.setOrientation(orientation);
   mapScene.setLayoutParams(side?new LinearLayout.LayoutParams(0,-1,1):
     new LinearLayout.LayoutParams(-1,0,1));
-  layersPanel.setLayoutParams(side?new LinearLayout.LayoutParams(0,-1,1):
+  if(panel==null)return;
+  panel.setLayoutParams(side?new LinearLayout.LayoutParams(0,-1,1):
     new LinearLayout.LayoutParams(-1,-2));
-  layersPanel.setOnSide(side);
+  if(layersPanel!=null)layersPanel.setOnSide(side);
+  else marksPanel.setOnSide(side);
  }
 
  private void openMapLayers(boolean favorites){openMapLayers(favorites,null);}
@@ -935,16 +950,73 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
  private void marksMenu(){
   menu("Метки",item("Все метки",()->manager(false)),item("Новая метка",()->{
    if(canLeave())editObject(null,"Point");
-  }),item("Метки на экране",()->{
-   if(canLeave())featureList("Метки на экране",features);
-  }),item("Создать",this::newObject),item("Поиск на карте",this::search),
+  }),item(MapMarksPanel.TITLE,this::showMapMarksPanel),item("Создать",this::newObject),item("Поиск на карте",this::search),
     item("Время движения по треку",this::trackMovementTime),
     item("Стиль треков",this::trackStyle),item("Все объекты",()->map.fit()));
+ }
+
+ private String markId(KmlProject.Feature feature){return feature.element.getAttribute("id");}
+
+ private List<KmlProject.Feature> visibleMapFeatures(){
+  if(marksPresentation.hidden.isEmpty()&&marksPresentation.removed.isEmpty())return features;
+  List<KmlProject.Feature> visible=new ArrayList<>();
+  for(KmlProject.Feature feature:features){
+   String id=markId(feature);
+   if(!marksPresentation.hidden.contains(id)&&!marksPresentation.removed.contains(id))visible.add(feature);
+  }
+  return visible;
+ }
+
+ private void showMapMarksPanel(){
+  if(!canLeave()||map==null)return;
+  closeMapLayersPanel();
+  closeMapMarksPanel();
+  List<KmlProject.Feature> rows=new ArrayList<>();
+  for(KmlProject.Feature feature:features)if(!marksPresentation.removed.contains(markId(feature)))rows.add(feature);
+  marksPanel=new MapMarksPanel(this,rows,new MapMarksPanel.Actions(){
+   public void close(){closeMapMarksPanel();}
+   public boolean hidden(KmlProject.Feature feature){return marksPresentation.hidden.contains(markId(feature));}
+   public void toggle(KmlProject.Feature feature){
+    String id=markId(feature);
+    if(!marksPresentation.hidden.remove(id))marksPresentation.hidden.add(id);
+    map.showFeatures(visibleMapFeatures());
+   }
+   public void center(KmlProject.Feature feature){if(canMoveMap())map.focus(feature);}
+   public void details(KmlProject.Feature feature){picked(feature);}
+   public String distance(KmlProject.Feature feature){
+    if(feature.shapes.size()!=1)return "";
+    KmlProject.Geometry shape=feature.shapes.get(0);
+    if(!"Point".equals(shape.type)||shape.rings.isEmpty()||shape.rings.get(0).isEmpty())return "";
+    double[] point=shape.rings.get(0).get(0),center=map.viewport();
+    return DisplayUnits.distance(DemProfile.metres(MapMath.lon(center[0]),MapMath.lat(center[1]),point[0],point[1]),
+      DisplayUnits.distanceMode(LocalMapActivity.this));
+   }
+   public void clear(){
+    for(KmlProject.Feature feature:rows)marksPresentation.removed.add(markId(feature));
+    marksPresentation.hidden.clear();
+    map.showFeatures(visibleMapFeatures());
+    closeMapMarksPanel();
+   }
+  });
+  marksPanelOpen=true;
+  root.addView(marksPanel,new LinearLayout.LayoutParams(-1,-2));
+  layoutMapPanels();
+  marksPanel.setVisibility(mapOnly?View.GONE:View.VISIBLE);
+  mapDock.setLayerPanel(mapOnly?null:marksPanel);
+ }
+
+ private void closeMapMarksPanel(){
+  marksPanelOpen=false;
+  if(marksPanel==null)return;
+  root.removeView(marksPanel);
+  marksPanel=null;
+  layoutMapPanels();
+  mapDock.setLayerPanel(null);
  }
  private void trackMovementTime(){
   if(!canLeave())return;
   List<KmlProject.Feature> tracks=new ArrayList<>();
-  for(KmlProject.Feature feature:features){
+  for(KmlProject.Feature feature:visibleMapFeatures()){
    if(feature.element==null)continue;
    boolean temporal="trk".equals(ObjectExchange.data(feature.element).get(ObjectExchange.KIND));
    for(KmlProject.Geometry shape:feature.shapes)temporal|=shape.temporalTrack;
@@ -1255,7 +1327,7 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
   format.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener(){public void onNothingSelected(AdapterView<?> parent){}public void onItemSelected(AdapterView<?> parent,View view,int position,long id){input.setText("");input.setError(null);if(position==Coordinates.DD)hint.setText("Широта долгота: 55.75 37.6");else if(position==Coordinates.DM)hint.setText("Широта; долгота: 55°45′ N; 37°36′ E");else if(position==Coordinates.DMS)hint.setText("Широта; долгота: 55°45′00″ N; 37°36′00″ E");else if(position==Coordinates.UTM)hint.setText("Зона, полушарие N/S, Easting, Northing (метры): 37 N 410000 6170000");else hint.setText("MGRS WGS 84: зона, широтный пояс, квадрат и уточнение E/N. Пример: 15S WC 80817 51205. Переход к центру ячейки.");}});
   ScrollView scroll=new ScrollView(this);scroll.addView(form);final AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Перейти к координатам").setView(scroll).setPositiveButton("Перейти",null).setNegativeButton("Отмена",null).create();dialog.setOnShowListener(d->dialog.getButton(-1).setOnClickListener(v->{try{Coordinates.Position position=Coordinates.parse(input.getText().toString(),format.getSelectedItemPosition());if(Math.abs(position.lat)>85.05112878)throw new IllegalArgumentException("Эта карта отображает широты до ±85.05112878°");double[] viewport=map.viewport();map.restore(MapMath.x(position.lon),MapMath.y(position.lat),viewport[2]);dialog.dismiss();}catch(IllegalArgumentException e){input.setError(e.getMessage());}}));dialog.show();
  }
- private void search(){if(!canLeave())return;final EditText query=new EditText(this);query.setTextColor(0xff202020);query.setBackgroundColor(-1);final AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Поиск на карте").setMessage("Название среди видимых объектов проекта").setView(query).setPositiveButton("Найти",null).setNegativeButton("Отмена",null).create();dialog.setOnShowListener(d->dialog.getButton(-1).setOnClickListener(v->{String text=query.getText().toString().trim().toLowerCase(Locale.ROOT);if(text.isEmpty()){query.setError("Введите название");return;}ArrayList<KmlProject.Feature> found=new ArrayList<>();for(KmlProject.Feature f:features)if(f.name.toLowerCase(Locale.ROOT).contains(text))found.add(f);if(found.isEmpty()){query.setError("Объекты не найдены");return;}dialog.dismiss();featureList("Найденные объекты",found);}));dialog.show();}
+ private void search(){if(!canLeave())return;final EditText query=new EditText(this);query.setTextColor(0xff202020);query.setBackgroundColor(-1);final AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Поиск на карте").setMessage("Название среди видимых объектов проекта").setView(query).setPositiveButton("Найти",null).setNegativeButton("Отмена",null).create();dialog.setOnShowListener(d->dialog.getButton(-1).setOnClickListener(v->{String text=query.getText().toString().trim().toLowerCase(Locale.ROOT);if(text.isEmpty()){query.setError("Введите название");return;}ArrayList<KmlProject.Feature> found=new ArrayList<>();for(KmlProject.Feature f:visibleMapFeatures())if(f.name.toLowerCase(Locale.ROOT).contains(text))found.add(f);if(found.isEmpty()){query.setError("Объекты не найдены");return;}dialog.dismiss();featureList("Найденные объекты",found);}));dialog.show();}
  private void featureList(String title,List<KmlProject.Feature> objects){
   AlertDialog.Builder dialog=new AlertDialog.Builder(this).setTitle(title).setNegativeButton("Закрыть",null);
   if(objects.isEmpty())dialog.setMessage("На карте нет видимых объектов");
@@ -1554,6 +1626,7 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
   return String.format(Locale.US,"1 : %,.0f",Math.max(1,ratio)).replace(',', '\u00a0');
  }
  public void center(double lat,double lon,double zoom) {
+  if(marksPanel!=null)marksPanel.refreshDistances();
   refreshTargetDistance(lat,lon);
   if(zoomSlider!=null&&!draggingZoomSlider)zoomSlider.setProgress((int)Math.round(zoom*10));
   TextView panel = coordinates;
@@ -1661,7 +1734,7 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
   WorkspaceUi.showDialog(this,card);
  }
  private void newObject(){if(map!=null&&map.drawingType()!=null){error("Завершите или отмените рисунок");return;}new AlertDialog.Builder(this).setTitle("Создать объект").setItems(new String[]{"Метка","Маршрут","Область","Нарисовать маршрут","Нарисовать область"},(d,w)->{if(w<3)editObject(null,new String[]{"Point","LineString","Polygon"}[w]);else startDrawing(w==3?"LineString":"Polygon");}).setNegativeButton("Отмена",null).show();}
- private void startDrawing(String type){if(map==null)return;if(!canMoveMap())return;map.beginDrawing(type);if(drawingRow!=null)root.removeView(drawingRow);drawingRow=new LinearLayout(this);root.addView(drawingRow,1);button(drawingRow,"В центре",()->map.addDrawingCenter());button(drawingRow,"Шаг назад",()->map.undoDrawing());button(drawingRow,"Записать",()->{try{FeatureEdits.coordinates(drawingCoordinates(),map.drawingType());editObject(null,map.drawingType());}catch(IllegalArgumentException invalid){error(invalid.getMessage());}});button(drawingRow,"Отмена",()->discardDrawing(false));}
+ private void startDrawing(String type){if(map==null)return;if(!canMoveMap())return;closeMapMarksPanel();map.beginDrawing(type);if(drawingRow!=null)root.removeView(drawingRow);drawingRow=new LinearLayout(this);root.addView(drawingRow,1);button(drawingRow,"В центре",()->map.addDrawingCenter());button(drawingRow,"Шаг назад",()->map.undoDrawing());button(drawingRow,"Записать",()->{try{FeatureEdits.coordinates(drawingCoordinates(),map.drawingType());editObject(null,map.drawingType());}catch(IllegalArgumentException invalid){error(invalid.getMessage());}});button(drawingRow,"Отмена",()->discardDrawing(false));}
  private String drawingCoordinates(){StringBuilder text=new StringBuilder();for(double[] c:map.drawingPoints()){if(text.length()>0)text.append('\n');text.append(c[1]).append(' ').append(c[0]).append(' ').append(c[2]);}return text.toString();}
  public void draftChanged(int count){if(status!=null&&count>=0)setMapFeedback("Рисование: вершин "+count+" · касайтесь карты или добавляйте в центре");}
  private void discardDrawing(boolean leave){new AlertDialog.Builder(this).setMessage("Отменить несохранённый рисунок?").setPositiveButton("Отменить рисунок",(d,w)->{map.cancelDrawing();if(drawingRow!=null){root.removeView(drawingRow);drawingRow=null;}setMapFeedback("");if(leave)requestMapExit();}).setNegativeButton("Продолжить рисование",null).show();}
@@ -1673,11 +1746,12 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
   WorkspaceUi.showDialog(this,new AlertDialog.Builder(this).setMessage("Выйти из приложения?")
     .setPositiveButton("Выйти",(dialog,which)->finish()).setNegativeButton("Отмена",null));
  }
- public void onBackPressed(){if(canvasPreferencesOpen()){getFragmentManager().popBackStackImmediate();applyMapScreenOptions(false);return;}if(layersPanelOpen){if(layersPanel!=null&&layersPanel.cancelOpacity())return;closeMapLayersPanel();return;}if(mapOnly){mapOnly=false;applyMapOnly();return;}if(map!=null&&map.drawingType()!=null)discardDrawing(true);else requestMapExit();}
+ public void onBackPressed(){if(canvasPreferencesOpen()){getFragmentManager().popBackStackImmediate();applyMapScreenOptions(false);return;}if(marksPanelOpen){closeMapMarksPanel();return;}if(layersPanelOpen){if(layersPanel!=null&&layersPanel.cancelOpacity())return;closeMapLayersPanel();return;}if(mapOnly){mapOnly=false;applyMapOnly();return;}if(map!=null&&map.drawingType()!=null)discardDrawing(true);else requestMapExit();}
  protected void onSaveInstanceState(Bundle state){
   state.putBoolean("map_input_locked",mapInputLocked);
   state.putBoolean("map_only",mapOnly);
   state.putBoolean("map_layers_open",layersPanelOpen);
+  state.putBoolean("map_marks_open",marksPanelOpen);
   state.putString("pending_map_snapshot",pendingMapSnapshot);
   if(activeEdit!=null&&!busy&&activeEdit.dialog.isShowing())state.putBundle("map_edit",activeEdit.snapshot(projectId));
   else if(pendingEdit!=null)state.putBundle("map_edit",pendingEdit);

@@ -1,0 +1,220 @@
+package org.rabochaya.projects;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.BaseAdapter;
+import android.widget.ImageButton;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.ListView;
+import android.widget.TextView;
+import java.text.Collator;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+
+/** Local marks list docked beside the existing map. */
+final class MapMarksPanel extends LinearLayout {
+ static final String TITLE="Метки на экране";
+ private static final String[] NAME_ORDER={"Имя (a–z)","Имя (z–a)"};
+ private static final int PAPER=0xff212c1c, INK=0xffeff2e9;
+
+ interface Actions {
+  void close();
+  boolean hidden(KmlProject.Feature feature);
+  void toggle(KmlProject.Feature feature);
+  void center(KmlProject.Feature feature);
+  void details(KmlProject.Feature feature);
+  String distance(KmlProject.Feature feature);
+  void clear();
+ }
+
+ private final Activity owner;
+ private final Actions actions;
+ private final List<KmlProject.Feature> rows;
+ private final ListView list;
+ private final Rows adapter;
+ private final int compactHeight;
+ private boolean descending;
+
+ MapMarksPanel(Activity owner,List<KmlProject.Feature> features,Actions actions){
+  super(owner);
+  this.owner=owner;
+  this.actions=actions;
+  rows=new ArrayList<>(features);
+  descending=owner.getPreferences(0).getBoolean("onscreen_marks_name_descending",false);
+  sortRows();
+  setOrientation(VERTICAL);
+  setBackgroundColor(PAPER);
+  setClickable(true);
+
+  LinearLayout header=new LinearLayout(owner);
+  header.setGravity(Gravity.CENTER_VERTICAL);
+  header.setBackgroundColor(0xffc7c8c4);
+  ImageView icon=new ImageView(owner);
+  icon.setImageDrawable(MapHud.controlIcon(owner,"layer_handle"));
+  icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
+  icon.setPadding(dp(6),dp(8),dp(6),dp(8));
+  icon.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+  header.addView(icon,new LayoutParams(dp(28),dp(36)));
+  TextView title=label(TITLE,15,Color.WHITE);
+  title.setTypeface(WorkspaceUi.font(owner),Typeface.ITALIC);
+  title.setSingleLine(true);
+  header.addView(title,new LayoutParams(0,-2,1));
+  if(!rows.isEmpty())header.addView(control("clear_marks","Убрать все",this::confirmClear),new LayoutParams(dp(36),dp(36)));
+  header.addView(control("close","Закрыть панель меток",actions::close),new LayoutParams(dp(36),dp(36)));
+  addView(header,new LayoutParams(-1,-2));
+
+  LinearLayout group=new LinearLayout(owner);
+  group.setGravity(Gravity.CENTER_VERTICAL);
+  group.setPadding(dp(10),dp(6),dp(8),dp(3));
+  LinearLayout labels=new LinearLayout(owner);
+  labels.setOrientation(VERTICAL);
+  labels.addView(label("МЕТКИ",13,INK));
+  labels.addView(label(rows.size()+" элем.",11,INK));
+  group.addView(labels,new LayoutParams(0,-2,1));
+  if(!rows.isEmpty())group.addView(control("layer_handle","Сортировать по…",this::chooseSort),new LayoutParams(dp(36),dp(36)));
+  addView(group,new LayoutParams(-1,-2));
+
+  list=new ListView(owner);
+  list.setDivider(null);
+  list.setCacheColorHint(Color.TRANSPARENT);
+  adapter=new Rows();
+  list.setAdapter(adapter);
+  list.setOnItemClickListener((parent,view,position,id)->featureMenu(rows.get(position)));
+  compactHeight=dp(Math.min(3,rows.size())*52);
+  addView(list,new LayoutParams(-1,compactHeight));
+ }
+
+ void setOnSide(boolean side){list.setLayoutParams(side?new LayoutParams(-1,0,1):new LayoutParams(-1,compactHeight));}
+
+ void refreshDistances(){
+  for(int i=0;i<list.getChildCount();i++)((MarkRow)list.getChildAt(i)).refreshDistance();
+ }
+
+ private void sortRows(){
+  Collator names=ObjectListing.listingCollator();
+  Collections.sort(rows,(a,b)->descending?names.compare(b.name,a.name):names.compare(a.name,b.name));
+ }
+
+ private void chooseSort(){
+  show(WorkspaceUi.recordedSettingsBuilder(owner).setTitle("Сортировать по…")
+    .setSingleChoiceItems(NAME_ORDER,descending?1:0,(dialog,index)->{
+     descending=index==1;
+     owner.getPreferences(0).edit().putBoolean("onscreen_marks_name_descending",descending).apply();
+     sortRows();
+     adapter.notifyDataSetChanged();
+     list.setSelection(0);
+     dialog.dismiss();
+    }).setNegativeButton("Отмена",null));
+ }
+
+ private void featureMenu(KmlProject.Feature feature){
+  String[] commands={"Центрировать","Детали",actions.hidden(feature)?"Показать":"Скрыть"};
+  show(WorkspaceUi.recordedSettingsBuilder(owner).setTitle(feature.name)
+    .setItems(commands,(dialog,index)->{
+     if(index==0){actions.center(feature);adapter.notifyDataSetChanged();}
+     else if(index==1)actions.details(feature);
+     else toggle(feature);
+    }).setNegativeButton("Отмена",null));
+ }
+
+ private void confirmClear(){
+  show(WorkspaceUi.recordedSettingsBuilder(owner).setTitle("Убрать все")
+    .setMessage("Вы уверены?").setNegativeButton("Нет",null)
+    .setPositiveButton("Да",(dialog,which)->actions.clear()));
+ }
+
+ private void show(AlertDialog.Builder builder){
+  WorkspaceUi.showDialog(owner,WorkspaceUi.recordedSettingsDialog(owner,builder));
+ }
+
+ private void toggle(KmlProject.Feature feature){
+  actions.toggle(feature);
+  adapter.notifyDataSetChanged();
+ }
+
+ private int dp(int value){return WorkspaceUi.dp(owner,value);}
+
+ private TextView label(String name,int size,int color){
+  TextView text=new TextView(owner);
+  text.setText(name);
+  text.setTextSize(size);
+  text.setTextColor(color);
+  text.setTypeface(WorkspaceUi.font(owner));
+  return text;
+ }
+
+ private ImageButton control(String icon,String name,Runnable run){
+  ImageButton button=new ImageButton(owner);
+  button.setImageDrawable(MapHud.controlIcon(owner,icon));
+  button.setScaleType(ImageView.ScaleType.FIT_CENTER);
+  button.setPadding(dp(7),dp(7),dp(7),dp(7));
+  button.setContentDescription(name);
+  button.setBackgroundColor(Color.TRANSPARENT);
+  button.setOnClickListener(v->run.run());
+  return button;
+ }
+
+ private final class Rows extends BaseAdapter {
+  @Override public int getCount(){return rows.size();}
+  @Override public KmlProject.Feature getItem(int position){return rows.get(position);}
+  @Override public long getItemId(int position){return position;}
+  @Override public View getView(int position,View convert,ViewGroup parent){
+   KmlProject.Feature feature=getItem(position);
+   MarkRow row=convert instanceof MarkRow?(MarkRow)convert:new MarkRow();
+   row.bind(feature);
+   return row;
+  }
+ }
+
+ private final class MarkRow extends LinearLayout {
+  private final ImageView icon;
+  private final TextView name,distance;
+  private final ImageButton eye;
+  private KmlProject.Feature feature;
+
+  MarkRow(){
+   super(owner);
+   setMinimumHeight(dp(52));
+   setPadding(dp(8),0,dp(8),0);
+   setGravity(Gravity.CENTER_VERTICAL);
+   icon=new ImageView(owner);
+   icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
+   icon.setPadding(dp(6),dp(7),dp(6),dp(7));
+   icon.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+   addView(icon,new LayoutParams(dp(38),dp(38)));
+   name=label("",16,INK);
+   name.setMaxLines(2);
+   name.setEllipsize(android.text.TextUtils.TruncateAt.END);
+   name.setOnClickListener(view->featureMenu(feature));
+   addView(name,new LayoutParams(0,-2,1));
+   distance=label("",11,INK);
+   distance.setPadding(dp(3),0,0,0);
+   addView(distance,new LayoutParams(-2,-2));
+   eye=control("eye","",()->toggle(feature));
+   addView(eye,new LayoutParams(dp(35),dp(35)));
+  }
+
+  void bind(KmlProject.Feature feature){
+   this.feature=feature;
+   String shape=feature.shapes.isEmpty()?"":feature.shapes.get(0).type;
+   icon.setImageDrawable(MapHud.controlIcon(owner,"Point".equals(shape)?"marks":"Polygon".equals(shape)?"mark_area":"mark_line"));
+   name.setText(feature.name);
+   refreshDistance();
+   boolean hidden=actions.hidden(feature);
+   eye.setImageDrawable(MapHud.controlIcon(owner,hidden?"eye_off":"eye"));
+   eye.setContentDescription((hidden?"Показать · ":"Скрыть · ")+feature.name);
+  }
+
+  void refreshDistance(){
+   String next=actions.distance(feature);
+   if(!next.contentEquals(distance.getText()))distance.setText(next);
+  }
+ }
+}

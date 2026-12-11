@@ -149,6 +149,28 @@ final class MapHud {
      paint.setColor(0xff5d9b40);
      outline(canvas,4,12,10,18,21,6);
      break;
+    case "clear_marks":
+     paint.setColor(0xffb7d1df);
+     canvas.drawLine(4,5,20,5,paint);
+     canvas.drawLine(4,10,16,10,paint);
+     canvas.drawLine(4,15,10,15,paint);
+     paint.setColor(0xffe3796e);
+     canvas.drawLine(14,14,21,21,paint);
+     canvas.drawLine(14,21,21,14,paint);
+     break;
+    case "close":
+     paint.setColor(0xffb4584a);
+     canvas.drawLine(6,6,18,18,paint);
+     canvas.drawLine(6,18,18,6,paint);
+     break;
+    case "mark_line":
+     paint.setColor(0xffdabd61);
+     outline(canvas,3,18,8,7,15,14,21,5);
+     break;
+    case "mark_area":
+     paint.setColor(0xffdabd61);
+     outline(canvas,3,18,8,7,15,14,21,5,3,18);
+     break;
     case "marks":
      path.reset();
      path.moveTo(12, 22);
