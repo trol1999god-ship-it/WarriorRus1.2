@@ -146,15 +146,21 @@ final class MapMarksPanel extends LinearLayout {
    order.setTextSize(16);
    order.setButtonTintList(null);
    order.setButtonDrawable(orderIndicator());
-   order.setCompoundDrawablePadding(dp(12));
+   order.setPadding(dp(12),0,0,0);
    order.setChecked(descending==reverse);
    order.setMinHeight(dp(42));
    order.setOnClickListener(v->{changeNameOrder(reverse);dialog.dismiss();});
    items.addView(order,new LayoutParams(-1,-2));
   }
   WorkspaceUi.showDialog(owner,dialog);
+  View decor=owner.getWindow().getDecorView();
+  if(decor.getWidth()>decor.getHeight()){
+   int width=decor.getWidth()*2/3+dp(32);
+   dialog.getWindow().setLayout(width,ViewGroup.LayoutParams.WRAP_CONTENT);
+  }
   android.widget.Button cancel=dialog.getButton(AlertDialog.BUTTON_NEGATIVE);
   cancel.setCompoundDrawables(menuIcon("close",16),null,null,null);
+  cancel.setCompoundDrawablePadding(dp(4));
  }
 
  private void section(LinearLayout list,String text){

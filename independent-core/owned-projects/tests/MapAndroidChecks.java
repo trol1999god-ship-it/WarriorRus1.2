@@ -2527,6 +2527,10 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
    clickDescription("Меню меток");waitText("Скрыть все");
    check(waitText("Имя (z–a)").isChecked()&&!waitText("Имя (a–z)").isChecked(),
      "group menu shows the selected sort from the separate shortcut");
+   if(width>height){
+    waitForIdleSync();
+    check(activeDialogRoot().getWidth()<=width*3/4,"wide group dialog remains compact over the map");
+   }
    mapEvidence("onscreen-marks-group","after","Метки","separate group menu with bulk hide and name sorting");
    click("Имя (a–z)");
    waitText("QA_MAP_AREA").getBoundsInScreen(area);
