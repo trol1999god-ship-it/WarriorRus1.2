@@ -158,6 +158,16 @@ final class MapHud {
      canvas.drawLine(14,14,21,21,paint);
      canvas.drawLine(14,21,21,14,paint);
      break;
+    case "sort_name":
+    case "sort_name_down":
+     paint.setColor(0xffe6edf2);
+     outline(canvas,2,17,7,6,12,17);
+     canvas.drawLine(4,13,10,13,paint);
+     paint.setColor(0xff73b788);
+     canvas.drawLine(18,6,18,18,paint);
+     if("sort_name_down".equals(name))outline(canvas,15,15,18,18,21,15);
+     else outline(canvas,15,9,18,6,21,9);
+     break;
     case "close":
      paint.setColor(0xffb4584a);
      canvas.drawLine(6,6,18,18,paint);

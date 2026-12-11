@@ -981,6 +981,10 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
     if(!marksPresentation.hidden.remove(id))marksPresentation.hidden.add(id);
     map.showFeatures(visibleMapFeatures());
    }
+   public void hideAll(){
+    for(KmlProject.Feature feature:rows)marksPresentation.hidden.add(markId(feature));
+    map.showFeatures(visibleMapFeatures());
+   }
    public void center(KmlProject.Feature feature){if(canMoveMap())map.focus(feature);}
    public void details(KmlProject.Feature feature){picked(feature);}
    public String distance(KmlProject.Feature feature){

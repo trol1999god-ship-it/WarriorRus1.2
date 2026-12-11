@@ -161,7 +161,7 @@ for mode in a.modes:
    'mainmapmenu':[(step,'after') for step in ('main-menu-compact','main-menu-expanded','main-menu-readout-hidden','main-menu-return')],
    'mapsettingsoverview':[(step,'after') for step in ('settings-overview','settings-unit-area','settings-general','settings-overview-return')],
    'mapscreenoptions':[(step,'after') for step in ('map-screen-settings','map-screen-settings-return','map-dock-immersive','map-dock-android-bars','map-raster-attribution')],
-   'mapmarkspanel':[(step,'after') for step in ('onscreen-marks','onscreen-marks-sort','onscreen-marks-clear','onscreen-marks-return')],
+   'mapmarkspanel':[(step,'after') for step in ('onscreen-marks','onscreen-marks-sort','onscreen-marks-group','onscreen-marks-clear','onscreen-marks-return')],
    'mappanel':[(step,'after') for step in ('onscreen-maps-menu','onscreen-maps-options','onscreen-layers','onscreen-layer-menu','onscreen-layer-removed','onscreen-layer-return')],
    'mapsnapshot':[(step,'after') for step in ('snapshot-options','snapshot-cancel')],
    'maptargetmenu':[(step,'after') for step in ('map-target-menu','map-target-return','map-center-menu','map-center-point','map-main-entry','map-layer-entry')],

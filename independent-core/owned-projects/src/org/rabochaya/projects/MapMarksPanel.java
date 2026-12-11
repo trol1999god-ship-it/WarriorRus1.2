@@ -12,6 +12,7 @@ import android.widget.ImageButton;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ListView;
+import android.widget.RadioButton;
 import android.widget.TextView;
 import java.text.Collator;
 import java.util.ArrayList;
@@ -28,6 +29,7 @@ final class MapMarksPanel extends LinearLayout {
   void close();
   boolean hidden(KmlProject.Feature feature);
   void toggle(KmlProject.Feature feature);
+  void hideAll();
   void center(KmlProject.Feature feature);
   void details(KmlProject.Feature feature);
   String distance(KmlProject.Feature feature);
@@ -41,6 +43,7 @@ final class MapMarksPanel extends LinearLayout {
  private final Rows adapter;
  private final int compactHeight;
  private boolean descending;
+ private ImageButton sortButton;
 
  MapMarksPanel(Activity owner,List<KmlProject.Feature> features,Actions actions){
   super(owner);
@@ -78,7 +81,11 @@ final class MapMarksPanel extends LinearLayout {
   labels.addView(label("МЕТКИ",13,INK));
   labels.addView(label(rows.size()+" элем.",11,INK));
   group.addView(labels,new LayoutParams(0,-2,1));
-  if(!rows.isEmpty())group.addView(control("layer_handle","Сортировать по…",this::chooseSort),new LayoutParams(dp(36),dp(36)));
+  if(!rows.isEmpty()){
+   sortButton=control(descending?"sort_name_down":"sort_name","Сортировать по…",this::chooseSort);
+   group.addView(sortButton,new LayoutParams(dp(36),dp(36)));
+   group.addView(control("layer_handle","Меню меток",this::groupMenu),new LayoutParams(dp(36),dp(36)));
+  }
   addView(group,new LayoutParams(-1,-2));
 
   list=new ListView(owner);
@@ -105,13 +112,49 @@ final class MapMarksPanel extends LinearLayout {
  private void chooseSort(){
   show(WorkspaceUi.recordedSettingsBuilder(owner).setTitle("Сортировать по…")
     .setSingleChoiceItems(NAME_ORDER,descending?1:0,(dialog,index)->{
-     descending=index==1;
-     owner.getPreferences(0).edit().putBoolean("onscreen_marks_name_descending",descending).apply();
-     sortRows();
-     adapter.notifyDataSetChanged();
-     list.setSelection(0);
+     changeNameOrder(index==1);
      dialog.dismiss();
     }).setNegativeButton("Отмена",null));
+ }
+
+ private void groupMenu(){
+  LinearLayout items=new LinearLayout(owner);
+  items.setOrientation(VERTICAL);
+  items.setPadding(dp(16),0,dp(16),0);
+  AlertDialog dialog=WorkspaceUi.recordedSettingsDialog(owner,
+    WorkspaceUi.recordedSettingsBuilder(owner).setTitle("Метки").setView(items).setNegativeButton("Отмена",null));
+  TextView hide=label("Скрыть все",16,INK);
+  hide.setMinHeight(dp(48));
+  hide.setGravity(Gravity.CENTER_VERTICAL);
+  android.graphics.drawable.Drawable eye=MapHud.controlIcon(owner,"eye_off");
+  eye.setBounds(0,0,dp(23),dp(23));
+  hide.setCompoundDrawables(eye,null,null,null);
+  hide.setCompoundDrawablePadding(dp(12));
+  hide.setOnClickListener(v->{actions.hideAll();adapter.notifyDataSetChanged();dialog.dismiss();});
+  items.addView(hide,new LayoutParams(-1,-2));
+  TextView heading=label("СОРТИРОВАТЬ ПО…",12,INK);
+  heading.setPadding(0,dp(6),0,0);
+  items.addView(heading,new LayoutParams(-1,-2));
+  for(int index=0;index<NAME_ORDER.length;index++){
+   final boolean reverse=index==1;
+   RadioButton order=new RadioButton(owner);
+   order.setText(NAME_ORDER[index]);
+   order.setTextColor(INK);
+   order.setChecked(descending==reverse);
+   order.setMinHeight(dp(42));
+   order.setOnClickListener(v->{changeNameOrder(reverse);dialog.dismiss();});
+   items.addView(order,new LayoutParams(-1,-2));
+  }
+  WorkspaceUi.showDialog(owner,dialog);
+ }
+
+ private void changeNameOrder(boolean reverse){
+  descending=reverse;
+  owner.getPreferences(0).edit().putBoolean("onscreen_marks_name_descending",descending).apply();
+  sortButton.setImageDrawable(MapHud.controlIcon(owner,descending?"sort_name_down":"sort_name"));
+  sortRows();
+  adapter.notifyDataSetChanged();
+  list.setSelection(0);
  }
 
  private void featureMenu(KmlProject.Feature feature){
