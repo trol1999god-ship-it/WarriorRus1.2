@@ -187,7 +187,8 @@ final class DemCatalogPanel extends LinearLayout {
   }
   LinearLayout labels=new LinearLayout(owner);
   labels.setOrientation(VERTICAL);
-  TextView title=text(style.title,16,false);
+  int titleSize=getResources().getConfiguration().screenWidthDp<360?14:16;
+  TextView title=text(style.title,titleSize,false);
   title.setGravity(Gravity.RIGHT|Gravity.CENTER_VERTICAL);
   labels.addView(title,new LayoutParams(-1,-2));
   TextView bytes=text(source==null?"Требуется HGT":"Кэш "+size(cache.cached(source,style).length()),12,false);

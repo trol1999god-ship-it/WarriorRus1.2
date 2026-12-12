@@ -85,9 +85,32 @@ public final class HgtHillshade implements Closeable {
  }
  public GeoRasterTransform transform(){return transform;}
  public synchronized int color(double lon,double lat)throws IOException{if(closed)throw new IOException("Отмывка HGT закрыта");long cell=transform.cell(lon,lat);if(cell<0)return 0;int x=(int)cell,y=(int)(cell>>>32),bx=x/BLOCK,by=y/BLOCK;long key=(long)by<<32|(bx&0xffffffffL);int[] block=key==lastKey?lastBlock:blocks.get(key);if(block==null){block=readBlock(bx,by);while(blocks.size()>=MAX_BLOCKS){Iterator<Long> it=blocks.keySet().iterator();it.next();it.remove();}blocks.put(key,block);}lastKey=key;lastBlock=block;return block[(y%BLOCK)*BLOCK+x%BLOCK];}
- private int[] readBlock(int bx,int by)throws IOException{int[] values=new int[BLOCK*BLOCK];int right=Math.min(transform.width,(bx+1)*BLOCK),bottom=Math.min(transform.height,(by+1)*BLOCK);height.readNodes(bx*BLOCK,by*BLOCK,right-bx*BLOCK+1,bottom-by*BLOCK+1,nodes,BLOCK+1,nodeBytes);double eccentricity=(1/298.257223563)*(2-1/298.257223563),radians=Math.toRadians(step);
-  for(int y=by*BLOCK;y<bottom;y++){if(Thread.currentThread().isInterrupted())throw new IOException("Отмывка HGT прервана");double north=height.south+1-y*step,south=height.south+1-(y+1)*step,latitude=Math.toRadians((north+south)/2),sin=Math.sin(latitude),den=1-eccentricity*sin*sin;double dx=radians*GeoRasterTransform.RADIUS/Math.sqrt(den)*Math.cos(latitude),dy=radians*GeoRasterTransform.RADIUS*(1-eccentricity)/Math.pow(den,1.5);
-   for(int x=bx*BLOCK;x<right;x++){int at=(y-by*BLOCK)*(BLOCK+1)+x-bx*BLOCK;short nw=nodes[at],ne=nodes[at+1],sw=nodes[at+BLOCK+1],se=nodes[at+BLOCK+2];values[(y%BLOCK)*BLOCK+x%BLOCK]=pixel(nw,ne,sw,se,dx,dy);}
+ synchronized int[] preview(int width,int rows)throws IOException{
+  if(closed)throw new IOException("Отмывка HGT закрыта");
+  int[] pixels=new int[width*rows];
+  double[] metres=new double[2];
+  for(int y=0;y<rows;y++){
+   int cellY=(int)((y+.5)*transform.height/rows);
+   cellMetres(cellY,metres);
+   short[] north=height.readRow(cellY),south=height.readRow(cellY+1);
+   for(int x=0;x<width;x++){
+    int cellX=(int)((x+.5)*transform.width/width);
+    pixels[y*width+x]=pixel(north[cellX],north[cellX+1],south[cellX],south[cellX+1],metres[0],metres[1]);
+   }
+  }
+  return pixels;
+ }
+ private void cellMetres(int y,double[] metres)throws IOException{
+  if(Thread.currentThread().isInterrupted())throw new IOException("Отмывка HGT прервана");
+  double eccentricity=(1/298.257223563)*(2-1/298.257223563),radians=Math.toRadians(step);
+  double north=height.south+1-y*step,south=height.south+1-(y+1)*step;
+  double latitude=Math.toRadians((north+south)/2),sin=Math.sin(latitude),den=1-eccentricity*sin*sin;
+  metres[0]=radians*GeoRasterTransform.RADIUS/Math.sqrt(den)*Math.cos(latitude);
+  metres[1]=radians*GeoRasterTransform.RADIUS*(1-eccentricity)/Math.pow(den,1.5);
+ }
+ private int[] readBlock(int bx,int by)throws IOException{int[] values=new int[BLOCK*BLOCK];int right=Math.min(transform.width,(bx+1)*BLOCK),bottom=Math.min(transform.height,(by+1)*BLOCK);height.readNodes(bx*BLOCK,by*BLOCK,right-bx*BLOCK+1,bottom-by*BLOCK+1,nodes,BLOCK+1,nodeBytes);double[] metres=new double[2];
+  for(int y=by*BLOCK;y<bottom;y++){cellMetres(y,metres);
+   for(int x=bx*BLOCK;x<right;x++){int at=(y-by*BLOCK)*(BLOCK+1)+x-bx*BLOCK;short nw=nodes[at],ne=nodes[at+1],sw=nodes[at+BLOCK+1],se=nodes[at+BLOCK+2];values[(y%BLOCK)*BLOCK+x%BLOCK]=pixel(nw,ne,sw,se,metres[0],metres[1]);}
   }return values;
  }
  public synchronized void close()throws IOException{if(closed)return;closed=true;lastBlock=null;blocks.clear();height.close();}

@@ -2,15 +2,20 @@ package org.rabochaya.maptests;
 
 import android.app.Instrumentation;
 import android.content.Context;
+import android.graphics.Bitmap;
 import android.graphics.Color;
+import android.os.SystemClock;
 import android.view.KeyEvent;
 import java.io.BufferedOutputStream;
 import java.io.DataOutputStream;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.lang.reflect.Constructor;
+import java.lang.reflect.Field;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /** The installed HGT supplies the catalog's previews and independently rendered map layers. */
 final class DemCatalogChecks {
@@ -47,6 +52,7 @@ final class DemCatalogChecks {
    open();
    String sensitive="DEM Высоты (мельчайшие перепады высот)";
    m.waitText("DEM Высоты");
+   awaitPreviews();
    m.mapEvidence("dem-catalog","after","Высота над уровнем моря","two groups show actual DEM styles");
    m.click("ЦИФРОВАЯ МОДЕЛЬ РЕЛЬЕФА (DEM)");
    m.check(!m.visibleText("DEM Высоты"),"hiding the model group collapses its cards");
@@ -108,6 +114,29 @@ final class DemCatalogChecks {
 
  private List stack(MapLayersChecks layers,long project)throws Exception{
   return (List)layers.f(layers.f(layers.stored(project),"composition"),"layers");
+ }
+
+ private void awaitPreviews()throws Exception{
+  Field catalog=m.activity.getClass().getDeclaredField("demCatalog");
+  catalog.setAccessible(true);
+  Object panel=catalog.get(m.activity);
+  Field images=panel.getClass().getDeclaredField("previews");
+  images.setAccessible(true);
+  Map<?,?> previews=(Map<?,?>)images.get(panel);
+  Field heightsField=m.owned("HgtHillshade$Style").getDeclaredField("HEIGHTS");
+  heightsField.setAccessible(true);
+  Object heights=heightsField.get(null);
+  AtomicBoolean ready=new AtomicBoolean();
+  long deadline=SystemClock.elapsedRealtime()+8000;
+  do{
+   m.runOnMainSync(()->{
+    Bitmap bitmap=(Bitmap)previews.get(heights);
+    if(previews.size()==6&&bitmap!=null)
+     ready.set(bitmap.getPixel(12,12)!=bitmap.getPixel(bitmap.getWidth()-12,bitmap.getHeight()-12));
+   });
+   if(!ready.get())SystemClock.sleep(50);
+  }while(!ready.get()&&SystemClock.elapsedRealtime()<deadline);
+  m.check(ready.get(),"six previews include actual HGT elevation colours before evidence capture");
  }
 
  private void open()throws Exception{

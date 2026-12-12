@@ -48,10 +48,9 @@ final class DemMapCache {
 
  Bitmap preview(Source source,HgtHillshade.Style style)throws IOException{
   int width=156,height=76;
-  int[] pixels=new int[width*height];
+  int[] pixels;
   try(HgtHillshade raster=new HgtHillshade(source.file,project,style)){
-   for(int y=0;y<height;y++)for(int x=0;x<width;x++)
-    pixels[y*width+x]=raster.color(source.west+(x+.5)/width,source.south+1-(y+.5)/height);
+   pixels=raster.preview(width,height);
   }
   expectCurrent(source);
   return Bitmap.createBitmap(pixels,width,height,Bitmap.Config.ARGB_8888);
