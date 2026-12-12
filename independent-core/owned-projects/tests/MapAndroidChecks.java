@@ -3751,7 +3751,7 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
    waitText("Управление DEM");
    click("Память устройства");waitText("Выбрать файл карты");
    mapEvidence("catalog-tree-storage","after","Память устройства","file chooser and format actions");
-   click("Онлайн-карты");waitText("54 источника");
+   click("Онлайн-карты");waitText("Показаны карты с сохранёнными тайлами");
    mapEvidence("catalog-tree-online","after","Онлайн-карты","current catalog and cache");
    click("Память устройства");
 
