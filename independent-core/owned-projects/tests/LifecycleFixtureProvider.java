@@ -24,6 +24,11 @@ public final class LifecycleFixtureProvider extends ContentProvider {
  static final Uri TEXT = uri("lifecycle-note.txt");
  static final Uri KML = uri("lifecycle-explorer.kml");
  static final Uri KMZ = uri("lifecycle-export.kmz");
+ static final Uri TILES = uri("device-map.mbtiles");
+ static final Uri TIFF = uri("device-map.tif");
+ static final Uri OZI = uri("device-map.map");
+ static final Uri OZI_IMAGE = uri("device-map.png");
+ static final Uri INVALID_MAP = uri("invalid-map.mbtiles");
 
  private static Uri uri(String name) {
   return Uri.parse("content://org.rabochaya.maptests.lifecycle/" + name);
@@ -38,13 +43,17 @@ public final class LifecycleFixtureProvider extends ContentProvider {
   if(TEXT.equals(uri))return "text/plain";
   if(KML.equals(uri))return "application/vnd.google-earth.kml+xml";
   if(KMZ.equals(uri))return "application/vnd.google-earth.kmz";
+  if(TILES.equals(uri)||INVALID_MAP.equals(uri)||OZI.equals(uri))return "application/octet-stream";
+  if(TIFF.equals(uri))return "image/tiff";
+  if(OZI_IMAGE.equals(uri))return "image/png";
   throw new IllegalArgumentException("Unknown synthetic fixture");
  }
 
  @Override public synchronized ParcelFileDescriptor openFile(Uri uri,String mode)throws FileNotFoundException {
   File file=new File(getContext().getCacheDir(),name(uri));
   try {
-   if(KMZ.equals(uri)||KML.equals(uri)){
+   if(KMZ.equals(uri)||KML.equals(uri)||TILES.equals(uri)||TIFF.equals(uri)||OZI.equals(uri)
+       ||OZI_IMAGE.equals(uri)||INVALID_MAP.equals(uri)){
     return ParcelFileDescriptor.open(file,ParcelFileDescriptor.parseMode(mode));
    }
    if(!"r".equals(mode))throw new FileNotFoundException("Fixture is read-only");

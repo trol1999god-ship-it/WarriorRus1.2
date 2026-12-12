@@ -3716,9 +3716,156 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
   click("Показать выбранную карту");
   stableMainMap();
   capture("catalog-retired-cache-only");
+  catalogDeviceMaps(project);
 
 
  }
+ void catalogDeviceMaps(long owner)throws Exception{
+  Context context=getTargetContext();
+  Object store=storeClass.getConstructor(Context.class).newInstance(context);
+  MapLayersChecks layers=new MapLayersChecks(this);
+  File input=tiles("catalog-device-fixture.mbtiles",true,true);
+  try{
+   staticCall("OnlineMapSettings","select",new Class[]{Context.class,String.class,long.class},
+     context,"ESRI_WORLD_STREETS",owner);
+   context.getSharedPreferences("online-map",0).edit().putBoolean("network",false).commit();
+   Object online=staticCall("MapCatalog","find",new Class[]{String.class},"ESRI_WORLD_STREETS");
+   layers.fill(online,Color.BLUE);
+   layers.main(owner);
+   setViewport(.5,.5,2);
+   layers.pixel(Color.BLUE);
+   byte[] original=(byte[])call(call(store,"load",new Class[]{long.class},owner),"xml",new Class[]{});
+   int calls=requests.get();
+
+   openDeviceMapCatalogue();
+   click("Высота над уровнем моря");waitText("Управление DEM");
+   mapEvidence("catalog-tree-dem","after","Высота над уровнем моря","local DEM branch");
+   Activity catalog=activity;
+   ActivityMonitor dem=addMonitor("org.rabochaya.projects.DemActivity",null,false);
+   try{
+    click("Управление DEM");
+    check(waitForMonitorWithTimeout(dem,10000)!=null,"elevation branch reaches actual HGT management");
+   }finally{removeMonitor(dem);}
+   sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK);
+   activity=catalog;
+   waitText("Управление DEM");
+   click("Память устройства");waitText("Выбрать файл карты");
+   mapEvidence("catalog-tree-storage","after","Память устройства","file chooser and format actions");
+   click("Онлайн-карты");waitText("54 источника");
+   mapEvidence("catalog-tree-online","after","Онлайн-карты","current catalog and cache");
+   click("Память устройства");
+
+   Bitmap image=Bitmap.createBitmap(256,256,Bitmap.Config.ARGB_8888);
+   ByteArrayOutputStream png=new ByteArrayOutputStream();
+   try{image.eraseColor(Color.MAGENTA);image.compress(Bitmap.CompressFormat.PNG,100,png);}
+   finally{image.recycle();}
+   try(SQLiteDatabase tiles=SQLiteDatabase.openDatabase(input.getPath(),null,0)){
+    tiles.execSQL("UPDATE tiles SET tile_data=?",new Object[]{png.toByteArray()});
+   }
+   byte[] map=GeoTiffChecks.read(input);
+   writeDeviceFixture(LifecycleFixtureProvider.TILES,map);
+   pickDeviceMap("Выбрать файл карты",new Intent().setData(LifecycleFixtureProvider.TILES));
+   click("Добавить как слой");
+   stableMainMap(owner,15000);
+   layers.pixel(Color.MAGENTA);
+   Object stacked=layers.f(layers.stored(owner),"composition");
+   List stack=(List)layers.f(stacked,"layers");
+   check(stack.size()==2&&"ESRI_WORLD_STREETS".equals(layers.f(stack.get(0),"key")),"file is stacked above the previous online source");
+   String imported=(String)layers.f(stack.get(1),"key");
+   File copied=new File(context.getFilesDir(),"local_overlay_"+owner+"_"+imported+".mbtiles");
+   check(Arrays.equals(map,GeoTiffChecks.read(copied)),"local map has a separate validated project copy");
+   clickDescription("Карты");click("Карты на экране");waitText("Карты на экране");
+   clickDescription("Скрыть слой · device-map.mbtiles");
+   layers.pixel(Color.BLUE);
+   clickDescription("Показать слой · device-map.mbtiles");
+   layers.pixel(Color.MAGENTA);
+   mapEvidence("catalog-device-overlay","after","device-map.mbtiles","local layer and online map are separate");
+   clickDescription("Закрыть панель карт");
+
+   openDeviceMapCatalogue();
+   click("Память устройства");
+   writeDeviceFixture(LifecycleFixtureProvider.INVALID_MAP,new byte[]{1,2,3});
+   byte[] before=layers.encoded(layers.f(layers.stored(owner),"composition"));
+   pickDeviceMap("Выбрать файл карты",new Intent().setData(LifecycleFixtureProvider.INVALID_MAP));
+   click("Добавить как слой");waitText("Недопустимый размер MBTiles");
+   check(Arrays.equals(before,layers.encoded(layers.f(layers.stored(owner),"composition"))),
+     "invalid file preserves the complete working stack");
+   writeDeviceFixture(LifecycleFixtureProvider.TIFF,GeoTiffFixtures.image(true,4326,1,1,true));
+   pickDeviceMap("Выбрать файл карты",new Intent().setData(LifecycleFixtureProvider.TIFF));
+   click("Добавить как слой");stableMainMap(owner,15000);
+   assertDeviceMapLayer(layers,owner,2,"device-map.tif");
+
+   openDeviceMapCatalogue();
+   click("Память устройства");
+   writeDeviceFixture(LifecycleFixtureProvider.OZI,
+     OziFixtures.map("device-map.png",256,256,new double[]{.001,0,2,0,-.001,1}).getBytes("UTF-8"));
+   writeDeviceFixture(LifecycleFixtureProvider.OZI_IMAGE,png.toByteArray());
+   ClipData pair=ClipData.newRawUri("image",LifecycleFixtureProvider.OZI_IMAGE);
+   pair.addItem(new ClipData.Item(LifecycleFixtureProvider.OZI));
+   Intent oziResult=new Intent();
+   oziResult.setClipData(pair);
+   pickDeviceMap("Выбрать карту OziExplorer",oziResult);
+   click("Добавить как слой");stableMainMap(owner,15000);
+   assertDeviceMapLayer(layers,owner,3,"device-map.map");
+   layers.main(owner);
+   setViewport(.5,.5,2);
+   layers.pixel(Color.MAGENTA);
+   openDeviceMapCatalogue();
+   click("Память устройства");
+   pickDeviceMap("Выбрать файл карты",new Intent().setData(LifecycleFixtureProvider.TIFF));
+   click("Открыть отдельно");stableMainMap(owner,15000);
+   List after=(List)layers.f(layers.f(layers.stored(owner),"composition"),"layers");
+   check(after.size()==5&&Boolean.FALSE.equals(layers.f(after.get(0),"visible"))
+     &&Boolean.TRUE.equals(layers.f(after.get(4),"visible"))&&copied.isFile(),
+     "opening separately hides previous layers while retaining their files");
+   double[] closeup=(double[])call(map(),"viewport",new Class[]{});
+   double lon=(Double)staticCall("MapMath","lon",new Class[]{double.class},closeup[0]);
+   check(lon>2&&lon<2.04,"separate opening fits the actual GeoTIFF extent");
+   check(Arrays.equals(original,(byte[])call(call(store,"load",new Class[]{long.class},owner),"xml",new Class[]{})),
+     "catalogue import and reopening leave project objects unchanged");
+   check(requests.get()==calls,"local catalogue branches and imports make no tile requests with network off");
+  }finally{input.delete();call(store,"close",new Class[]{});}
+ }
+
+ void openDeviceMapCatalogue()throws Exception{
+  ActivityMonitor monitor=addMonitor("org.rabochaya.projects.MapCatalogActivity",null,false);
+  try{
+   clickDescription("Карты");click("Доступные карты");
+   activity=waitForMonitorWithTimeout(monitor,10000);
+   check(activity!=null,"real map menu opens the available maps tree");
+   waitText("Доступные карты");
+  }finally{removeMonitor(monitor);}
+ }
+
+ void writeDeviceFixture(Uri uri,byte[] content)throws IOException{
+  try(OutputStream output=getTargetContext().getContentResolver().openOutputStream(uri,"wt")){
+   if(output==null)throw new IOException("Synthetic file unavailable");
+   output.write(content);
+  }
+ }
+
+ void pickDeviceMap(String label,Intent result)throws Exception{
+  IntentFilter local=new IntentFilter(Intent.ACTION_OPEN_DOCUMENT);
+  local.addCategory(Intent.CATEGORY_OPENABLE);
+  local.addDataType("*/*");
+  ActivityMonitor picker=addMonitor(local,new ActivityResult(Activity.RESULT_OK,result),true);
+  try{
+   click(label);
+   waitText("Добавить как слой");
+   check(picker.getHits()==1,"catalogue receives a document chosen through Android storage");
+  }finally{removeMonitor(picker);}
+ }
+
+ void assertDeviceMapLayer(MapLayersChecks composition,long project,int index,String name)throws Exception{
+  List stack=(List)composition.f(composition.f(composition.stored(project),"composition"),"layers");
+  check(stack.size()==index+1&&name.equals(composition.f(stack.get(index),"name")),"converted map retains its own layer and display name");
+  String key=(String)composition.f(stack.get(index),"key");
+  File file=new File(getTargetContext().getFilesDir(),"local_overlay_"+project+"_"+key+".mbtiles");
+  Object reader=tilesClass.getConstructor(File.class).newInstance(file);
+  call(reader,"close",new Class[]{});
+  check(file.isFile(),"converted map is readable as an independent local raster");
+ }
+
  void independence()throws Exception{
   String apk=getTargetContext().getApplicationInfo().sourceDir;dalvik.system.DexFile dex=new dalvik.system.DexFile(apk);int count=0;try{Enumeration<String> all=dex.entries();while(all.hasMoreElements()){String name=all.nextElement();check(name.startsWith("org.rabochaya.projects."),"APK class belongs to independent implementation: "+name);count++;}}finally{dex.close();}check(count>100,"independent class catalogue not empty");
   try(java.util.zip.ZipFile zip=new java.util.zip.ZipFile(apk)){Enumeration<? extends java.util.zip.ZipEntry> entries=zip.entries();while(entries.hasMoreElements()){String name=entries.nextElement().getName();check(!name.endsWith(".so")&&!name.endsWith(".aqx"),"no legacy native engine or AQX assets: "+name);}}

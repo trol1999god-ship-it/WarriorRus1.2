@@ -1,18 +1,256 @@
 package org.rabochaya.projects;
+import android.net.Uri;
 import android.app.*;import android.content.*;import android.database.*;import android.database.sqlite.*;import android.graphics.*;import android.graphics.drawable.*;import android.os.*;import android.view.*;import android.widget.*;import java.io.*;import java.util.*;import java.util.concurrent.*;
 /** Grouped online catalogue restored in owned code; browsing never requests tiles. */
 public final class MapCatalogActivity extends Activity {
  public static final String RESULT_ACTION="catalog_action";public static final int ACTION_SETTINGS=1,ACTION_EXPORT=2;
- private long project;private LinearLayout root,list;private ScrollView scroll;private TextView state;private SharedPreferences prefs;
- private final ExecutorService worker=Executors.newSingleThreadExecutor();private final Map<String,long[]> cache=new HashMap<>();private CatalogPreviews previews;private volatile boolean disposed;private int generation;private boolean loading=true,layerPick;private int restoreY;
- protected void onCreate(Bundle saved){super.onCreate(saved);previews=new CatalogPreviews(getAssets());project=getIntent().getLongExtra("project",-1);layerPick=getIntent().getBooleanExtra("layer_pick",false);prefs=getSharedPreferences("catalog-ui",0);restoreY=saved==null?0:saved.getInt("scroll",0);WorkspaceUi.systemBars(this);build();scan();}
+ static final String AVAILABLE_MAPS="available_maps";
+ static final String RASTER_BOUNDS="raster_bounds";
+ private static final String[] SECTIONS={"Онлайн-карты","Высота над уровнем моря","Память устройства"};
+ private static final int PICK_MAP=4511,PICK_OZI=4512,OPEN_DEM=4513;
+ private long project;
+ private LinearLayout list,onlinePane,sectionBody;
+ private ScrollView scroll,sectionPane;
+ private TextView state,menuButton,actionsButton;
+ private final Button[] bookmarks=new Button[SECTIONS.length];
+ private SharedPreferences prefs;
+ private final ExecutorService worker=Executors.newSingleThreadExecutor();
+ private final Map<String,long[]> cache=new HashMap<>();
+ private CatalogPreviews previews;
+ private volatile boolean disposed;
+ private int generation,restoreY,section;
+ private boolean loading=true,layerPick,availableMaps,importing;
+ private String memoryStatus="";
+
+ @Override protected void onCreate(Bundle saved){
+  super.onCreate(saved);
+  previews=new CatalogPreviews(getAssets());
+  project=getIntent().getLongExtra("project",-1);
+  layerPick=getIntent().getBooleanExtra("layer_pick",false);
+  availableMaps=!layerPick&&getIntent().getBooleanExtra(AVAILABLE_MAPS,false);
+  prefs=getSharedPreferences("catalog-ui",0);
+  restoreY=saved==null?0:saved.getInt("scroll",0);
+  section=saved==null||!availableMaps?0:saved.getInt("section",0);
+  WorkspaceUi.systemBars(this);
+  build();
+  scan();
+ }
  private int dp(float value){return (int)(value*getResources().getDisplayMetrics().density+.5f);}
  private TextView label(String value,int size,int color){TextView t=new TextView(this);t.setText(value);t.setTypeface(WorkspaceUi.font(this));t.setTextSize(size);t.setTextColor(color);t.setGravity(Gravity.CENTER_VERTICAL);return t;}
  private TextView icon(String text,String description,Runnable run){TextView v=label(text,25,Color.WHITE);v.setGravity(Gravity.CENTER);v.setContentDescription(description);v.setMinHeight(dp(48));v.setFocusable(true);v.setOnClickListener(w->run.run());return v;}
- private void build(){root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);root.setBackgroundColor(MapHud.BAR);setContentView(root);
-  LinearLayout header=new LinearLayout(this);header.setGravity(Gravity.CENTER_VERTICAL);root.addView(header,new LinearLayout.LayoutParams(-1,dp(66)));header.addView(icon("☰","Меню онлайн-карт",()->menu()),new LinearLayout.LayoutParams(dp(52),-1));LinearLayout title=new LinearLayout(this);title.setOrientation(LinearLayout.VERTICAL);title.addView(label(layerPick?"Добавить слой":"Онлайн-карты",22,-1));title.addView(label("Установленные карты",16,0xffc7e1f8));header.addView(title,new LinearLayout.LayoutParams(0,-2,1));TextView close=icon("×","Закрыть онлайн-карты",()->finish());close.setTextColor(0xffd27165);header.addView(close,new LinearLayout.LayoutParams(dp(44),-1));header.addView(icon("⋮","Действия каталога",()->menu()),new LinearLayout.LayoutParams(dp(44),-1));
-  LinearLayout storage=new LinearLayout(this);storage.setGravity(Gravity.CENTER_VERTICAL);storage.setPadding(dp(24),dp(12),dp(16),dp(12));root.addView(storage,new LinearLayout.LayoutParams(-1,dp(58)));long total=getFilesDir().getTotalSpace(),free=getFilesDir().getUsableSpace(),used=Math.max(0,total-free);FrameLayout meter=new FrameLayout(this);meter.setBackgroundColor(0xffc7e1f8);storage.addView(meter,new LinearLayout.LayoutParams(0,dp(18),1));ProgressBar bar=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);bar.setMax(1000);bar.setProgress(total>0?(int)(used*1000.0/total):0);bar.setProgressTintList(android.content.res.ColorStateList.valueOf(WorkspaceUi.MUTED));meter.addView(bar,new FrameLayout.LayoutParams(-1,-1));TextView amount=label(String.format(Locale.US,"%.1f / %.1f ГиБ",used/1073741824.0,total/1073741824.0),11,WorkspaceUi.TEXT);amount.setGravity(Gravity.CENTER);meter.addView(amount,new FrameLayout.LayoutParams(-1,-1));storage.addView(icon("⚙","Кеш и загрузка",()->returnAction(null,ACTION_SETTINGS)),new LinearLayout.LayoutParams(dp(48),dp(40)));
-  state=label("Чтение локального кеша…",12,0xffc7e1f8);state.setPadding(dp(16),0,dp(16),dp(6));root.addView(state);scroll=new ScrollView(this);root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));list=new LinearLayout(this);list.setOrientation(LinearLayout.VERTICAL);scroll.addView(list);render();
+ private void build(){
+  LinearLayout root=new LinearLayout(this);
+  root.setOrientation(LinearLayout.VERTICAL);
+  root.setBackgroundColor(MapHud.BAR);
+  setContentView(root);
+  LinearLayout header=new LinearLayout(this);
+  header.setGravity(Gravity.CENTER_VERTICAL);
+  root.addView(header,new LinearLayout.LayoutParams(-1,dp(66)));
+  menuButton=icon("☰","Меню онлайн-карт",this::menu);
+  header.addView(menuButton,new LinearLayout.LayoutParams(dp(48),-1));
+  TextView title=label(availableMaps?"Доступные карты":layerPick?"Добавить слой":"Онлайн-карты",22,Color.WHITE);
+  title.setPadding(dp(9),0,0,0);
+  header.addView(title,new LinearLayout.LayoutParams(0,-2,1));
+  TextView close=icon("×",availableMaps?"Закрыть доступные карты":"Закрыть онлайн-карты",this::finish);
+  close.setTextColor(0xffd27165);
+  header.addView(close,new LinearLayout.LayoutParams(dp(44),-1));
+  actionsButton=icon("⋮","Действия каталога",this::menu);
+  header.addView(actionsButton,new LinearLayout.LayoutParams(dp(44),-1));
+
+  LinearLayout panes=new LinearLayout(this);
+  root.addView(panes,new LinearLayout.LayoutParams(-1,0,1));
+  if(availableMaps)addTree(panes);
+  FrameLayout details=new FrameLayout(this);
+  panes.addView(details,new LinearLayout.LayoutParams(0,-1,1));
+  onlinePane=new LinearLayout(this);
+  onlinePane.setOrientation(LinearLayout.VERTICAL);
+  details.addView(onlinePane,new FrameLayout.LayoutParams(-1,-1));
+  addCacheMeter();
+  state=label("Чтение локального кеша…",12,0xffc7e1f8);
+  state.setPadding(dp(16),0,dp(16),dp(6));
+  onlinePane.addView(state);
+  scroll=new ScrollView(this);
+  onlinePane.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+  list=new LinearLayout(this);
+  list.setOrientation(LinearLayout.VERTICAL);
+  scroll.addView(list);
+  if(availableMaps){
+   sectionPane=new ScrollView(this);
+   sectionPane.setBackgroundColor(0xfff5f8fc);
+   details.addView(sectionPane,new FrameLayout.LayoutParams(-1,-1));
+   sectionBody=new LinearLayout(this);
+   sectionBody.setOrientation(LinearLayout.VERTICAL);
+   sectionBody.setPadding(dp(12),dp(12),dp(12),dp(12));
+   sectionPane.addView(sectionBody);
+   showSection(section);
+  }
+  render();
+ }
+ private void addTree(LinearLayout panes){
+  ScrollView treeScroll=new ScrollView(this);
+  treeScroll.setBackgroundColor(0xffe6eef7);
+  int width=dp(Math.min(180,getResources().getConfiguration().screenWidthDp*.39f));
+  panes.addView(treeScroll,new LinearLayout.LayoutParams(width,-1));
+  LinearLayout tree=new LinearLayout(this);
+  tree.setOrientation(LinearLayout.VERTICAL);
+  tree.setPadding(dp(4),dp(9),dp(4),dp(9));
+  treeScroll.addView(tree);
+  String[] icons={"maps","layer_info","files"};
+  for(int index=0;index<SECTIONS.length;index++){
+   final int destination=index;
+   Button row=new Button(this);
+   bookmarks[index]=row;
+   row.setText(SECTIONS[index]);
+   row.setTypeface(WorkspaceUi.font(this));
+   row.setAllCaps(false);
+   row.setTextSize(13);
+   row.setTextColor(0xff17324a);
+   row.setGravity(Gravity.LEFT|Gravity.CENTER_VERTICAL);
+   row.setPadding(dp(6),dp(6),dp(5),dp(6));
+   row.setMinHeight(dp(48));
+   Drawable glyph=MapHud.controlIcon(this,icons[index]);
+   glyph.setBounds(0,0,dp(17),dp(17));
+   row.setCompoundDrawables(glyph,null,null,null);
+   row.setCompoundDrawablePadding(dp(5));
+   row.setOnClickListener(v->{if(!importing)showSection(destination);});
+   tree.addView(row,new LinearLayout.LayoutParams(-1,-2));
+  }
+  View divider=new View(this);
+  divider.setBackgroundColor(0xffb3c5d6);
+  panes.addView(divider,new LinearLayout.LayoutParams(dp(1),-1));
+ }
+ private void addCacheMeter(){
+  LinearLayout storage=new LinearLayout(this);
+  storage.setGravity(Gravity.CENTER_VERTICAL);
+  storage.setPadding(dp(12),dp(8),dp(8),dp(8));
+  onlinePane.addView(storage,new LinearLayout.LayoutParams(-1,dp(50)));
+  long total=getFilesDir().getTotalSpace(),used=Math.max(0,total-getFilesDir().getUsableSpace());
+  FrameLayout meter=new FrameLayout(this);
+  meter.setBackgroundColor(0xffc7e1f8);
+  storage.addView(meter,new LinearLayout.LayoutParams(0,dp(18),1));
+  ProgressBar bar=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);
+  bar.setMax(1000);
+  bar.setProgress(total>0?(int)(used*1000.0/total):0);
+  bar.setProgressTintList(android.content.res.ColorStateList.valueOf(WorkspaceUi.MUTED));
+  meter.addView(bar,new FrameLayout.LayoutParams(-1,-1));
+  TextView amount=label(String.format(Locale.US,"%.1f / %.1f ГиБ",used/1073741824.0,total/1073741824.0),11,WorkspaceUi.TEXT);
+  amount.setGravity(Gravity.CENTER);
+  meter.addView(amount,new FrameLayout.LayoutParams(-1,-1));
+  storage.addView(icon("⚙","Кеш и загрузка",()->returnAction(null,ACTION_SETTINGS)),new LinearLayout.LayoutParams(dp(46),dp(40)));
+ }
+ private void showSection(int destination){
+  section=destination;
+  boolean online=section==0;
+  onlinePane.setVisibility(online?View.VISIBLE:View.GONE);
+  sectionPane.setVisibility(online?View.GONE:View.VISIBLE);
+  menuButton.setVisibility(online?View.VISIBLE:View.GONE);
+  actionsButton.setVisibility(online?View.VISIBLE:View.GONE);
+  for(int i=0;i<bookmarks.length;i++){
+   boolean selected=i==section;
+   bookmarks[i].setSelected(selected);
+   bookmarks[i].setBackground(WorkspaceUi.panel(this,selected?0xffcadff6:0xffe6eef7,selected?0xff9bbbdc:0xffe6eef7,3));
+  }
+  if(online)return;
+  sectionBody.removeAllViews();
+  sectionText(SECTIONS[section],19);
+  if(section==1){
+   boolean installed=project>0&&DemActivity.file(this,project).isFile();
+   sectionText(installed?"Модель высот SRTM установлена":"Модель высот проекта не установлена",14);
+   sectionText("Высота вычисляется для центра карты по локальному файлу SRTM HGT.",13);
+   sectionButton("Управление DEM",()->startActivityForResult(new Intent(this,DemActivity.class).putExtra("project",project),OPEN_DEM));
+  }else{
+   if(!memoryStatus.isEmpty())sectionText(memoryStatus,14);
+   sectionButton("Выбрать файл карты",()->pickFile(false));
+   sectionButton("Выбрать карту OziExplorer",()->pickFile(true));
+   sectionText("MBTiles, GeoTIFF и OziExplorer (.map с PNG, JPEG, BMP, GIF или OZF2)",13);
+   if(project>0)try{
+    MapComposition stack=MapCompositionSettings.displayed(this,MapCompositionSettings.load(this,project));
+    for(MapComposition.Layer layer:stack.layers)if("local".equals(layer.kind))sectionText(layer.name,14);
+   }catch(IOException failure){sectionText(failure.getMessage(),13);}
+  }
+  sectionPane.scrollTo(0,0);
+ }
+ private void sectionText(String text,int size){
+  TextView row=label(text,size,0xff17324a);
+  row.setPadding(0,dp(6),0,dp(6));
+  sectionBody.addView(row,new LinearLayout.LayoutParams(-1,-2));
+ }
+ private void sectionButton(String text,Runnable action){
+  Button button=new Button(this);
+  button.setText(text);
+  button.setTypeface(WorkspaceUi.font(this));
+  button.setAllCaps(false);
+  button.setMinHeight(dp(48));
+  button.setEnabled(project>0&&!importing);
+  button.setOnClickListener(v->action.run());
+  sectionBody.addView(button,new LinearLayout.LayoutParams(-1,-2));
+ }
+ private void pickFile(boolean ozi){
+  Intent picker=new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE)
+    .putExtra(Intent.EXTRA_LOCAL_ONLY,true).putExtra(Intent.EXTRA_ALLOW_MULTIPLE,ozi);
+  try{startActivityForResult(picker,ozi?PICK_OZI:PICK_MAP);}
+  catch(ActivityNotFoundException failure){memoryError("В системе нет средства выбора файлов");}
+ }
+ @Override protected void onActivityResult(int request,int result,Intent data){
+  super.onActivityResult(request,result,data);
+  if(request==OPEN_DEM){showSection(section);return;}
+  if((request!=PICK_MAP&&request!=PICK_OZI)||result!=RESULT_OK||data==null||importing)return;
+  try{
+   if(request==PICK_OZI){
+    ClipData pair=data.getClipData();
+    if(pair==null||pair.getItemCount()!=2)throw new IOException("Выберите одновременно .map и его изображение");
+    Uri first=pair.getItemAt(0).getUri(),second=pair.getItemAt(1).getUri();
+    String firstName=DeviceMapImport.name(this,first),secondName=DeviceMapImport.name(this,second);
+    boolean firstMap=DeviceMapImport.isOzi(firstName);
+    if(firstMap==DeviceMapImport.isOzi(secondName))throw new IOException("Нужны один файл .map и одно изображение");
+    confirmImport(firstMap?first:second,firstMap?firstName:secondName,firstMap?second:first,firstMap?secondName:firstName);
+   }else{
+    Uri uri=data.getData();
+    String name=DeviceMapImport.name(this,uri);
+    if(DeviceMapImport.isOzi(name))throw new IOException("Для пары .map и изображения выберите карту OziExplorer");
+    confirmImport(uri,name,null,null);
+   }
+  }catch(Exception failure){memoryError(failure.getMessage());}
+ }
+ private void confirmImport(Uri map,String name,Uri image,String imageName)throws IOException{
+  MapCompositionSettings.Snapshot before=MapCompositionSettings.load(this,project);
+  AlertDialog.Builder chooser=new AlertDialog.Builder(this).setTitle(name).setNegativeButton("Отмена",null);
+  CheckBox legacy=new CheckBox(this);
+  if(image!=null){
+   legacy.setText("Кодировка .map: Windows-1251");
+   chooser.setView(legacy);
+  }
+  chooser.setPositiveButton("Добавить как слой",(d,w)->importMap(before,map,name,image,imageName,legacy.isChecked(),true));
+  chooser.setNeutralButton("Открыть отдельно",(d,w)->importMap(before,map,name,image,imageName,legacy.isChecked(),false));
+  WorkspaceUi.showDialog(this,chooser);
+ }
+ private void importMap(MapCompositionSettings.Snapshot before,Uri map,String name,Uri image,String imageName,boolean legacy,boolean overlay){
+  importing=true;
+  memoryStatus="Чтение карты…";
+  showSection(2);
+  worker.execute(()->{
+   String error=null;
+   double[] bounds=null;
+   try{
+    bounds=DeviceMapImport.install(this,project,before,map,name,image,imageName,
+      legacy?OziCalibration.Encoding.WINDOWS1251:OziCalibration.Encoding.UTF8,overlay,()->{
+       if(disposed)throw new IOException("Импорт отменён");
+      });
+   }catch(Exception failure){error=failure.getMessage()==null?"Не удалось открыть выбранную карту":failure.getMessage();}
+   final String failure=error;
+   final double[] importedBounds=bounds;
+   runOnUiThread(()->{
+    if(disposed)return;
+    importing=false;
+    if(failure!=null){memoryError(failure);return;}
+    setResult(RESULT_OK,new Intent().putExtra(RASTER_BOUNDS,importedBounds));
+    finish();
+   });
+  });
+ }
+ private void memoryError(String message){
+  memoryStatus=message==null?"Не удалось открыть выбранную карту":message;
+  showSection(2);
  }
  private void render(){if(disposed)return;int y=Math.max(restoreY,scroll.getScrollY());restoreY=0;list.removeAllViews();boolean only=prefs.getBoolean("cached_only",false);String selected=OnlineMapSettings.prefs(this).getString("catalog","");int shown=0;
   for(String group:CatalogIndex.groups()){
@@ -36,6 +274,6 @@ public final class MapCatalogActivity extends Activity {
  private void confirmClear(MapCatalog.Entry e){new AlertDialog.Builder(this).setTitle("Очистить кэш?").setMessage("Удалить все сохранённые данные этой карты?\n\n«"+e.source.name+"». Общие слои используются и другими наборами. Объекты, вложения и импортированные карты сохранятся.").setPositiveButton("Очистить",(d,w)->{state.setText("Очистка кеша…");worker.execute(()->{String error=null;try{for(TileSource leaf:e.source.leafs()){if(disposed)return;try(OnlineTiles tiles=new OnlineTiles(this,leaf)){tiles.clear();}}}catch(Exception failure){error=failure.getMessage();}final String message=error;runOnUiThread(()->{if(disposed)return;if(message!=null)new AlertDialog.Builder(this).setMessage("Не удалось очистить кеш: "+message).setPositiveButton("Закрыть",null).show();scan();});});}).setNegativeButton("Отмена",null).show();}
  private void scan(){final int revision=++generation;loading=true;worker.execute(()->{Map<String,long[]> values=new HashMap<>(),leaves=new HashMap<>();for(MapCatalog.Entry e:MapCatalog.entries()){if(disposed)return;long[] total=new long[2];boolean valid=true;for(TileSource leaf:e.source.leafs()){long[] n;if(leaves.containsKey(leaf.id))n=leaves.get(leaf.id);else{n=readStats(leaf);leaves.put(leaf.id,n);}if(n==null){valid=false;break;}total[0]+=n[0];total[1]+=n[1];}values.put(e.key,valid?total:null);}runOnUiThread(()->{if(disposed||revision!=generation)return;cache.clear();cache.putAll(values);loading=false;render();});});}
  private long[] readStats(TileSource source){File file;try{file=new File(TileCacheDirectory.directory(this),source.id+".mbtiles");}catch(IOException unavailable){return new long[]{0,0};}if(!file.exists())return new long[]{0,0};try(SQLiteDatabase db=SQLiteDatabase.openDatabase(file.getAbsolutePath(),null,SQLiteDatabase.OPEN_READONLY);Cursor c=db.rawQuery("SELECT count(*),coalesce(sum(length(tile_data)),0) FROM tiles",null)){if(c.moveToFirst())return new long[]{c.getLong(0),c.getLong(1)};}catch(Exception ignored){}return null;}
- protected void onSaveInstanceState(Bundle out){out.putInt("scroll",scroll.getScrollY());super.onSaveInstanceState(out);}
+ protected void onSaveInstanceState(Bundle out){out.putInt("section",section);out.putInt("scroll",scroll.getScrollY());super.onSaveInstanceState(out);}
  protected void onDestroy(){disposed=true;worker.shutdown();super.onDestroy();}
 }

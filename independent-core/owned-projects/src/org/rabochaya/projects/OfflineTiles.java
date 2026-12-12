@@ -46,5 +46,32 @@ public final class OfflineTiles implements Closeable {
  }
  /** Enumerate only validated integer tile coordinates, without executing imported views. */
  public List<int[]> keys()throws IOException{List<int[]> result=new ArrayList<>();try(Cursor c=db.rawQuery("SELECT zoom_level,tile_column,tile_row FROM "+table+" WHERE typeof(zoom_level)='integer' AND typeof(tile_column)='integer' AND typeof(tile_row)='integer' AND zoom_level BETWEEN 0 AND 23 AND tile_column>=0 AND tile_row>=0 AND tile_column<(1<<zoom_level) AND tile_row<(1<<zoom_level) LIMIT 20001",null)){while(c.moveToNext()){if(result.size()>=20000)throw new IOException("Экспорт ограничен 20 000 тайлов источника");int z=c.getInt(0),x=c.getInt(1),y=c.getInt(2);result.add(new int[]{z,x,xyz?y:(int)MapMath.tmsRow(z,y)});}}return result;}
+ double[] bounds(){
+  if(physical(db,"metadata"))try(Cursor row=db.rawQuery("SELECT substr(value,1,160) FROM metadata WHERE name='bounds' LIMIT 1",null)){
+   if(row.moveToFirst()&&!row.isNull(0)){
+    String[] fields=row.getString(0).split(",",-1);
+    if(fields.length==4){
+     double west=Double.parseDouble(fields[0]),south=Double.parseDouble(fields[1]);
+     double east=Double.parseDouble(fields[2]),north=Double.parseDouble(fields[3]);
+     if(-180<=west&&west<east&&east<=180&&-90<=south&&south<north&&north<=90){
+      double southEdge=Math.max(-85.05112878,south),northEdge=Math.min(85.05112878,north);
+      if(southEdge<northEdge)return new double[]{west,southEdge,east,northEdge};
+     }
+    }
+   }
+  }catch(RuntimeException invalidMetadata){/* Fall back to the tile grid. */}
+  int width=1<<minZoom;
+  String extent=Integer.toString(width);
+  String query="SELECT min(tile_column),min(tile_row),max(tile_column),max(tile_row),count(*) FROM "+
+    "(SELECT tile_column,tile_row FROM "+table+" WHERE zoom_level=? AND typeof(tile_column)='integer' "+
+    "AND typeof(tile_row)='integer' AND tile_column>=0 AND tile_column<? AND tile_row>=0 AND tile_row<? LIMIT 20001)";
+  try(Cursor row=db.rawQuery(query,new String[]{Integer.toString(minZoom),extent,extent})){
+   if(!row.moveToFirst()||row.getInt(4)==0||row.getInt(4)>20000)return null;
+   int top=xyz?row.getInt(1):width-1-row.getInt(3);
+   int bottom=xyz?row.getInt(3):width-1-row.getInt(1);
+   return new double[]{row.getInt(0)*360.0/width-180,MapMath.lat((bottom+1.0)/width),
+     (row.getInt(2)+1.0)*360/width-180,MapMath.lat(top/(double)width)};
+  }
+ }
  public void close(){db.close();}
 }
