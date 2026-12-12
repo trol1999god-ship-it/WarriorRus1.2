@@ -1321,14 +1321,16 @@
         "https://chatgpt.com/library?file_id=libfile_b81ff868c1f88191a17fcd904a9414ac&account_id=personal",
         "https://github.com/trol1999god-ship-it/WarriorRus1.2/actions/runs/44952501428",
         "https://chatgpt.com/library?file_id=libfile_2119bbf51ae08191b89b6cad92cef85d&account_id=personal",
-        "https://github.com/trol1999god-ship-it/WarriorRus1.2/actions/runs/44955998395"
+        "https://github.com/trol1999god-ship-it/WarriorRus1.2/actions/runs/44955998395",
+        "040109 около 00:00.6, меню короткого нажатия и указатель прицела",
+        "https://github.com/trol1999god-ship-it/WarriorRus1.2/actions/runs/48904757399"
       ],
-      "visual_difference": "Сохранены доступные признаки пускового кадра. Оформление, метки и набор полей эталона видны частично.",
+      "visual_difference": "Сохранены доступные признаки пускового кадра. По 040109 восстановлены поверхность и указатель меню прицела, значки «Задать цель» и «Новая метка…». Состав меню и параметры окон различаются. Открыты «Инструменты…», правые кнопки и точная сверка.",
       "functional_difference": "Полная работа координатного табло и вариантов масштаба в эталоне за диалогом недоступна.",
       "priority": "P0",
       "status": "MISMATCH",
       "fixing_commit": "b235f2d8f61455fdd81e4803d6b4f06cb83d862b",
-      "retest": "Целевой launcher для 528b793. API 23 — 196 проверок, API 35 — 196 проверок.",
+      "retest": "Целевой launcher для 528b793. API 23 — 196 проверок, API 35 — 196 проверок. CI #397 для f4c2de0: maptargetmenu, по 31 проверке на API 23 и 35.",
       "qa_verification": {
         "status": "DYNAMIC_VERIFIED",
         "scope": "Форматы координат и их восстановление, линейка и обе кнопки зума.",
@@ -1351,7 +1353,10 @@
         "Screen_Recording_20261210_033008_   .mp4, 00:03–00:08",
         "Screen_Recording_20261210_035627_   .mp4, 00:04–00:16",
         "https://github.com/trol1999god-ship-it/WarriorRus1.2/actions/runs/48464963643",
-        "https://github.com/trol1999god-ship-it/WarriorRus1.2/actions/runs/48471843833"
+        "https://github.com/trol1999god-ship-it/WarriorRus1.2/actions/runs/48471843833",
+        "040109, отдельное меню прицела. CI #397, код f4c2de0",
+        "https://github.com/trol1999god-ship-it/WarriorRus1.2/actions/runs/48904757399/artifacts/16585201974",
+        "https://github.com/trol1999god-ship-it/WarriorRus1.2/actions/runs/48904757399/artifacts/16586151111"
       ],
       "visual_difference": "Различаются название версии, иконки строк, оформление переключателей, дополнительные части меню, формат координат и параметры окна.",
       "functional_difference": "Открыты «Ещё…», назначение пользовательской кнопки, рабочая область, правые кнопки параметров и остальные ветки по записям.",
