@@ -3845,10 +3845,13 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
  }
 
  void pickDeviceMap(String label,Intent result)throws Exception{
-  IntentFilter local=new IntentFilter(Intent.ACTION_CHOOSER);
+  IntentFilter local=new IntentFilter(Intent.ACTION_OPEN_DOCUMENT);
+  local.addCategory(Intent.CATEGORY_OPENABLE);
+  local.addDataType("*/*");
   ActivityMonitor picker=addMonitor(local,new ActivityResult(Activity.RESULT_OK,result),true);
   try{
    click(label);
+   click("Файлы Android");
    waitText("Добавить как слой");
    check(picker.getHits()==1,"catalogue receives a document chosen through Android storage");
   }finally{removeMonitor(picker);}

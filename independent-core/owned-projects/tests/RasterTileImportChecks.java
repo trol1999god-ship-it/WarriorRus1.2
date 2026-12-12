@@ -8,6 +8,7 @@ import android.graphics.Color;
 import android.graphics.Rect;
 import android.net.Uri;
 import android.os.SystemClock;
+import android.view.InputDevice;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 import java.io.ByteArrayOutputStream;
@@ -97,14 +98,14 @@ final class RasterTileImportChecks {
   m.openDeviceMapCatalogue();
   m.click("Память устройства");
   byte[] before=layers.encoded(layers.f(layers.stored(project),"composition"));
-  m.click("Выбрать файл карты");
+  openFileManagers();
   m.waitText(DeviceMapPickerFixture.LABEL);
   m.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK);
   m.waitText("Выбрать файл карты");
   m.check(Arrays.equals(before,layers.encoded(layers.f(layers.stored(project),"composition"))),
     "closing the Android chooser keeps the current map stack");
 
-  m.click("Выбрать файл карты");
+  openFileManagers();
   Rect target=new Rect();
   m.waitText(DeviceMapPickerFixture.LABEL).getBoundsInScreen(target);
   m.mapEvidence("device-file-managers","after",DeviceMapPickerFixture.LABEL,
@@ -112,10 +113,17 @@ final class RasterTileImportChecks {
   long down=SystemClock.uptimeMillis();
   for(int action:new int[]{MotionEvent.ACTION_DOWN,MotionEvent.ACTION_UP}){
    MotionEvent tap=MotionEvent.obtain(down,SystemClock.uptimeMillis(),action,target.exactCenterX(),target.exactCenterY(),0);
+   tap.setSource(InputDevice.SOURCE_TOUCHSCREEN);
    try{m.getUiAutomation().injectInputEvent(tap,true);}
    finally{tap.recycle();}
   }
   m.waitText("Добавить как слой");
+ }
+
+ private void openFileManagers()throws Exception{
+  m.click("Выбрать файл карты");
+  m.waitText("Файлы Android");
+  m.click("Другой файловый менеджер");
  }
 
  private void apply(long project)throws Exception{

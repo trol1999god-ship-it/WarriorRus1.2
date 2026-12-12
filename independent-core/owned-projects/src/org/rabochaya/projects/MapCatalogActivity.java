@@ -189,12 +189,16 @@ public final class MapCatalogActivity extends Activity {
   sectionBody.addView(button,new LinearLayout.LayoutParams(-1,-2));
  }
  private void pickFile(boolean ozi){
-  Intent files=new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE)
+  WorkspaceUi.showDialog(this,new AlertDialog.Builder(this).setTitle("Открыть файл через")
+    .setItems(new String[]{"Файлы Android","Другой файловый менеджер"},(dialog,choice)->openFilePicker(ozi,choice==1))
+    .setNegativeButton("Отмена",null));
+ }
+ private void openFilePicker(boolean ozi,boolean manager){
+  Intent picker=new Intent(manager?Intent.ACTION_GET_CONTENT:Intent.ACTION_OPEN_DOCUMENT)
+    .setType("*/*").addCategory(Intent.CATEGORY_OPENABLE)
     .putExtra(Intent.EXTRA_LOCAL_ONLY,true).putExtra(Intent.EXTRA_ALLOW_MULTIPLE,ozi);
-  Intent managers=new Intent(files).setAction(Intent.ACTION_GET_CONTENT);
-  Intent chooser=Intent.createChooser(files,"Открыть файл через")
-    .putExtra(Intent.EXTRA_ALTERNATE_INTENTS,new Intent[]{managers});
-  try{startActivityForResult(chooser,ozi?PICK_OZI:PICK_MAP);}
+  if(manager)picker=Intent.createChooser(picker,"Выберите файловый менеджер");
+  try{startActivityForResult(picker,ozi?PICK_OZI:PICK_MAP);}
   catch(ActivityNotFoundException failure){memoryError("В системе нет средства выбора файлов");}
  }
  @Override protected void onActivityResult(int request,int result,Intent data){
