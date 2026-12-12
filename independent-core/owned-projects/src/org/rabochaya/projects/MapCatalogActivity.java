@@ -189,9 +189,12 @@ public final class MapCatalogActivity extends Activity {
   sectionBody.addView(button,new LinearLayout.LayoutParams(-1,-2));
  }
  private void pickFile(boolean ozi){
-  Intent picker=new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE)
+  Intent files=new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE)
     .putExtra(Intent.EXTRA_LOCAL_ONLY,true).putExtra(Intent.EXTRA_ALLOW_MULTIPLE,ozi);
-  try{startActivityForResult(picker,ozi?PICK_OZI:PICK_MAP);}
+  Intent managers=new Intent(files).setAction(Intent.ACTION_GET_CONTENT);
+  Intent chooser=Intent.createChooser(files,"Открыть файл через")
+    .putExtra(Intent.EXTRA_ALTERNATE_INTENTS,new Intent[]{managers});
+  try{startActivityForResult(chooser,ozi?PICK_OZI:PICK_MAP);}
   catch(ActivityNotFoundException failure){memoryError("В системе нет средства выбора файлов");}
  }
  @Override protected void onActivityResult(int request,int result,Intent data){
@@ -208,7 +211,10 @@ public final class MapCatalogActivity extends Activity {
     if(firstMap==DeviceMapImport.isOzi(secondName))throw new IOException("Нужны один файл .map и одно изображение");
     confirmImport(firstMap?first:second,firstMap?firstName:secondName,firstMap?second:first,firstMap?secondName:firstName);
    }else{
+    ClipData selection=data.getClipData();
+    if(selection!=null&&selection.getItemCount()>1)throw new IOException("Выберите один файл карты");
     Uri uri=data.getData();
+    if(uri==null&&selection!=null&&selection.getItemCount()==1)uri=selection.getItemAt(0).getUri();
     String name=DeviceMapImport.name(this,uri);
     if(DeviceMapImport.isOzi(name))throw new IOException("Для пары .map и изображения выберите карту OziExplorer");
     confirmImport(uri,name,null,null);

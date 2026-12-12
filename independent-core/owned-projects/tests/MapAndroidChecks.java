@@ -3845,9 +3845,7 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
  }
 
  void pickDeviceMap(String label,Intent result)throws Exception{
-  IntentFilter local=new IntentFilter(Intent.ACTION_OPEN_DOCUMENT);
-  local.addCategory(Intent.CATEGORY_OPENABLE);
-  local.addDataType("*/*");
+  IntentFilter local=new IntentFilter(Intent.ACTION_CHOOSER);
   ActivityMonitor picker=addMonitor(local,new ActivityResult(Activity.RESULT_OK,result),true);
   try{
    click(label);

@@ -29,7 +29,7 @@ public final class LifecycleFixtureProvider extends ContentProvider {
  static final Uri OZI = uri("device-map.map");
  static final Uri OZI_IMAGE = uri("device-map.png");
  static final Uri INVALID_MAP = uri("invalid-map.mbtiles");
- static final Uri TILE_ARCHIVE = uri("tile-archive.zip");
+ static final Uri TILE_ARCHIVE = uri("QA/maps/nested/tile-archive.zip");
  static final Uri GEOPACKAGE = uri("raster-fixture.gpkg");
  static final Uri RMAPS = uri("rmaps-fixture.sqlitedb");
 

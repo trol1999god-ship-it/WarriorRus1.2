@@ -162,7 +162,7 @@ for mode in a.modes:
    'mapsettingsoverview':[(step,'after') for step in ('settings-overview','settings-unit-area','settings-general','settings-overview-return')],
    'mapscreenoptions':[(step,'after') for step in ('map-screen-settings','map-screen-settings-return','map-dock-immersive','map-dock-android-bars','map-raster-attribution')],
    'mapmarkspanel':[(step,'after') for step in ('onscreen-marks','onscreen-marks-sort','onscreen-marks-group','onscreen-marks-clear','onscreen-marks-return')],
-   'tilearchives':[(step,'after') for step in ('tile-archive-rows','tile-sqlite-format')],
+   'tilearchives':[(step,'after') for step in ('device-file-managers','tile-archive-rows','tile-sqlite-format')],
    'demcatalog':[(step,'after') for step in ('dem-catalog','dem-actions','dem-details')],
    'mappanel':[(step,'after') for step in ('onscreen-maps-menu','onscreen-maps-options','onscreen-layers','onscreen-layer-menu','onscreen-layer-removed','onscreen-layer-return')],
    'mapsnapshot':[(step,'after') for step in ('snapshot-options','snapshot-cancel')],

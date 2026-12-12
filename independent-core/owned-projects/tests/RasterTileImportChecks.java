@@ -5,7 +5,11 @@ import android.content.Intent;
 import android.database.sqlite.SQLiteDatabase;
 import android.graphics.Bitmap;
 import android.graphics.Color;
+import android.graphics.Rect;
 import android.net.Uri;
+import android.os.SystemClock;
+import android.view.KeyEvent;
+import android.view.MotionEvent;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.util.Arrays;
@@ -35,7 +39,7 @@ final class RasterTileImportChecks {
 
    byte[] xyz=zip("atlas/2/2/2.png",pixel);
    m.writeDeviceFixture(LifecycleFixtureProvider.TILE_ARCHIVE,xyz);
-   choose(LifecycleFixtureProvider.TILE_ARCHIVE);
+   chooseWithFileManager(layers,project);
    m.mapEvidence("tile-archive-rows","after","Схема строк тайлов ZIP","XYZ/TMS are explicit choices");
    apply(project);
    tile(layers,project,1,"tile-archive.zip");
@@ -87,6 +91,31 @@ final class RasterTileImportChecks {
   m.openDeviceMapCatalogue();
   m.click("Память устройства");
   m.pickDeviceMap("Выбрать файл карты",new Intent().setData(uri));
+ }
+
+ private void chooseWithFileManager(MapLayersChecks layers,long project)throws Exception{
+  m.openDeviceMapCatalogue();
+  m.click("Память устройства");
+  byte[] before=layers.encoded(layers.f(layers.stored(project),"composition"));
+  m.click("Выбрать файл карты");
+  m.waitText(DeviceMapPickerFixture.LABEL);
+  m.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK);
+  m.waitText("Выбрать файл карты");
+  m.check(Arrays.equals(before,layers.encoded(layers.f(layers.stored(project),"composition"))),
+    "closing the Android chooser keeps the current map stack");
+
+  m.click("Выбрать файл карты");
+  Rect target=new Rect();
+  m.waitText(DeviceMapPickerFixture.LABEL).getBoundsInScreen(target);
+  m.mapEvidence("device-file-managers","after",DeviceMapPickerFixture.LABEL,
+    "OS chooser offers an installed GET_CONTENT-only file manager");
+  long down=SystemClock.uptimeMillis();
+  for(int action:new int[]{MotionEvent.ACTION_DOWN,MotionEvent.ACTION_UP}){
+   MotionEvent tap=MotionEvent.obtain(down,SystemClock.uptimeMillis(),action,target.exactCenterX(),target.exactCenterY(),0);
+   try{m.getUiAutomation().injectInputEvent(tap,true);}
+   finally{tap.recycle();}
+  }
+  m.waitText("Добавить как слой");
  }
 
  private void apply(long project)throws Exception{
