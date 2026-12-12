@@ -29,6 +29,9 @@ public final class LifecycleFixtureProvider extends ContentProvider {
  static final Uri OZI = uri("device-map.map");
  static final Uri OZI_IMAGE = uri("device-map.png");
  static final Uri INVALID_MAP = uri("invalid-map.mbtiles");
+ static final Uri TILE_ARCHIVE = uri("tile-archive.zip");
+ static final Uri GEOPACKAGE = uri("raster-fixture.gpkg");
+ static final Uri RMAPS = uri("rmaps-fixture.sqlitedb");
 
  private static Uri uri(String name) {
   return Uri.parse("content://org.rabochaya.maptests.lifecycle/" + name);
@@ -46,6 +49,8 @@ public final class LifecycleFixtureProvider extends ContentProvider {
   if(TILES.equals(uri)||INVALID_MAP.equals(uri)||OZI.equals(uri))return "application/octet-stream";
   if(TIFF.equals(uri))return "image/tiff";
   if(OZI_IMAGE.equals(uri))return "image/png";
+  if(TILE_ARCHIVE.equals(uri))return "application/zip";
+  if(GEOPACKAGE.equals(uri)||RMAPS.equals(uri))return "application/octet-stream";
   throw new IllegalArgumentException("Unknown synthetic fixture");
  }
 
@@ -53,7 +58,7 @@ public final class LifecycleFixtureProvider extends ContentProvider {
   File file=new File(getContext().getCacheDir(),name(uri));
   try {
    if(KMZ.equals(uri)||KML.equals(uri)||TILES.equals(uri)||TIFF.equals(uri)||OZI.equals(uri)
-       ||OZI_IMAGE.equals(uri)||INVALID_MAP.equals(uri)){
+       ||OZI_IMAGE.equals(uri)||INVALID_MAP.equals(uri)||TILE_ARCHIVE.equals(uri)||GEOPACKAGE.equals(uri)||RMAPS.equals(uri)){
     return ParcelFileDescriptor.open(file,ParcelFileDescriptor.parseMode(mode));
    }
    if(!"r".equals(mode))throw new FileNotFoundException("Fixture is read-only");

@@ -11,6 +11,7 @@ public final class MapCatalogActivity extends Activity {
  private long project;
  private LinearLayout list,onlinePane,sectionBody;
  private ScrollView scroll,sectionPane;
+ private DemCatalogPanel demCatalog;
  private TextView state,menuButton,actionsButton;
  private final Button[] bookmarks=new Button[SECTIONS.length];
  private SharedPreferences prefs;
@@ -112,7 +113,7 @@ public final class MapCatalogActivity extends Activity {
    glyph.setBounds(0,0,dp(17),dp(17));
    row.setCompoundDrawables(glyph,null,null,null);
    row.setCompoundDrawablePadding(dp(5));
-   row.setOnClickListener(v->{if(!importing)showSection(destination);});
+   row.setOnClickListener(v->{if(!importing&&(demCatalog==null||!demCatalog.busy()))showSection(destination);});
    tree.addView(row,new LinearLayout.LayoutParams(-1,-2));
   }
   View divider=new View(this);
@@ -152,17 +153,19 @@ public final class MapCatalogActivity extends Activity {
   }
   if(online)return;
   sectionBody.removeAllViews();
-  sectionText(SECTIONS[section],19);
   if(section==1){
-   boolean installed=project>0&&DemActivity.file(this,project).isFile();
-   sectionText(installed?"Модель высот SRTM установлена":"Модель высот проекта не установлена",14);
-   sectionText("Высота вычисляется для центра карты по локальному файлу SRTM HGT.",13);
-   sectionButton("Управление DEM",()->startActivityForResult(new Intent(this,DemActivity.class).putExtra("project",project),OPEN_DEM));
+   if(demCatalog==null)demCatalog=new DemCatalogPanel(this,project,new DemCatalogPanel.Host(){
+    public void manage(){startActivityForResult(new Intent(MapCatalogActivity.this,DemActivity.class).putExtra("project",project),OPEN_DEM);}
+    public void open(double[] bounds){setResult(RESULT_OK,new Intent().putExtra(RASTER_BOUNDS,bounds));finish();}
+   });
+   sectionBody.addView(demCatalog,new LinearLayout.LayoutParams(-1,-2));
+   demCatalog.refresh();
   }else{
+   sectionText(SECTIONS[section],19);
    if(!memoryStatus.isEmpty())sectionText(memoryStatus,14);
    sectionButton("Выбрать файл карты",()->pickFile(false));
    sectionButton("Выбрать карту OziExplorer",()->pickFile(true));
-   sectionText("MBTiles, GeoTIFF и OziExplorer (.map с PNG, JPEG, BMP, GIF или OZF2)",13);
+   sectionText("Растровые MBTiles, RMaps / Big Planet, GeoPackage, GeoTIFF, ZIP XYZ/TMS и OziExplorer (.map с PNG, JPEG, BMP, GIF или OZF2)",13);
    if(project>0)try{
     MapComposition stack=MapCompositionSettings.displayed(this,MapCompositionSettings.load(this,project));
     for(MapComposition.Layer layer:stack.layers)if("local".equals(layer.kind))sectionText(layer.name,14);
@@ -216,15 +219,28 @@ public final class MapCatalogActivity extends Activity {
   MapCompositionSettings.Snapshot before=MapCompositionSettings.load(this,project);
   AlertDialog.Builder chooser=new AlertDialog.Builder(this).setTitle(name).setNegativeButton("Отмена",null);
   CheckBox legacy=new CheckBox(this);
+  Spinner scheme=new Spinner(this);
   if(image!=null){
    legacy.setText("Кодировка .map: Windows-1251");
    chooser.setView(legacy);
+  }else if(DeviceMapImport.isTileZip(name)){
+   ArrayAdapter<String> rows=new ArrayAdapter<>(this,android.R.layout.simple_spinner_dropdown_item,
+     new String[]{"XYZ · строки сверху вниз","TMS · строки снизу вверх"});
+   scheme.setAdapter(rows);
+   scheme.setContentDescription("Схема строк тайлов ZIP");
+   chooser.setView(scheme);
+  }else if(DeviceMapImport.isSQLiteFamily(name)){
+   ArrayAdapter<String> rows=new ArrayAdapter<>(this,android.R.layout.simple_spinner_dropdown_item,
+     new String[]{"Растровый MBTiles","RMaps / Big Planet · масштаб 17 − z"});
+   scheme.setAdapter(rows);
+   scheme.setContentDescription("Формат SQLite-карты");
+   chooser.setView(scheme);
   }
-  chooser.setPositiveButton("Добавить как слой",(d,w)->importMap(before,map,name,image,imageName,legacy.isChecked(),true));
-  chooser.setNeutralButton("Открыть отдельно",(d,w)->importMap(before,map,name,image,imageName,legacy.isChecked(),false));
+  chooser.setPositiveButton("Добавить как слой",(d,w)->importMap(before,map,name,image,imageName,legacy.isChecked(),true,scheme.getSelectedItemPosition()==1));
+  chooser.setNeutralButton("Открыть отдельно",(d,w)->importMap(before,map,name,image,imageName,legacy.isChecked(),false,scheme.getSelectedItemPosition()==1));
   WorkspaceUi.showDialog(this,chooser);
  }
- private void importMap(MapCompositionSettings.Snapshot before,Uri map,String name,Uri image,String imageName,boolean legacy,boolean overlay){
+ private void importMap(MapCompositionSettings.Snapshot before,Uri map,String name,Uri image,String imageName,boolean legacy,boolean overlay,boolean alternateRows){
   importing=true;
   memoryStatus="Чтение карты…";
   showSection(2);
@@ -233,7 +249,7 @@ public final class MapCatalogActivity extends Activity {
    double[] bounds=null;
    try{
     bounds=DeviceMapImport.install(this,project,before,map,name,image,imageName,
-      legacy?OziCalibration.Encoding.WINDOWS1251:OziCalibration.Encoding.UTF8,overlay,()->{
+      legacy?OziCalibration.Encoding.WINDOWS1251:OziCalibration.Encoding.UTF8,overlay,alternateRows,()->{
        if(disposed)throw new IOException("Импорт отменён");
       });
    }catch(Exception failure){error=failure.getMessage()==null?"Не удалось открыть выбранную карту":failure.getMessage();}
@@ -275,5 +291,6 @@ public final class MapCatalogActivity extends Activity {
  private void scan(){final int revision=++generation;loading=true;worker.execute(()->{Map<String,long[]> values=new HashMap<>(),leaves=new HashMap<>();for(MapCatalog.Entry e:MapCatalog.entries()){if(disposed)return;long[] total=new long[2];boolean valid=true;for(TileSource leaf:e.source.leafs()){long[] n;if(leaves.containsKey(leaf.id))n=leaves.get(leaf.id);else{n=readStats(leaf);leaves.put(leaf.id,n);}if(n==null){valid=false;break;}total[0]+=n[0];total[1]+=n[1];}values.put(e.key,valid?total:null);}runOnUiThread(()->{if(disposed||revision!=generation)return;cache.clear();cache.putAll(values);loading=false;render();});});}
  private long[] readStats(TileSource source){File file;try{file=new File(TileCacheDirectory.directory(this),source.id+".mbtiles");}catch(IOException unavailable){return new long[]{0,0};}if(!file.exists())return new long[]{0,0};try(SQLiteDatabase db=SQLiteDatabase.openDatabase(file.getAbsolutePath(),null,SQLiteDatabase.OPEN_READONLY);Cursor c=db.rawQuery("SELECT count(*),coalesce(sum(length(tile_data)),0) FROM tiles",null)){if(c.moveToFirst())return new long[]{c.getLong(0),c.getLong(1)};}catch(Exception ignored){}return null;}
  protected void onSaveInstanceState(Bundle out){out.putInt("section",section);out.putInt("scroll",scroll.getScrollY());super.onSaveInstanceState(out);}
- protected void onDestroy(){disposed=true;worker.shutdown();super.onDestroy();}
+ @Override public void onBackPressed(){if(section==1&&demCatalog!=null&&demCatalog.back())return;super.onBackPressed();}
+ protected void onDestroy(){disposed=true;if(demCatalog!=null)demCatalog.close();worker.shutdown();super.onDestroy();}
 }

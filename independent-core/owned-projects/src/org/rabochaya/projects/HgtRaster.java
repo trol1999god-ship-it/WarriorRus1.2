@@ -11,6 +11,20 @@ public final class HgtRaster implements Closeable {
   if(west< -180||west>179||south< -90||south>89||(samples!=1201&&samples!=3601)||file.length()!=offset+(long)samples*samples*2)throw new IOException("Нужен одноградусный SRTM HGT1201²/3601² int16; размер/границы не совпали");name=String.format(Locale.US,"%s%02d%s%03d.hgt",south<0?"S":"N",Math.abs(south),west<0?"W":"E",Math.abs(west));
  }catch(Exception e){file.close();if(e instanceof IOException)throw (IOException)e;throw new IOException("Не удалось открыть HGT",e);}}
  private short sample(int x,int y)throws IOException{short[] row=rows.get(y);if(row==null){byte[] bytes=new byte[samples*2];file.seek(offset+(long)y*samples*2);file.readFully(bytes);row=new short[samples];for(int i=0;i<samples;i++)row[i]=(short)((bytes[i*2]&255)<<8|(bytes[i*2+1]&255));rows.put(y,row);}return row[x];}
+ synchronized double[] elevationRange()throws IOException{
+  int min=Short.MAX_VALUE,max=Short.MIN_VALUE;
+  byte[] bytes=new byte[samples*2];
+  file.seek(offset);
+  for(int y=0;y<samples;y++){
+   if(Thread.currentThread().isInterrupted())throw new IOException("Чтение HGT прервано");
+   file.readFully(bytes);
+   for(int x=0;x<bytes.length;x+=2){
+    short metres=(short)(((bytes[x]&255)<<8)|(bytes[x+1]&255));
+    if(metres!=Short.MIN_VALUE){min=Math.min(min,metres);max=Math.max(max,metres);}
+   }
+  }
+  return new double[]{min,max};
+ }
  /** Bounded exact grid-node window for derived rasters; no interpolation or whole-row allocations. */
  synchronized void readNodes(int left,int top,int columns,int count,short[] values,int stride,byte[] scratch)throws IOException{
   if(columns<1||columns>65||count<1||count>65||left<0||top<0||left>samples-columns||top>samples-count||stride<columns||stride>65||values==null||scratch==null||values.length<(count-1)*stride+columns||scratch.length<columns*2)throw new IOException("Недопустимое окно узлов HGT");

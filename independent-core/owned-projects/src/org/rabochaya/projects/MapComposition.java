@@ -17,7 +17,9 @@ public final class MapComposition {
   public static Layer custom(TileSource source){if(source==null||source.layers!=null)throw new IllegalArgumentException("Выберите отдельный XYZ-источник");return new Layer(UUID.randomUUID().toString(),"custom","",source.name,source.template,source.attribution,source.minZoom,source.maxZoom,source.downloads,true,100);}
   public static Layer local(){return new Layer(UUID.randomUUID().toString(),"local","","Локальная карта MBTiles","","",0,0,false,true,100);}
   static Layer imported(String name){
-   String id=UUID.randomUUID().toString();
+   return imported(UUID.randomUUID().toString(),name);
+  }
+  static Layer imported(String id,String name){
    return new Layer(id,"local",id,name,"","",0,0,false,true,100);
   }
   public static Layer bundled(){return new Layer(UUID.randomUUID().toString(),"bundled","","Обзорная карта","","",0,0,false,true,100);}

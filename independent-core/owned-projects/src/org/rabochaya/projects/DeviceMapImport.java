@@ -30,10 +30,14 @@ final class DeviceMapImport {
  }
 
  static boolean isOzi(String name){return name.toLowerCase(Locale.ROOT).endsWith(".map");}
+ static boolean isTileZip(String name){return name.toLowerCase(Locale.ROOT).endsWith(".zip");}
+ static boolean isSQLiteFamily(String name){
+  return name.toLowerCase(Locale.ROOT).matches(".*\\.(sqlitedb|sqlite3?|db3|db)");
+ }
 
  static double[] install(Context context,long project,MapCompositionSettings.Snapshot previous,
                      Uri map,String mapName,Uri image,String imageName,OziCalibration.Encoding encoding,
-                     boolean overlay,Cancellation cancellation)throws IOException{
+                     boolean overlay,boolean alternateRows,Cancellation cancellation)throws IOException{
   MapComposition.Layer layer=MapComposition.Layer.imported(mapName.substring(0,Math.min(mapName.length(),100)));
   MapComposition displayed=MapCompositionSettings.displayed(context,previous);
   if(displayed.layers.size()>=MapComposition.MAX_LAYERS)throw new IOException("Достигнут предел слоёв карты");
@@ -43,14 +47,19 @@ final class DeviceMapImport {
   String extension=mapName.toLowerCase(Locale.ROOT);
   boolean tiff=extension.endsWith(".tif")||extension.endsWith(".tiff");
   boolean ozi=isOzi(mapName);
+  boolean tileZip=isTileZip(mapName),geopackage=extension.endsWith(".gpkg");
+  boolean rmaps=alternateRows&&isSQLiteFamily(mapName);
   if(ozi&&image==null)throw new IOException("Выберите .map вместе с его изображением");
   File source=null,companion=null,output=null;
   try{
    source=File.createTempFile("device-map-",".tmp",context.getFilesDir());
    copy(context,map,source,ozi?OziCalibration.MAX_BYTES:tiff?GeoTiffRaster.MAX_FILE:OfflineTiles.MAX_FILE,cancellation);
-   if(tiff||ozi){
+   if(tiff||ozi||tileZip||geopackage||rmaps){
     output=File.createTempFile("device-map-",".mbtiles",context.getFilesDir());
     if(tiff)GeoTiffImport.write(source,output,(done,total)->cancellation.check());
+    else if(tileZip)RasterTileImport.zip(source,output,alternateRows,cancellation);
+    else if(geopackage)RasterTileImport.geopackage(source,output,cancellation);
+    else if(rmaps)RasterTileImport.rmaps(source,output,cancellation);
     else{
      companion=File.createTempFile("device-image-",".tmp",context.getFilesDir());
      copy(context,image,companion,OziRaster.MAX_IMAGE,cancellation);
@@ -90,9 +99,14 @@ final class DeviceMapImport {
 
  private static void copy(Context context,Uri uri,File target,long limit,Cancellation cancellation)throws IOException{
   if(uri==null||!"content".equals(uri.getScheme()))throw new IOException("Выберите локальный документ");
-  try(InputStream in=context.getContentResolver().openInputStream(uri);
-      FileOutputStream out=new FileOutputStream(target)){
+  try(InputStream in=context.getContentResolver().openInputStream(uri)){
    if(in==null)throw new IOException("Не удалось открыть выбранный файл");
+   copy(in,target,limit,cancellation);
+  }
+ }
+
+ static void copy(InputStream in,File target,long limit,Cancellation cancellation)throws IOException{
+  try(FileOutputStream out=new FileOutputStream(target)){
    byte[] buffer=new byte[65536];
    long size=0;
    for(int n;(n=in.read(buffer))!=-1;){
