@@ -199,7 +199,7 @@ public final class WorkspaceUi {
  }
 
  static PopupWindow centerMenu(Activity a,LocalMapView anchor,Item... items){
-  return menu(a,anchor,null,null,null,items);
+  return buildMenu(a,anchor,null,null,null,true,items);
  }
 
  static PopupWindow menu(Activity a,View anchor,MapDock dock,String title,Runnable onDismiss,
@@ -226,10 +226,14 @@ public final class WorkspaceUi {
 
  private static PopupWindow buildMenu(Activity a,View anchor,MapDock dock,String title,Runnable onDismiss,
                                     boolean recorded,Item... items){
+  boolean centered=dock==null;
+  final int centerSurface=0xff232e1e;
   LinearLayout list = new LinearLayout(a);
   list.setOrientation(LinearLayout.VERTICAL);
   int margin = dp(a, 8);
-  if(recorded){
+  if(centered){
+   list.setBackground(panel(a,centerSurface,centerSurface,4));
+  }else if(recorded){
    GradientDrawable surface=new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
      new int[]{0xfa35402b,0xfa222b1c});
    surface.setCornerRadius(dp(a,5));
@@ -253,7 +257,30 @@ public final class WorkspaceUi {
 
   ScrollView scroll = new ScrollView(a);
   scroll.addView(list);
-  PopupWindow popup = new PopupWindow(scroll, 1, 1, true);
+  View content=scroll;
+  int tailHeight=centered?dp(a,14):0;
+  if(centered){
+   LinearLayout stack=new LinearLayout(a);
+   stack.setOrientation(LinearLayout.VERTICAL);
+   stack.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+   View tail=new View(a){
+    private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Path point=new Path();
+    @Override protected void onDraw(Canvas canvas){
+     float middle=getWidth()/2f,halfWidth=dp(a,9);
+     paint.setColor(centerSurface);
+     point.reset();
+     point.moveTo(middle-halfWidth,0);
+     point.lineTo(middle+halfWidth,0);
+     point.lineTo(middle,getHeight());
+     point.close();
+     canvas.drawPath(point,paint);
+    }
+   };
+   stack.addView(tail,new LinearLayout.LayoutParams(-1,tailHeight));
+   content=stack;
+  }
+  PopupWindow popup = new PopupWindow(content, 1, 1, true);
   popup.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
   popup.setOutsideTouchable(true);
   popup.setElevation(margin);
@@ -291,16 +318,14 @@ public final class WorkspaceUi {
    int widthLimit = Math.max(1, Math.min(dp(a, 320), anchor.getWidth() - 2 * margin));
    int width=widthLimit,xOffset=recorded?dp(a,4):margin;
    int clearance;
-   if(dock==null){
-    list.measure(View.MeasureSpec.makeMeasureSpec(widthLimit,View.MeasureSpec.AT_MOST),
-      View.MeasureSpec.makeMeasureSpec(0,View.MeasureSpec.UNSPECIFIED));
-    width=Math.max(1,list.getMeasuredWidth());
+   if(centered){
+    width=Math.min(widthLimit,dp(a,240));
     xOffset=(anchor.getWidth()-width)/2;
     clearance=(anchor.getHeight()+1)/2+dp(a,LocalMapView.CENTER_MARKER_RADIUS_DP);
    }else clearance=dock.menuClearance(anchor.getWidth());
    list.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
      View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
-   int height = Math.max(1, Math.min(list.getMeasuredHeight(), anchor.getHeight() - clearance - margin));
+   int height = Math.max(1, Math.min(list.getMeasuredHeight()+tailHeight, anchor.getHeight() - clearance - margin));
    int yOffset = -height - clearance;
    if (popup.isShowing()) {
     popup.update(anchor, xOffset, yOffset, width, height);

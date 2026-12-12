@@ -178,8 +178,8 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
   double lat=MapMath.lat(viewport[1]),lon=MapMath.lon(viewport[0]);
   if(popup!=null)popup.dismiss();
   popup=WorkspaceUi.centerMenu(this,map,
-      item("Задать цель",()->setTarget(lat,lon)),
-      item("Новая метка…",()->editObject(null,"Point")));
+      WorkspaceUi.Item.withIcon("Задать цель","center_target",()->setTarget(lat,lon)),
+      WorkspaceUi.Item.withIcon("Новая метка…","center_new_mark",()->editObject(null,"Point")));
  }
  public void longPressed(double lat,double lon){if(busy)return;if(mapOnly||getPreferences(0).getBoolean("long_press_map_only",true)){mapOnly=!mapOnly;applyMapOnly();return;}menu(String.format(Locale.US,"%.6f, %.6f",lat,lon),item("Задать цель",()->setTarget(lat,lon)),item("Создать метку здесь",()->{creationPoint=new double[]{lon,lat};editObject(null,"Point");}),item("Начать маршрут здесь",()->{startDrawing("LineString");map.addDrawingPoint(lon,lat);}),item("Начать область здесь",()->{startDrawing("Polygon");map.addDrawingPoint(lon,lat);}),item("В центр карты",()->{double[] v=map.viewport();map.restore(MapMath.x(lon),MapMath.y(lat),v[2]);}));}
  private void rebuildZoomControls(){

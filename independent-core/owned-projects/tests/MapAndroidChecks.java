@@ -2833,6 +2833,12 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
     content.getLocationOnScreen(menuBounds);
     menuBounds[2]=content.getWidth();menuBounds[3]=content.getHeight();
     surface.getLocationOnScreen(position);
+    for(String label:Arrays.asList("Задать цель","Новая метка…")){
+     ArrayList<android.view.View> matches=new ArrayList<>();
+     content.findViewsWithText(matches,label,android.view.View.FIND_VIEWS_WITH_TEXT);
+     check(matches.size()==1&&matches.get(0) instanceof TextView
+       &&((TextView)matches.get(0)).getCompoundDrawables()[0]!=null,"center action has its reference icon: "+label);
+    }
    });
    check(Math.abs(menuBounds[0]+menuBounds[2]/2f-position[0]-surface.getWidth()/2f)<=1
        &&menuBounds[1]+menuBounds[3]<position[1]+surface.getHeight()/2f,
