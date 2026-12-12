@@ -100,7 +100,9 @@ final class RasterTileImportChecks {
   byte[] before=layers.encoded(layers.f(layers.stored(project),"composition"));
   openFileManagers();
   m.waitText(DeviceMapPickerFixture.LABEL);
-  m.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK);
+  long back=SystemClock.uptimeMillis();
+  for(int action:new int[]{KeyEvent.ACTION_DOWN,KeyEvent.ACTION_UP})
+   m.getUiAutomation().injectInputEvent(new KeyEvent(back,SystemClock.uptimeMillis(),action,KeyEvent.KEYCODE_BACK,0),true);
   m.waitText("Выбрать файл карты");
   m.check(Arrays.equals(before,layers.encoded(layers.f(layers.stored(project),"composition"))),
     "closing the Android chooser keeps the current map stack");
