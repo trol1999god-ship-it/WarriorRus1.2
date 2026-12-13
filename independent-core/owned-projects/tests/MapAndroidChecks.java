@@ -1970,6 +1970,7 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
    check("На заблокированном экране".contentEquals(general.getPreference(2).getTitle())
        &&"Подтверждать выход".contentEquals(general.getPreference(4).getTitle()),"technical toggles follow the video order");
    mapEvidence("settings-overview","after","Настройки","one list opens at its first units section");
+   checkUnitDescriptions(settings,units);
    clickPreference("Формат площади");click("Отмена");
    check(units.getInt("area",0)==oldArea,"closing the unit editor does not change the stored choice");
    clickPreference("Формат площади");
@@ -2006,6 +2007,48 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
    call(store,"close",new Class[]{});
    context.getSharedPreferences("workspace-session",0).edit().putLong("last_project",previous).commit();
   }
+ }
+
+ void checkUnitDescriptions(android.preference.PreferenceFragment settings,SharedPreferences units)throws Exception{
+  SharedPreferences barometer=getTargetContext().getSharedPreferences("barometer-display",0);
+  Map<String,?> savedUnits=units.getAll(),savedPressure=barometer.getAll();
+  String[] titles={"Формат расстояния","Формат площади","Азимут","Уклон","Давление","Направление на север"};
+  String[][] hints={
+    {"(м, км). Высота в метрах","(м, км). Высота в футах","(фт, ми). Высота в футах","(фт, ми). Высота в метрах",
+     "(ми) с дробной частью. Высота в футах","(м, км, мор. ми). Высота в метрах"},
+    {"(м²) и квадратные километры (км²)","1 га = 10 000 м²","(фт²) и квадратные мили (ми²)","1 акр ≈ 4 047 м²"},
+    {"360°","400 gon","6 400 делений","С 45° В"},
+    {"процентах (%)","градусах (°)","10:1"},
+    {"1 гПа = 1 мбар","мм рт. ст.","дюйм рт. ст."},
+    {"географический Северный полюс","сетке UTM","магнитная стрелка"}
+  };
+  for(int index=0;index<titles.length;index++){
+   String title=titles[index];
+   clickPreference(title);
+   DialogFragment editor=(DialogFragment)settings.getChildFragmentManager().findFragmentByTag("editor");
+   check(editor!=null,"settings opens unit chooser for "+title);
+   android.widget.ListView list=((AlertDialog)editor.getDialog()).getListView();
+   List<String> rendered=new ArrayList<>();
+   runOnMainSync(()->{
+    android.widget.ListAdapter choices=list.getAdapter();
+    android.view.View reusable=null;
+    for(int row=0;row<choices.getCount();row++){
+     reusable=choices.getView(row,reusable,list);
+     rendered.add(((TextView)reusable).getText().toString());
+    }
+   });
+   check(rendered.size()==hints[index].length,"the original choice count is preserved for "+title);
+   for(int row=0;row<hints[index].length;row++)
+    check(rendered.get(row).contains("\n")&&rendered.get(row).contains(hints[index][row]),
+      "unit caption for "+title+" row "+row);
+   if(index==0){
+    waitText("Футы и сухопутные мили");
+    mapEvidence("settings-unit-distance","after",title,"actual distance and elevation units under each option");
+   }
+   click("Отмена");
+  }
+  check(savedUnits.equals(units.getAll())&&savedPressure.equals(barometer.getAll()),
+    "closing the six choice dialogs preserves the existing unit preferences");
  }
 
  void mapScreenOptions()throws Exception{

@@ -13,10 +13,13 @@ import android.preference.PreferenceCategory;
 import android.preference.PreferenceGroup;
 import android.preference.PreferenceFragment;
 import android.preference.PreferenceScreen;
+import android.text.SpannableString;
+import android.text.style.RelativeSizeSpan;
 import android.view.Gravity;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.ArrayAdapter;
 import android.widget.LinearLayout;
 import android.widget.ListView;
 import android.widget.TextView;
@@ -207,15 +210,42 @@ public final class CanvasPreferences extends PreferenceFragment {
     private enum SettingUnit {
         PRIMARY("Формат местоположения"),
         SECONDARY("Доп. формат местоположения"),
-        DISTANCE("Формат расстояния"),
-        AREA("Формат площади"),
-        BEARING("Азимут"),
-        SLOPE("Уклон"),
-        PRESSURE("Давление"),
-        NORTH("Направление на север");
+        DISTANCE("Формат расстояния",
+            "Метры и километры (м, км). Высота в метрах.",
+            "Метры и километры (м, км). Высота в футах (фт).",
+            "Футы и сухопутные мили (фт, ми). Высота в футах.",
+            "Футы и сухопутные мили (фт, ми). Высота в метрах.",
+            "Сухопутные мили (ми) с дробной частью. Высота в футах.",
+            "Метры, километры и морские мили (м, км, мор. ми). Высота в метрах."),
+        AREA("Формат площади",
+            "Квадратные метры (м²) и квадратные километры (км²).",
+            "Гектары (га). 1 га = 10 000 м².",
+            "Квадратные футы (фт²) и квадратные мили (ми²).",
+            "Акры (акр). 1 акр ≈ 4 047 м²."),
+        BEARING("Азимут",
+            "Градусы (°). Полный круг — 360°.",
+            "Грады (gon). Полный круг — 400 gon.",
+            "Тысячные (тыс.). Полный круг — 6 400 делений.",
+            "Угол в градусах от севера или юга к востоку или западу. Например, С 45° В."),
+        SLOPE("Уклон",
+            "Перепад высоты в процентах (%) от горизонтального расстояния.",
+            "Угол подъёма или спуска к горизонту в градусах (°).",
+            "Отношение горизонтального пути к перепаду высоты, например 10:1."),
+        PRESSURE("Давление",
+            "Показания в гПа. 1 гПа = 1 мбар.",
+            "Миллиметры ртутного столба (мм рт. ст.).",
+            "Дюймы ртутного столба (дюйм рт. ст.)."),
+        NORTH("Направление на север",
+            "От направления на географический Северный полюс.",
+            "От севера по сетке UTM. За её пределами — от истинного севера.",
+            "От направления, которое показывает магнитная стрелка.");
 
         final String title;
-        SettingUnit(String title) { this.title = title; }
+        final String[] descriptions;
+        SettingUnit(String title,String... descriptions) {
+            this.title=title;
+            this.descriptions=descriptions;
+        }
         String key() { return "unit_" + name(); }
 
         boolean coordinates() {return this==PRIMARY||this==SECONDARY;}
@@ -291,9 +321,26 @@ public final class CanvasPreferences extends PreferenceFragment {
             if (key.startsWith("unit_")) {
                 SettingUnit unit = SettingUnit.valueOf(key.substring("unit_".length()));
                 if(unit.coordinates())return coordinateDialog(activity,unit);
-                return WorkspaceUi.recordedSettingsDialog(activity, WorkspaceUi.recordedSettingsBuilder(activity)
+                AlertDialog.Builder builder=WorkspaceUi.recordedSettingsBuilder(activity);
+                ArrayAdapter<String> rows=new ArrayAdapter<String>(builder.getContext(),
+                    android.R.layout.select_dialog_singlechoice,unit.choices()) {
+                    @Override public View getView(int position,View convert,ViewGroup parent) {
+                        TextView row=(TextView)super.getView(position,convert,parent);
+                        String name=getItem(position);
+                        SpannableString text=new SpannableString(name+"\n"+unit.descriptions[position]);
+                        text.setSpan(new RelativeSizeSpan(.86f),name.length()+1,text.length(),0);
+                        int vertical=WorkspaceUi.dp(activity,8);
+                        row.setPaddingRelative(row.getPaddingStart(),vertical,row.getPaddingEnd(),vertical);
+                        row.setSingleLine(false);
+                        row.setEllipsize(null);
+                        row.setTypeface(WorkspaceUi.font(activity));
+                        row.setText(text);
+                        return row;
+                    }
+                };
+                return WorkspaceUi.recordedSettingsDialog(activity,builder
                     .setTitle(unit.title)
-                    .setSingleChoiceItems(unit.choices(),unit.selection(activity),(dialog,index)->{
+                    .setSingleChoiceItems(rows,unit.selection(activity),(dialog,index)->{
                         unit.update(activity,index);
                         ((CanvasPreferences)getParentFragment()).refreshUnits();
                         dialog.dismiss();

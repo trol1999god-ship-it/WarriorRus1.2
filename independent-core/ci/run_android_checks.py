@@ -159,7 +159,7 @@ for mode in a.modes:
    'mapmenugroups':[('settings-grid-reference','after')],
    'tiledetail':[('settings-resolution-reference','after')],
    'mainmapmenu':[(step,'after') for step in ('main-menu-compact','main-menu-expanded','main-menu-readout-hidden','main-menu-return')],
-   'mapsettingsoverview':[(step,'after') for step in ('settings-overview','settings-unit-area','settings-general','settings-overview-return')],
+   'mapsettingsoverview':[(step,'after') for step in ('settings-overview','settings-unit-distance','settings-unit-area','settings-general','settings-overview-return')],
    'mapscreenoptions':[(step,'after') for step in ('map-screen-settings','map-screen-settings-return','map-dock-immersive','map-dock-android-bars','map-raster-attribution')],
    'mapmarkspanel':[(step,'after') for step in ('onscreen-marks','onscreen-marks-sort','onscreen-marks-group','onscreen-marks-clear','onscreen-marks-return')],
    'tilearchives':[(step,'after') for step in ('device-file-managers','tile-archive-rows','tile-sqlite-format')],
