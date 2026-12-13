@@ -166,7 +166,7 @@ for mode in a.modes:
    'demcatalog':[(step,'after') for step in ('dem-catalog','dem-actions','dem-details')],
    'coordinates':[(step,'after') for step in ('epsg-catalog','epsg-centre')],
    'mappanel':[(step,'after') for step in ('onscreen-maps-menu','onscreen-maps-options','onscreen-layers','onscreen-layer-menu','onscreen-layer-removed','onscreen-layer-return')],
-   'mapsnapshot':[(step,'after') for step in ('snapshot-options','snapshot-cancel')],
+   'mapsnapshot':[(step,'after') for step in ('snapshot-options','snapshot-cancel','snapshot-jpeg-layers')],
    'maptargetmenu':[(step,'after') for step in ('map-target-menu','map-target-return','map-center-menu','map-center-point','map-main-entry','map-layer-entry')],
   }
   if mode in actions:

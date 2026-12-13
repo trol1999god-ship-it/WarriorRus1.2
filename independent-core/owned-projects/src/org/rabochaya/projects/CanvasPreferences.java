@@ -20,6 +20,8 @@ import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.ArrayAdapter;
+import android.widget.AbsListView;
+import android.widget.CheckedTextView;
 import android.widget.LinearLayout;
 import android.widget.ListView;
 import android.widget.TextView;
@@ -325,15 +327,22 @@ public final class CanvasPreferences extends PreferenceFragment {
                 ArrayAdapter<String> rows=new ArrayAdapter<String>(builder.getContext(),
                     android.R.layout.select_dialog_singlechoice,unit.choices()) {
                     @Override public View getView(int position,View convert,ViewGroup parent) {
-                        TextView row=(TextView)super.getView(position,convert,parent);
+                        CheckedTextView row=(CheckedTextView)convert;
+                        if(row==null){
+                            row=new CheckedTextView(getContext());
+                            row.setLayoutParams(new AbsListView.LayoutParams(-1,-2));
+                            row.setCheckMarkDrawable(android.R.drawable.btn_radio);
+                            row.setTextColor(0xffebeee3);
+                            row.setTextSize(16);
+                            row.setGravity(Gravity.CENTER_VERTICAL);
+                            row.setMinHeight(WorkspaceUi.dp(activity,52));
+                            int edge=WorkspaceUi.dp(activity,16),vertical=WorkspaceUi.dp(activity,8);
+                            row.setPaddingRelative(edge,vertical,edge,vertical);
+                            row.setTypeface(WorkspaceUi.font(activity));
+                        }
                         String name=getItem(position);
                         SpannableString text=new SpannableString(name+"\n"+unit.descriptions[position]);
                         text.setSpan(new RelativeSizeSpan(.86f),name.length()+1,text.length(),0);
-                        int vertical=WorkspaceUi.dp(activity,8);
-                        row.setPaddingRelative(row.getPaddingStart(),vertical,row.getPaddingEnd(),vertical);
-                        row.setSingleLine(false);
-                        row.setEllipsize(null);
-                        row.setTypeface(WorkspaceUi.font(activity));
                         row.setText(text);
                         return row;
                     }

@@ -977,7 +977,10 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
    destination=addMonitor(picker,new ActivityResult(Activity.RESULT_OK,
      new Intent().setData(Uri.fromFile(output))),true);
    clickDescription("Меню");click("Снимок экрана");
-   waitText("Имя");waitText("Опции");waitText("Снимок экрана @ 300.0 DPI");
+   waitText("Имя");waitText("JPEG (.jpg)");
+   mapEvidence("snapshot-options","after","Снимок экрана","name, export format, area, and detail selectors");
+   scrollNode(getUiAutomation().getRootInActiveWindow(),AccessibilityNodeInfo.ACTION_SCROLL_FORWARD);
+   waitText("Опции");waitText("Снимок экрана @ 300.0 DPI");
    String[] options={"Масштаб карты","Масштабная линейка","Широта/Долгота (Град.)"};
    int lastTop=-1;
    for(String option:options){
@@ -989,13 +992,13 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
     lastTop=top;
    }
    double[] viewport=(double[])call(map(),"viewport",new Class[]{});
-   mapEvidence("snapshot-options","after","Снимок экрана","optional name and three selected export overlays");
    click("Отмена");stableMainMap();
    check(destination.getHits()==0&&!output.exists(),"cancelling snapshot options never opens the document picker");
    check(Arrays.equals(viewport,(double[])call(map(),"viewport",new Class[]{})),"cancel returns to the same map viewport");
    mapEvidence("snapshot-cancel","after","Отмена","original viewport restored without an export");
 
-   clickDescription("Меню");click("Снимок экрана");click("OK");
+   clickDescription("Меню");click("Снимок экрана");
+   clickDescription("Формат снимка");click("PNG (.png)");click("OK");
    Bitmap withReadouts=awaitSnapshot(output);
    android.view.View scene=(android.view.View)((android.view.View)map()).getParent();
    check(withReadouts.getWidth()==scene.getWidth()&&withReadouts.getHeight()==scene.getHeight(),
@@ -1010,6 +1013,7 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
    }
    check(output.delete(),"first export removed before the second test");
    clickDescription("Меню");click("Снимок экрана");
+   clickDescription("Формат снимка");click("PNG (.png)");
    for(String option:options)click(option);
    inputs("QA snapshot");click("OK");
    Bitmap withoutReadouts=awaitSnapshot(output);
@@ -1024,6 +1028,7 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
       if(withReadouts.getPixel(x,y)!=withoutReadouts.getPixel(x,y)){different=true;break;}
     check(different,"turning off the snapshot overlays changes the exported readout area");
    }finally{withReadouts.recycle();withoutReadouts.recycle();}
+   checkSnapshotJpeg(context,viewport,options);
   }finally{
    if(destination!=null)removeMonitor(destination);
    if(activity!=null){Activity owner=activity;runOnMainSync(owner::finish);}
@@ -1032,6 +1037,55 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
    context.getSharedPreferences("workspace-session",0).edit().putLong("last_project",previousProject).commit();
   }
  }
+ private void checkSnapshotJpeg(Context context,double[] viewport,String[] overlays)throws Exception{
+  File output=new File(context.getCacheDir(),"qa-map-print.jpg");output.delete();
+  IntentFilter picker=new IntentFilter(Intent.ACTION_CREATE_DOCUMENT);
+  picker.addCategory(Intent.CATEGORY_OPENABLE);picker.addDataType("image/jpeg");
+  ActivityMonitor destination=addMonitor(picker,new ActivityResult(Activity.RESULT_OK,
+    new Intent().setData(Uri.fromFile(output))),true);
+  Bitmap withLayers=null,base=null;
+  try{
+   jpegOptions(overlays,true);
+   mapEvidence("snapshot-jpeg-layers","after","Координатная сетка","grid and object switches for a print JPEG");
+   click("OK");
+   withLayers=awaitSnapshot(output);
+   check(withLayers.getWidth()==512&&withLayers.getHeight()==249,"JPEG dimensions come from selected bounds at level 3");
+   try(DataInputStream jpeg=new DataInputStream(new FileInputStream(output))){
+    check(jpeg.readUnsignedShort()==0xffd8&&jpeg.readUnsignedShort()==0xffe0,"export is a JPEG with JFIF metadata");
+    check(jpeg.readUnsignedShort()>=16&&jpeg.readInt()==0x4a464946,"JFIF identifier retains actual JPEG bytes");
+    jpeg.skipBytes(3);
+    check(jpeg.readUnsignedByte()==1&&jpeg.readUnsignedShort()==300&&jpeg.readUnsignedShort()==300,"JPEG declares 300 DPI");
+   }
+   check(output.delete(),"JPEG fixture can be replaced in the next export");
+   jpegOptions(overlays,false);click("OK");
+   base=awaitSnapshot(output);
+   check(base.getWidth()==withLayers.getWidth()&&base.getHeight()==withLayers.getHeight(),"overlay choice leaves the same print extent");
+   int markerX=313,markerY=192;
+   boolean marker=false,distantGrid=false;
+   for(int y=3;y<base.getHeight()-3;y++)for(int x=3;x<base.getWidth()-3;x++){
+    int a=withLayers.getPixel(x,y),b=base.getPixel(x,y);
+    int diff=Math.abs(Color.red(a)-Color.red(b))+Math.abs(Color.green(a)-Color.green(b))+Math.abs(Color.blue(a)-Color.blue(b));
+    if(Math.abs(x-markerX)<10&&Math.abs(y-markerY)<12&&diff>60
+       &&Color.red(a)>130&&Color.green(a)>100&&Color.blue(a)<135)marker=true;
+    if(x<100&&diff>60)distantGrid=true;
+   }
+   check(marker&&distantGrid,"print JPEG includes grid lines and the visible point above them");
+   check(destination.getHits()==2,"each JPEG opens one document picker");
+   check(Arrays.equals(viewport,(double[])call(map(),"viewport",new Class[]{})),"JPEG region choices preserve camera state");
+  }finally{
+   if(withLayers!=null)withLayers.recycle();
+   if(base!=null)base.recycle();
+   removeMonitor(destination);output.delete();
+  }
+ }
+ private void jpegOptions(String[] overlays,boolean withLayers)throws Exception{
+  clickDescription("Меню");click("Снимок экрана");
+  clickDescription("Область снимка");click("Указать границы");
+  inputs("QA print","-45 0 45 40");
+  clickDescription("Глубина загрузки");click("Уровень 3");
+  for(String option:overlays)click(option);
+  if(withLayers)click("Координатная сетка");else click("Метки на экране");
+ }
  private Bitmap awaitSnapshot(File output)throws Exception{
   long deadline=android.os.SystemClock.uptimeMillis()+15000;
   Bitmap image=null;
@@ -1039,7 +1093,7 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
    Thread.sleep(100);
    if(output.isFile())image=BitmapFactory.decodeFile(output.getPath());
   }
-  check(image!=null,"explicit snapshot destination receives a valid PNG");
+  check(image!=null,"explicit snapshot destination receives a valid image");
   return image;
  }
  void tileDetail()throws Exception{

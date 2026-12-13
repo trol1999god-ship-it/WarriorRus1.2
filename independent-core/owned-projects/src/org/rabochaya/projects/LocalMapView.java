@@ -17,6 +17,7 @@ public final class LocalMapView extends View {
  private boolean inputLocked, geographicGridVisible, secondaryGridVisible, radiusRulerVisible, nightRaster;
  private int primaryGridFormat=Coordinates.DD, secondaryGridFormat=Coordinates.UTM;
  private final MapGrid grid=new MapGrid();
+ private boolean capturingSnapshot,snapshotFeatures,snapshotGrid;
  private boolean labelsVisible = true, markerBorders=true, markerShadows;
 
  void setInputLocked(boolean locked) {
@@ -231,20 +232,62 @@ public final class LocalMapView extends View {
   float left=(getWidth()-visibleWidth)/2f,top=(getHeight()-visibleHeight)/2f;
   if(mapReady)drawRasters(canvas,left,top,visibleWidth,visibleHeight);
   if(nightRaster)canvas.drawColor(0x99091826);
-  if(geographicGridVisible||secondaryGridVisible||radiusRulerVisible) {
+  if(capturingSnapshot?snapshotGrid:(geographicGridVisible||secondaryGridVisible||radiusRulerVisible)) {
    int gridCanvas=canvas.save();
    canvas.translate(left,top);
-   int first=geographicGridVisible?primaryGridFormat:-1,second=secondaryGridVisible?secondaryGridFormat:-1;
-   CoordinateCatalog catalog=Math.max(first,second)>Coordinates.MGRS?CoordinateSettings.catalog(getContext()):CoordinateCatalog.EMPTY;
-   grid.draw(canvas,cx,cy,world(),visibleWidth,visibleHeight,getResources().getDisplayMetrics().density, WorkspaceUi.font(getContext()),
-     first,second,catalog,radiusRulerVisible,DisplayUnits.distanceMode(getContext()));
+   drawGrid(canvas,cx,cy,world(),visibleWidth,visibleHeight,capturingSnapshot);
    canvas.restoreToCount(gridCanvas);
   }
+  if(!capturingSnapshot||snapshotFeatures)drawFeatures(canvas,cx,cy,world(),getWidth(),getHeight(),true);
+  if(capturingSnapshot){canvas.restoreToCount(transformed);return;}
+  drawLocalTarget(canvas);
+  drawDraft(canvas);
+  canvas.restoreToCount(transformed);
+  drawTrackAnnotations(canvas);
+  if(tileIndicators)listener.tileCoverage(visibleReady,visibleStored,visibleLoading,visibleMissing);
+  float x=getWidth()/2f,y=getHeight()/2f,density=getResources().getDisplayMetrics().density;
+  paint.setStyle(Paint.Style.STROKE);
+  paint.setStrokeWidth(3*density);
+  paint.setColor(MapHud.INK);
+  canvas.drawCircle(x,y,CENTER_MARKER_RADIUS_DP*density,paint);
+  paint.setStrokeWidth(1.5f*density);
+  paint.setColor(WorkspaceUi.TEXT);
+  canvas.drawCircle(x,y,CENTER_MARKER_RADIUS_DP*density,paint);
+  paint.setStyle(Paint.Style.FILL);
+ }
+ void snapshotScreen(Canvas canvas,View scene,boolean marks,boolean withGrid){
+  capturingSnapshot=true;
+  snapshotFeatures=marks;
+  snapshotGrid=withGrid;
+  try{scene.draw(canvas);}finally{capturingSnapshot=false;}
+ }
+
+ boolean hasCoordinateGrid(){return geographicGridVisible||secondaryGridVisible;}
+
+ void snapshotOverlays(Canvas canvas,SnapshotArea area,boolean marks,boolean withGrid){
+  double centerX=MapMath.wrap(area.left+area.width/(2*area.world));
+  double centerY=area.top+area.height/(2*area.world);
+  if(nightRaster)canvas.drawColor(0x99091826);
+  if(withGrid)drawGrid(canvas,centerX,centerY,area.world,area.width,area.height,true);
+  if(marks)drawFeatures(canvas,centerX,centerY,area.world,area.width,area.height,false);
+ }
+
+ private void drawGrid(Canvas canvas,double centerX,double centerY,double world,int width,int height,boolean snapshot){
+  boolean defaultGrid=snapshot&&!geographicGridVisible&&!secondaryGridVisible;
+  int first=geographicGridVisible||defaultGrid?primaryGridFormat:-1,second=secondaryGridVisible?secondaryGridFormat:-1;
+  CoordinateCatalog catalog=Math.max(first,second)>Coordinates.MGRS?CoordinateSettings.catalog(getContext()):CoordinateCatalog.EMPTY;
+  grid.draw(canvas,centerX,centerY,world,width,height,getResources().getDisplayMetrics().density,WorkspaceUi.font(getContext()),
+   first,second,catalog,!snapshot&&radiusRulerVisible,DisplayUnits.distanceMode(getContext()),snapshot);
+ }
+
+ private void drawFeatures(Canvas canvas,double centerX,double centerY,double pixelsPerWorld,int width,int height,boolean screen){
   int labels=0;
   for(KmlProject.Feature f:features){KmlComponentStyle style=componentStyles.get(f.element);if(style==null)style=KmlComponentStyle.EMPTY;int line=style.line==null?markerColor:style.line;float[] label=null;for(KmlProject.Geometry g:f.shapes){paint.setColor(line);paint.setStrokeWidth((style.width==null?3*getResources().getDisplayMetrics().density:style.width)*markerScale);paint.setStyle(Paint.Style.STROKE);
    if("Point".equals(g.type)){
     float density=getResources().getDisplayMetrics().density*markerScale;
-    float[] point=point(g.rings.get(0).get(0));
+    double[] p=g.rings.get(0).get(0);
+    float[] point={(float)(width/2.0+MapMath.delta(MapMath.x(p[0]),centerX)*pixelsPerWorld),
+      (float)(height/2.0+(MapMath.y(p[1])-centerY)*pixelsPerWorld)};
     if(markerShadows){
      paint.setStyle(Paint.Style.FILL);
      paint.setColor(0x66000000);
@@ -263,14 +306,17 @@ public final class LocalMapView extends View {
     }
     label=point;
    }
-   else {Path path=new Path();path.setFillType(Path.FillType.EVEN_ODD);for(List<double[]> ring:displayedRings(g)){boolean first=true;double previous=0;for(double[] c:ring){double worldX=MapMath.x(c[0]);double px;if(first)px=MapMath.delta(worldX,cx);else px=previous+MapMath.delta(worldX,MapMath.wrap(cx+previous));previous=px;float x=(float)(getWidth()/2.0+px*world()),y=(float)(getHeight()/2.0+(MapMath.y(c[1])-cy)*world());if(label==null)label=new float[]{x,y};if(first){path.moveTo(x,y);first=false;}else path.lineTo(x,y);}if("Polygon".equals(g.type))path.close();}
+   else {Path path=new Path();path.setFillType(Path.FillType.EVEN_ODD);for(List<double[]> ring:displayedRings(g)){boolean first=true;double previous=0;for(double[] c:ring){double worldX=MapMath.x(c[0]);double px;if(first)px=MapMath.delta(worldX,centerX);else px=previous+MapMath.delta(worldX,MapMath.wrap(centerX+previous));previous=px;float x=(float)(width/2.0+px*pixelsPerWorld),y=(float)(height/2.0+(MapMath.y(c[1])-centerY)*pixelsPerWorld);if(label==null)label=new float[]{x,y};if(first){path.moveTo(x,y);first=false;}else path.lineTo(x,y);}if("Polygon".equals(g.type))path.close();}
     if("Polygon".equals(g.type)){if(!Boolean.FALSE.equals(style.fill)){paint.setStyle(Paint.Style.FILL);paint.setColor(style.polygon==null?(KmlComponentStyle.DEFAULT_COLOR&0xffffff)|0x45000000:style.polygon);canvas.drawPath(path,paint);}paint.setStyle(Paint.Style.STROKE);paint.setColor(line);if(!Boolean.FALSE.equals(style.outline)&&(style.width==null||style.width>0))canvas.drawPath(path,paint);}else if(style.width==null||style.width>0)canvas.drawPath(path,paint);
    }}
    if(labelsVisible&&label!=null&&labels++<200&&(style.label==null||(style.label>>>24)!=0)&&(style.labelScale==null||style.labelScale>0)){
     int upright=canvas.save();
-    transformPoint(label[0],label[1],projection);
-    canvas.concat(inverseProjection);
-    float textX=transformedPoint[0]+14,textY=transformedPoint[1]-14;
+    float textX=label[0]+14,textY=label[1]-14;
+    if(screen){
+     transformPoint(label[0],label[1],projection);
+     canvas.concat(inverseProjection);
+     textX=transformedPoint[0]+14;textY=transformedPoint[1]-14;
+    }
     paint.setTextSize(14*getResources().getDisplayMetrics().scaledDensity*(style.labelScale==null?1:style.labelScale));
     if(style.label==null){
      paint.setColor(0xeaffffff);
@@ -290,21 +336,8 @@ public final class LocalMapView extends View {
     canvas.restoreToCount(upright);
    }
   }
-  drawLocalTarget(canvas);
-  drawDraft(canvas);
-  canvas.restoreToCount(transformed);
-  drawTrackAnnotations(canvas);
-  if(tileIndicators)listener.tileCoverage(visibleReady,visibleStored,visibleLoading,visibleMissing);
-  float x=getWidth()/2f,y=getHeight()/2f,density=getResources().getDisplayMetrics().density;
-  paint.setStyle(Paint.Style.STROKE);
-  paint.setStrokeWidth(3*density);
-  paint.setColor(MapHud.INK);
-  canvas.drawCircle(x,y,CENTER_MARKER_RADIUS_DP*density,paint);
-  paint.setStrokeWidth(1.5f*density);
-  paint.setColor(WorkspaceUi.TEXT);
-  canvas.drawCircle(x,y,CENTER_MARKER_RADIUS_DP*density,paint);
-  paint.setStyle(Paint.Style.FILL);
  }
+
  void previewOpacity(String layer,int opacity){
   opacityPreviewLayer=layer;
   opacityPreviewValue=opacity;

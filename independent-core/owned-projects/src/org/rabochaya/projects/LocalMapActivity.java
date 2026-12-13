@@ -1413,6 +1413,31 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
   name.setHint("Необязательно");
   name.setBackgroundTintList(android.content.res.ColorStateList.valueOf(0xffd1b53c));
   form.addView(name,new LinearLayout.LayoutParams(-1,-2));
+  form.addView(snapshotCaption(theme,"Формат"));
+  Spinner format=gridChoice(form,"Формат снимка",new String[]{"JPEG (.jpg)","PNG (.png)"},0);
+  form.addView(snapshotCaption(theme,"Область"));
+  Spinner extent=gridChoice(form,"Область снимка",new String[]{"Текущий экран","Указать границы"},0);
+  double[] visibleBounds=map.bounds();
+  LinearLayout boundary=new LinearLayout(theme);
+  boundary.setOrientation(LinearLayout.VERTICAL);
+  boundary.addView(snapshotCaption(theme,"Запад, юг, восток, север (WGS 84)"));
+  EditText bounds=new EditText(theme);
+  bounds.setContentDescription("Границы области");
+  bounds.setText(String.format(Locale.US,"%.8f %.8f %.8f %.8f",visibleBounds[0],visibleBounds[1],visibleBounds[2],visibleBounds[3]));
+  boundary.addView(bounds,new LinearLayout.LayoutParams(-1,-2));
+  int boundaryPosition=form.getChildCount();
+  extent.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener(){
+   public void onNothingSelected(AdapterView<?> parent){}
+   public void onItemSelected(AdapterView<?> parent,View view,int position,long id){
+    if(position==1&&boundary.getParent()==null)form.addView(boundary,boundaryPosition);
+    else if(position==0)form.removeView(boundary);
+   }
+  });
+  form.addView(snapshotCaption(theme,"Глубина загрузки (зум)"));
+  String[] levels=new String[25];
+  levels[0]="Как на экране";
+  for(int z=0;z<=23;z++)levels[z+1]="Уровень "+z;
+  Spinner depth=gridChoice(form,"Глубина загрузки",levels,0);
   TextView options=new TextView(theme);
   options.setText("Опции");
   options.setPadding(0,WorkspaceUi.dp(this,12),0,0);
@@ -1420,20 +1445,20 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
   CheckBox scale=snapshotOption(form,"Масштаб карты");
   CheckBox ruler=snapshotOption(form,"Масштабная линейка");
   CheckBox location=snapshotOption(form,"Широта/Долгота (Град.)");
+  CheckBox grid=snapshotOption(form,"Координатная сетка");
+  grid.setChecked(map.hasCoordinateGrid());
+  CheckBox marks=snapshotOption(form,"Метки на экране");
   TextView info=new TextView(theme);
   info.setText("Снимок экрана @ 300.0 DPI");
   info.setPadding(0,WorkspaceUi.dp(this,12),0,WorkspaceUi.dp(this,8));
   form.addView(info);
   form.setFocusableInTouchMode(true);
   form.requestFocus();
+  ScrollView scroll=new ScrollView(theme);
+  scroll.addView(form);
   Runnable[] confirmed={null};
   AlertDialog dialog=builder.setTitle("Снимок экрана")
-    .setView(form).setNegativeButton("Отмена",null)
-    .setPositiveButton("OK",(closed,which)->{
-     String filename=name.getText().toString().trim();
-     boolean drawScale=scale.isChecked(),drawRuler=ruler.isChecked(),drawLocation=location.isChecked();
-     confirmed[0]=()->exportMapSnapshot(filename,drawScale,drawRuler,drawLocation);
-    }).create();
+    .setView(scroll).setNegativeButton("Отмена",null).setPositiveButton("OK",null).create();
   dialog.setOnDismissListener(closed->{
    if(confirmed[0]==null||disposed||isFinishing())return;
    snapshotAfterDialog=confirmed[0];
@@ -1450,6 +1475,38 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
     panel,WorkspaceUi.dp(this,16)));
   dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setTextColor(0xffe4e8dd);
   dialog.getButton(AlertDialog.BUTTON_POSITIVE).setTextColor(0xffe4e8dd);
+  dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
+   SnapshotArea area=null;
+   boolean custom=extent.getSelectedItemPosition()==1;
+   int zoom=depth.getSelectedItemPosition()-1;
+   try{
+    if(custom||zoom>=0){
+     double[] values=visibleBounds.clone();
+     if(custom){
+      String[] parts=bounds.getText().toString().trim().split("[;\\s]+");
+      if(parts.length!=4)throw new IllegalArgumentException("Введите запад, юг, восток и север через пробел");
+      for(int i=0;i<4;i++)values[i]=Coordinates.number(parts[i]);
+     }
+     if(zoom<0)zoom=LocalMapView.requestedTileZoom(map.displayZoom(),0);
+     area=new SnapshotArea(values[0],values[1],values[2],values[3],zoom);
+    }
+   }catch(IllegalArgumentException invalid){
+    info.setText(invalid.getMessage());
+    return;
+   }
+   SnapshotArea selected=area;
+   String filename=name.getText().toString().trim();
+   boolean jpeg=format.getSelectedItemPosition()==0,drawScale=scale.isChecked(),drawRuler=ruler.isChecked(),
+     drawLocation=location.isChecked(),drawGrid=grid.isChecked(),drawMarks=marks.isChecked();
+   confirmed[0]=()->exportMapSnapshot(filename,jpeg,selected,drawScale,drawRuler,drawLocation,drawGrid,drawMarks);
+   dialog.dismiss();
+  });
+ }
+
+ private TextView snapshotCaption(Context theme,String title){
+  TextView label=new TextView(theme);
+  label.setText(title);
+  return label;
  }
 
  @Override public void onWindowFocusChanged(boolean focused) {
@@ -1493,20 +1550,25 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
  }
 
  private void drawMapSnapshot(android.graphics.Canvas canvas,int width,
-                              boolean scale,boolean ruler,boolean location) {
+                              boolean scale,boolean ruler,boolean location,boolean grid,boolean marks) {
   // Render the export overlays with their own layout, independent of the live HUD preferences.
   View readout=(View)scaleValue.getParent();
   float alpha=readout.getAlpha();
   try {
    readout.setAlpha(0);
-   mapScene.draw(canvas);
+   map.snapshotScreen(canvas,mapScene,marks,grid);
   }finally{
    readout.setAlpha(alpha);
   }
+  double[] viewport=map.viewport();
+  drawSnapshotReadouts(canvas,width,readout.getLeft(),readout.getTop(),MapMath.lat(viewport[1]),
+    MapMath.lon(viewport[0]),map.displayZoom(),scale,ruler,location);
+ }
+
+ private void drawSnapshotReadouts(android.graphics.Canvas canvas,int width,int left,int top,
+                                    double lat,double lon,double zoom,boolean scale,boolean ruler,boolean location){
   LinearLayout overlays=new LinearLayout(this);
   overlays.setOrientation(LinearLayout.VERTICAL);
-  double[] viewport=map.viewport();
-  double lon=MapMath.lon(viewport[0]),lat=MapMath.lat(viewport[1]),zoom=map.displayZoom();
   if(location)overlays.addView(snapshotLabel(Coordinates.format(lat,lon,Coordinates.DD)),
     new LinearLayout.LayoutParams(-2,-2));
   if(scale)overlays.addView(snapshotLabel(scaleText(lat,zoom,SNAPSHOT_DPI)),
@@ -1516,11 +1578,11 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
    exportRuler.update(lat,zoom);
    overlays.addView(exportRuler,new LinearLayout.LayoutParams(-2,-2));
   }
-  overlays.measure(View.MeasureSpec.makeMeasureSpec(Math.max(0,width-readout.getLeft()),
+  overlays.measure(View.MeasureSpec.makeMeasureSpec(Math.max(0,width-left),
     View.MeasureSpec.AT_MOST),View.MeasureSpec.makeMeasureSpec(0,View.MeasureSpec.UNSPECIFIED));
   overlays.layout(0,0,overlays.getMeasuredWidth(),overlays.getMeasuredHeight());
   canvas.save();
-  canvas.translate(readout.getLeft(),readout.getTop());
+  canvas.translate(left,top);
   overlays.draw(canvas);
   canvas.restore();
  }
@@ -1534,28 +1596,63 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
   return label;
  }
 
- private void exportMapSnapshot(String name,boolean scaleLabel,boolean ruler,boolean location) {
+ private void exportMapSnapshot(String name,boolean jpeg,SnapshotArea area,boolean scaleLabel,boolean ruler,
+                                boolean location,boolean grid,boolean marks) {
   if(busy||map==null||pendingMapSnapshot!=null)return;
   View scene=(View)map.getParent();
-  int width=scene.getWidth(),height=scene.getHeight();
+  int width=area==null?scene.getWidth():area.width,height=area==null?scene.getHeight():area.height;
   if(width<1||height<1){error("Карта ещё открывается");return;}
   double scale=Math.min(1,Math.sqrt(8_000_000d/(width*(double)height)));
-  final android.graphics.Bitmap image;
+  final MapComposition composition;
   try{
-   image=android.graphics.Bitmap.createBitmap(Math.max(1,(int)(width*scale)),
+   composition=area==null?null:MapCompositionSettings.displayed(this,MapCompositionSettings.load(this,projectId));
+   if(composition!=null)CompositionCacheExport.requireExportAllowed(composition);
+  }catch(IOException failure){error(failure.getMessage());return;}
+  android.graphics.Bitmap buffer=null;
+  try{
+   buffer=android.graphics.Bitmap.createBitmap(Math.max(1,(int)(width*scale)),
      Math.max(1,(int)(height*scale)),android.graphics.Bitmap.Config.ARGB_8888);
-   android.graphics.Canvas canvas=new android.graphics.Canvas(image);
-   canvas.scale((float)scale,(float)scale);
-   drawMapSnapshot(canvas,width,scaleLabel,ruler,location);
-  }catch(RuntimeException|OutOfMemoryError failure){error("Не удалось создать снимок карты");return;}
+   android.graphics.Canvas canvas=new android.graphics.Canvas(buffer);
+   if(area==null){
+    canvas.scale((float)scale,(float)scale);
+    drawMapSnapshot(canvas,width,scaleLabel,ruler,location,grid,marks);
+   }else{
+    map.snapshotOverlays(canvas,area,marks,grid);
+    drawSnapshotReadouts(canvas,width,6,6,MapMath.lat((area.top+area.bottom)/2),
+      MapMath.lon((area.left+area.right)/2),area.zoom,scaleLabel,ruler,location);
+    if(!composition.attributions().isEmpty()){
+     TextView credit=new TextView(this);
+     credit.setText(composition.attributions());
+     credit.setTextSize(8);
+     credit.setTextColor(0xbbffffff);
+     credit.setShadowLayer(1,0,1,0xff000000);
+     credit.measure(View.MeasureSpec.makeMeasureSpec(width,View.MeasureSpec.AT_MOST),
+       View.MeasureSpec.makeMeasureSpec(0,View.MeasureSpec.UNSPECIFIED));
+     credit.layout(0,0,credit.getMeasuredWidth(),credit.getMeasuredHeight());
+     canvas.save();canvas.translate(3,Math.max(0,height-credit.getMeasuredHeight()));credit.draw(canvas);canvas.restore();
+    }
+   }
+  }catch(RuntimeException|OutOfMemoryError failure){
+   if(buffer!=null)buffer.recycle();
+   error("Не удалось создать снимок карты");return;
+  }
+  final android.graphics.Bitmap image=buffer;
+  String extension=jpeg?".jpg":".png";
   busy=true;
   worker.execute(()->{
    File file=null;
+   android.graphics.Bitmap raster=image;
    try{
-    file=File.createTempFile("map-snapshot-",".png",getCacheDir());
+    if(area!=null){
+     raster=CompositionCacheExport.snapshot(this,composition,area,(done,total)->{
+      if(disposed)throw new IOException("Создание снимка отменено");
+     });
+     new android.graphics.Canvas(raster).drawBitmap(image,0,0,null);
+    }
+    file=File.createTempFile("map-snapshot-",extension,getCacheDir());
     try(OutputStream output=new FileOutputStream(file)){
-     if(!image.compress(android.graphics.Bitmap.CompressFormat.PNG,100,output))
-      throw new IOException("Не удалось записать PNG");
+     android.graphics.Bitmap.CompressFormat type=jpeg?android.graphics.Bitmap.CompressFormat.JPEG:android.graphics.Bitmap.CompressFormat.PNG;
+     if(!raster.compress(type,jpeg?95:100,output))throw new IOException("Не удалось записать снимок");
     }
     final File ready=file;
     runOnUiThread(()->{
@@ -1563,20 +1660,23 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
      busy=false;
      pendingMapSnapshot=ready.getName();
      Intent intent=new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
-       .setType("image/png").putExtra(Intent.EXTRA_TITLE,mapSnapshotFileName(name));
+       .setType(jpeg?"image/jpeg":"image/png").putExtra(Intent.EXTRA_TITLE,mapSnapshotFileName(name,extension));
      try{startActivityForResult(intent,EXPORT_MAP_SNAPSHOT);}
      catch(ActivityNotFoundException failure){pendingMapSnapshot=null;ready.delete();error("Не найден выбор места сохранения");}
     });
-   }catch(IOException failure){
+   }catch(IOException|RuntimeException|OutOfMemoryError failure){
     if(file!=null)file.delete();
-    runOnUiThread(()->{if(!disposed){busy=false;error(failure.getMessage());}});
-   }finally{image.recycle();}
+    runOnUiThread(()->{if(!disposed){busy=false;error(failure.getMessage()==null?"Не удалось создать снимок карты":failure.getMessage());}});
+   }finally{
+    if(raster!=image)raster.recycle();
+    image.recycle();
+   }
   });
  }
 
- private static String mapSnapshotFileName(String name) {
-  if(name.isEmpty())return "Рабочая карта.png";
-  return name.toLowerCase(Locale.ROOT).endsWith(".png")?name:name+".png";
+ private static String mapSnapshotFileName(String name,String extension) {
+  String base=name.replaceFirst("(?i)[.](jpe?g|png)$","");
+  return (base.isEmpty()?"Рабочая карта":base)+extension;
  }
 
  private static void copySnapshotPng(InputStream input,OutputStream output) throws IOException {
@@ -1600,7 +1700,7 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
  private void finishMapSnapshot(int result,Intent intent) {
   String name=pendingMapSnapshot;
   pendingMapSnapshot=null;
-  if(name==null||!name.matches("map-snapshot-[-0-9]+[.]png"))return;
+  if(name==null||!name.matches("map-snapshot-[-0-9]+[.](png|jpg)"))return;
   File source=new File(getCacheDir(),name);
   if(result!=RESULT_OK||intent==null||intent.getData()==null){source.delete();return;}
   Uri destination=intent.getData();
@@ -1610,7 +1710,8 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
   worker.execute(()->{
    try(InputStream input=new FileInputStream(source);OutputStream output=getContentResolver().openOutputStream(destination,"w")){
     if(output==null)throw new IOException("Не удалось открыть файл снимка");
-    copySnapshotPng(input,output);
+    if(name.endsWith(".jpg"))SnapshotJpeg.copyWithDensity(input,output,SNAPSHOT_DPI);
+    else copySnapshotPng(input,output);
    }catch(IOException|SecurityException failure){
     runOnUiThread(()->{if(!disposed)error("Снимок не сохранён: "+failure.getMessage());});
     return;

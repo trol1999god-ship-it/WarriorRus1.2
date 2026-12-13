@@ -35,6 +35,9 @@ public final class CacheExport {
  }
  private static void meta(SQLiteDatabase db,String name,String value){ContentValues row=new ContentValues();row.put("name",name);row.put("value",value);db.insertOrThrow("metadata",null,row);}
  static Bitmap render(OnlineTiles[] readers,TileSource[] leaves,int z,int x,int y)throws IOException{
+  return render(readers,leaves,z,x,y,null);
+ }
+ static Bitmap render(OnlineTiles[] readers,TileSource[] leaves,int z,int x,int y,boolean[] detail)throws IOException{
   Bitmap result=null;Paint paint=new Paint(Paint.FILTER_BITMAP_FLAG);int n=1<<z;
   try{for(int i=0;i<leaves.length;i++){
    TileSource s=leaves[i];int sourceZoom=s.zoomFor(z),sn=1<<sourceZoom;
@@ -45,6 +48,7 @@ public final class CacheExport {
    if((long)(lastX-firstX+1)*(lastY-firstY+1)>32)throw new IOException("Для этого сочетания уровней нужно больше 32 исходных тайлов на выходной тайл");
    for(int sy=firstY;sy<=lastY;sy++)for(int sx=firstX;sx<=lastX;sx++){
     Bitmap tile=readers[i].tile(sourceZoom,sx,sy,false);if(tile==null)continue;
+    if(detail!=null&&sourceZoom==z)detail[0]=true;
     try{if(result==null)result=Bitmap.createBitmap(256,256,Bitmap.Config.ARGB_8888);Canvas canvas=new Canvas(result);
      float px=(float)((sx/(double)sn-left)*n*256),size=(float)(n/(double)sn*256);
      if(!s.ellipsoid){float py=(float)((sy/(double)sn-top)*n*256);canvas.drawBitmap(tile,null,new RectF(px,py,px+size,py+size),paint);}

@@ -14,7 +14,7 @@ final class MapGrid {
     private final Path path = new Path();
     private DashPathEffect dashed;
     private int divisions=6, pattern;
-    private boolean minorLabels;
+    private boolean minorLabels,opaque;
     private double cx, cy, world;
     private float width, height, inset, stroke;
 
@@ -26,15 +26,16 @@ final class MapGrid {
 
     void draw(Canvas canvas, double cx, double cy, double world, int width, int height,
               float density, Typeface font, int primary, int secondary, CoordinateCatalog catalog,
-              boolean radiusRuler,int distanceMode) {
+              boolean radiusRuler,int distanceMode,boolean opaque) {
         if (width <= 0 || height <= 0) return;
+        this.opaque=opaque;
         this.cx = cx;
         this.cy = cy;
         this.world = world;
         this.width = width;
         this.height = height;
         inset = 4 * density;
-        stroke = Math.max(1,density);
+        stroke = opaque ? 1.4f : Math.max(1,density);
         paint.setStrokeWidth(stroke);
         paint.setTextSize(11 * density);
         paint.setTypeface(font);
@@ -126,7 +127,7 @@ final class MapGrid {
 
         double minorLon = lonStep/2, minorLat = latStep/2;
         int color=paint.getColor();
-        paint.setAlpha(95);
+        paint.setAlpha(opaque?255:95);
         for(long n=(long)Math.ceil(west/minorLon);n*minorLon<=east;n++){
             if(n%2==0)continue;
             double lon=n*minorLon;
@@ -181,7 +182,7 @@ final class MapGrid {
             for(long n=(long)Math.ceil((origin-reach)/minor);n*minor<=origin+reach;n++) {
                 boolean auxiliary=n%2!=0;
                 paint.setColor(color);
-                if(auxiliary)paint.setAlpha(95);
+                if(auxiliary)paint.setAlpha(opaque?255:95);
                 projectedLine(canvas,centre,format,easting,n*minor,other,reach,secondary,labelsOnly,!auxiliary||minorLabels);
             }
             paint.setColor(color);
