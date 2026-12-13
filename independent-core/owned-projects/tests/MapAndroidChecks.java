@@ -1738,10 +1738,10 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
    capture("map-drawing-menu");
    click("Поиск на карте");check(find(getUiAutomation().getRootInActiveWindow(),"Название среди видимых объектов проекта",true)==null,"search cannot open editor while drawing");check(((List)call(map(),"drawingPoints",new Class[]{})).size()==1,"search leaves drawing vertices intact");clickDescription("Ориентирование");click("Перейти к координатам");check(find(getUiAutomation().getRootInActiveWindow(),"Формат ввода",true)==null,"manual coordinate navigation blocked during drawing");check(((List)call(map(),"drawingPoints",new Class[]{})).size()==1,"coordinate navigation leaves draft intact");click("Отмена");click("Отменить рисунок");
    check(Arrays.equals(before,(byte[])call(call(store,"load",new Class[]{long.class},id),"xml",new Class[]{})),"presentation, search guards and coordinate navigation preserve every object");check(requests.get()==requestsBefore,"coordinate operations and local map do not request internet tiles");capture("coordinate-formats");
-   checkReferenceMapMenu(intent,id);
    checkCoordinateCatalog(settings,wx,wy);
    check(Arrays.equals(before,(byte[])call(call(store,"load",new Class[]{long.class},id),"xml",new Class[]{})),"EPSG choices and navigation preserve KML");
    check(requests.get()==requestsBefore,"EPSG catalog and transformations are offline");
+   checkReferenceMapMenu(intent,id);
   }finally{
    if(activity!=null){final Activity last=activity;runOnMainSync(new Runnable(){public void run(){last.finish();}});waitForIdleSync();}
    if(id>0){call(store,"remove",new Class[]{long.class},id);staticCall("LocalMapActivity","cleanupDeletedProject",new Class[]{Context.class,long.class},context,id);}call(store,"close",new Class[]{});
