@@ -2,6 +2,7 @@ package org.rabochaya.maptests;
 
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.database.sqlite.SQLiteDatabase;
 import android.graphics.Bitmap;
 import android.graphics.Color;
@@ -15,6 +16,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
@@ -40,7 +42,7 @@ final class RasterTileImportChecks {
 
    byte[] xyz=zip("atlas/2/2/2.png",pixel);
    m.writeDeviceFixture(LifecycleFixtureProvider.TILE_ARCHIVE,xyz);
-   chooseWithFileManager(layers,project);
+   chooseWithFileManager(context);
    m.mapEvidence("tile-archive-rows","after","Схема строк тайлов ZIP","XYZ/TMS are explicit choices");
    apply(project);
    tile(layers,project,1,"tile-archive.zip");
@@ -94,17 +96,18 @@ final class RasterTileImportChecks {
   m.pickDeviceMap("Выбрать файл карты",new Intent().setData(uri));
  }
 
- private void chooseWithFileManager(MapLayersChecks layers,long project)throws Exception{
+ private void chooseWithFileManager(Context context)throws Exception{
   m.openDeviceMapCatalogue();
   m.click("Память устройства");
-  byte[] before=layers.encoded(layers.f(layers.stored(project),"composition"));
+  SharedPreferences compositions=context.getSharedPreferences("map-compositions",0);
+  Map<String,?> before=compositions.getAll();
   openFileManagers();
   m.waitText(DeviceMapPickerFixture.LABEL);
   long back=SystemClock.uptimeMillis();
   for(int action:new int[]{KeyEvent.ACTION_DOWN,KeyEvent.ACTION_UP})
    m.getUiAutomation().injectInputEvent(new KeyEvent(back,SystemClock.uptimeMillis(),action,KeyEvent.KEYCODE_BACK,0),true);
   m.waitText("Выбрать файл карты");
-  m.check(Arrays.equals(before,layers.encoded(layers.f(layers.stored(project),"composition"))),
+  m.check(before.equals(compositions.getAll()),
     "closing the Android chooser keeps the current map stack");
 
   openFileManagers();
