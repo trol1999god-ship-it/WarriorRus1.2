@@ -1602,7 +1602,16 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
   View scene=(View)map.getParent();
   int width=area==null?scene.getWidth():area.width,height=area==null?scene.getHeight():area.height;
   if(width<1||height<1){error("Карта ещё открывается");return;}
-  double scale=Math.min(1,Math.sqrt(8_000_000d/(width*(double)height)));
+  if(area!=null){
+   Runtime memory=Runtime.getRuntime();
+   long available=memory.maxMemory()-memory.totalMemory()+memory.freeMemory();
+   long buffers=8L*width*height;
+   if(buffers>available-20L*1024*1024){
+    error("Для этой области и глубины недостаточно памяти. Уменьшите область или уровень детализации");
+    return;
+   }
+  }
+  double scale=area==null?Math.min(1,Math.sqrt(8_000_000d/(width*(double)height))):1;
   final MapComposition composition;
   try{
    composition=area==null?null:MapCompositionSettings.displayed(this,MapCompositionSettings.load(this,projectId));

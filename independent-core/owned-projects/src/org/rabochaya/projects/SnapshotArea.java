@@ -21,7 +21,7 @@ final class SnapshotArea {
         bottom=MapMath.clamp(MapMath.y(Math.max(-MAX_LAT,south)),0,1);
         width=(int)Math.ceil((right-left)*world);
         height=(int)Math.ceil((bottom-top)*world);
-        if(width<1||height<1||(long)width*height>8_000_000||width>12_000||height>12_000)
+        if(width<1||height<1||(long)width*height>24_000_000||width>12_000||height>12_000)
             throw new IllegalArgumentException("Снимок слишком большой. Уменьшите область или уровень детализации");
     }
 }

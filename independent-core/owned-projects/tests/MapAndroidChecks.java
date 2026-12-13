@@ -1028,7 +1028,7 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
       if(withReadouts.getPixel(x,y)!=withoutReadouts.getPixel(x,y)){different=true;break;}
     check(different,"turning off the snapshot overlays changes the exported readout area");
    }finally{withReadouts.recycle();withoutReadouts.recycle();}
-   checkSnapshotJpeg(context,viewport,options);
+   checkSnapshotJpeg(context,id,viewport,options);
   }finally{
    if(destination!=null)removeMonitor(destination);
    if(activity!=null){Activity owner=activity;runOnMainSync(owner::finish);}
@@ -1037,7 +1037,7 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
    context.getSharedPreferences("workspace-session",0).edit().putLong("last_project",previousProject).commit();
   }
  }
- private void checkSnapshotJpeg(Context context,double[] viewport,String[] overlays)throws Exception{
+ private void checkSnapshotJpeg(Context context,long owner,double[] viewport,String[] overlays)throws Exception{
   File output=new File(context.getCacheDir(),"qa-map-print.jpg");output.delete();
   IntentFilter picker=new IntentFilter(Intent.ACTION_CREATE_DOCUMENT);
   picker.addCategory(Intent.CATEGORY_OPENABLE);picker.addDataType("image/jpeg");
@@ -1049,6 +1049,9 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
    mapEvidence("snapshot-jpeg-layers","after","Координатная сетка","grid and object switches for a print JPEG");
    click("OK");
    withLayers=awaitSnapshot(output);
+   try(OutputStream preview=new FileOutputStream(new File(context.getExternalFilesDir(null),"print-jpeg-example.jpg"))){
+    preview.write(GeoTiffChecks.read(output));
+   }
    check(withLayers.getWidth()==512&&withLayers.getHeight()==249,"JPEG dimensions come from selected bounds at level 3");
    try(DataInputStream jpeg=new DataInputStream(new FileInputStream(output))){
     check(jpeg.readUnsignedShort()==0xffd8&&jpeg.readUnsignedShort()==0xffe0,"export is a JPEG with JFIF metadata");
@@ -1071,6 +1074,11 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
    }
    check(marker&&distantGrid,"print JPEG includes grid lines and the visible point above them");
    check(destination.getHits()==2,"each JPEG opens one document picker");
+   check(output.delete(),"ready for a larger native-resolution JPEG");
+   base.recycle();base=null;
+   withLayers.recycle();withLayers=null;
+   checkLargeSnapshot(context,owner,overlays,output);
+   check(destination.getHits()==3,"large JPEG uses the same explicit document picker");
    check(Arrays.equals(viewport,(double[])call(map(),"viewport",new Class[]{})),"JPEG region choices preserve camera state");
   }finally{
    if(withLayers!=null)withLayers.recycle();
@@ -1079,12 +1087,37 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
   }
  }
  private void jpegOptions(String[] overlays,boolean withLayers)throws Exception{
+  jpegOptions(overlays,withLayers,"-45 0 45 40",3);
+ }
+ private void jpegOptions(String[] overlays,boolean withLayers,String bounds,int zoom)throws Exception{
   clickDescription("Меню");click("Снимок экрана");
   clickDescription("Область снимка");click("Указать границы");
-  inputs("QA print","-45 0 45 40");
-  clickDescription("Глубина загрузки");click("Уровень 3");
+  inputs("QA print",bounds);
+  clickDescription("Глубина загрузки");click("Уровень "+zoom);
   for(String option:overlays)click(option);
   if(withLayers)click("Координатная сетка");else click("Метки на экране");
+ }
+ private void checkLargeSnapshot(Context context,long owner,String[] overlays,File output)throws Exception{
+  File tiles=new File(context.getFilesDir(),"local_basemap_"+owner+".mbtiles");
+  Bitmap sample=Bitmap.createBitmap(256,256,Bitmap.Config.ARGB_8888);
+  ByteArrayOutputStream png=new ByteArrayOutputStream();
+  try{sample.eraseColor(0xff427763);sample.compress(Bitmap.CompressFormat.PNG,100,png);}
+  finally{sample.recycle();}
+  byte[] pixels=png.toByteArray();
+  try(SQLiteDatabase db=SQLiteDatabase.openOrCreateDatabase(tiles.getPath(),null)){
+   db.execSQL("CREATE TABLE tiles(zoom_level INTEGER,tile_column INTEGER,tile_row INTEGER,tile_data BLOB,"+
+     "PRIMARY KEY(zoom_level,tile_column,tile_row))");
+   db.beginTransaction();
+   try{
+    for(int y=4;y<12;y++)for(int x=0;x<16;x++)
+     db.execSQL("INSERT INTO tiles VALUES(4,?,?,?)",new Object[]{x,15-y,pixels});
+    db.setTransactionSuccessful();
+   }finally{db.endTransaction();}
+  }
+  jpegOptions(overlays,false,"-180 -66.51326044 180 66.51326044",4);click("OK");
+  Bitmap large=awaitSnapshot(output);
+  try{check(large.getWidth()==4096&&large.getHeight()==2048,"large export preserves all 8,388,608 native pixels");}
+  finally{large.recycle();}
  }
  private Bitmap awaitSnapshot(File output)throws Exception{
   long deadline=android.os.SystemClock.uptimeMillis()+15000;
