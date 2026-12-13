@@ -8,6 +8,17 @@
     "sha256_status": "VERIFIED"
   },
   "evidence": {
+    "offline_coordinate_systems": {
+      "matrix_ids": ["MAP-03", "SET-01"],
+      "scope": "По запросу владельца. Поиск горизонтальной системы, независимый основной и дополнительный выбор, отображение центра и ручной переход. Кадры QA синтетические.",
+      "epsg_version": "v12.004",
+      "catalog_size": 4742,
+      "proj_control_points": 14226,
+      "qa_commit": "a1321a4271cf613fb92db74d578d8fc5438810fa",
+      "android_assertions": {"23": 172, "35": 172},
+      "evidence": "https://github.com/trol1999god-ship-it/WarriorRus1.2/actions/runs/49050925709",
+      "open": "Оставшиеся записи EPSG, региональные сетки поправок, высота и эпоха, незарегистрированные системы и сверка на физическом Fold5."
+    },
     "map_center_short_press": {
       "reference_evidence": "USER_DESCRIPTION_AND_RETAINED_STRINGS",
       "reference_frame_pair": "OPEN",
