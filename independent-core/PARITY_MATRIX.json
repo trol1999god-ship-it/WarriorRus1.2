@@ -1192,6 +1192,14 @@
         "23": {"commit": "bb11061ce64fa9abfb41535313430715634b5dd4", "assertions": 32, "run": "https://github.com/trol1999god-ship-it/WarriorRus1.2/actions/runs/48190961688"},
         "35": {"commit": "bdfd9f8", "assertions": 31, "run": "https://github.com/trol1999god-ship-it/WarriorRus1.2/actions/runs/48189375536"}
       },
+      "project_print_export": {
+        "verified_commit": "8dfb18b0bee77970631fd25f5231e4cd1f9828ad",
+        "ci_run": "https://github.com/trol1999god-ship-it/WarriorRus1.2/actions/runs/49178352347",
+        "android_assertions_by_api": {"23": 85, "35": 85},
+        "verified_native_jpeg_size_px": [4096, 2048],
+        "verified_jpeg_dpi": 300,
+        "open": ["native CDR X8 writing from Android", "editable layer and object acceptance in CorelDRAW 18"]
+      },
       "open": ["same-window and data frame comparison", "reference default filename, PNG crop and output contents"]
     },
     "reference_map_compass": {
