@@ -25,7 +25,8 @@ final class MapGrid {
     }
 
     void draw(Canvas canvas, double cx, double cy, double world, int width, int height,
-              float density, Typeface font, int primary, int secondary, boolean radiusRuler,int distanceMode) {
+              float density, Typeface font, int primary, int secondary, CoordinateCatalog catalog,
+              boolean radiusRuler,int distanceMode) {
         if (width <= 0 || height <= 0) return;
         this.cx = cx;
         this.cy = cy;
@@ -38,19 +39,75 @@ final class MapGrid {
         paint.setTextSize(11 * density);
         paint.setTypeface(font);
         if (dashed == null) dashed = new DashPathEffect(new float[]{6*density,4*density},0);
-        if (primary >= 0) drawGrid(canvas, primary, false, false);
+        if (primary >= 0) drawGrid(canvas, primary, catalog, false, false);
         if (secondary >= 0 && secondary != primary) {
-            boolean sameProjection = primary >= 0 && (primary < Coordinates.UTM)==(secondary < Coordinates.UTM);
-            drawGrid(canvas, secondary, true, sameProjection);
+            boolean sameProjection = primary >= 0 && primary<=Coordinates.MGRS && secondary<=Coordinates.MGRS
+                && (primary < Coordinates.UTM)==(secondary < Coordinates.UTM);
+            drawGrid(canvas, secondary, catalog, true, sameProjection);
         }
         if (radiusRuler) drawRuler(canvas,distanceMode);
     }
 
-    private void drawGrid(Canvas canvas,int format,boolean secondary,boolean labelsOnly) {
+    private void drawGrid(Canvas canvas,int format,CoordinateCatalog catalog,boolean secondary,boolean labelsOnly) {
         paint.setColor(secondary ? 0xfff0d99a : 0xffcbe9fa);
         paint.setPathEffect(pattern == 2 || (pattern == 0 && secondary) ? dashed : null);
         if (format < Coordinates.UTM) drawGeographic(canvas,format,secondary,labelsOnly);
-        else drawProjected(canvas,format,secondary,labelsOnly);
+        else if(format<=Coordinates.MGRS)drawProjected(canvas,format,secondary,labelsOnly);
+        else {
+            CoordinateCatalog.Entry entry=catalog.get(format);
+            if(entry!=null)drawRegisteredGrid(canvas,entry,secondary);
+        }
+    }
+
+    private void drawRegisteredGrid(Canvas canvas,CoordinateCatalog.Entry entry,boolean secondary) {
+        double[] centre;
+        try{centre=entry.xy(MapMath.lat(cy),MapMath.lon(cx));}
+        catch(IllegalArgumentException outside){return;}
+        double[] reach=new double[2];
+        for(int x=-1;x<=1;x++)for(int y=-1;y<=1;y++) {
+            double worldX=cx+x*width/(2*world),worldY=cy+y*height/(2*world);
+            try {
+                double[] edge=entry.xy(MapMath.lat(Math.max(0,Math.min(1,worldY))),MapMath.lon(worldX-Math.floor(worldX)));
+                double dx=edge[0]-centre[0];
+                if(entry.geographic)dx=Math.IEEEremainder(dx,360);
+                reach[0]=Math.max(reach[0],Math.abs(dx));
+                reach[1]=Math.max(reach[1],Math.abs(edge[1]-centre[1]));
+            }catch(IllegalArgumentException outside){continue;}
+        }
+        if(reach[0]==0||reach[1]==0)return;
+        for(int axis=0;axis<2;axis++) {
+            double span=reach[axis]*1.3, interval=step(2*span/divisions);
+            long first=(long)Math.ceil((centre[axis]-span)/interval),last=(long)Math.floor((centre[axis]+span)/interval);
+            for(long n=first;n<=last&&n-first<24;n++)
+                registeredLine(canvas,entry,n*interval,centre[1-axis],reach[1-axis]*1.5,axis==0,secondary);
+        }
+    }
+
+    private void registeredLine(Canvas canvas,CoordinateCatalog.Entry entry,double fixed,double other,
+                                double reach,boolean east,boolean secondary) {
+        path.rewind();
+        boolean segment=false,labelled=false;
+        float labelX=0,labelY=0,lastX=0;
+        for(int i=0;i<=SAMPLES;i++) {
+            double varying=other+reach*(2.0*i/SAMPLES-1),x=east?fixed:varying,y=east?varying:fixed;
+            if(entry.geographic)x=Math.IEEEremainder(x,360);
+            try {
+                Coordinates.Position point=entry.inverse(x,y);
+                float px=pixelX(MapMath.delta(MapMath.x(point.lon),cx)),py=pixelY(MapMath.y(point.lat));
+                if(segment&&Math.abs(px-lastX)<width)path.lineTo(px,py);else path.moveTo(px,py);
+                lastX=px;segment=true;
+                if((!labelled||secondary)&&px>=inset&&px<width-inset&&py>paint.getTextSize()&&py<height-inset) {
+                    labelX=px;labelY=py;labelled=true;
+                }
+            }catch(IllegalArgumentException outside){segment=false;}
+        }
+        paint.setStyle(Paint.Style.STROKE);
+        canvas.drawPath(path,paint);
+        if(labelled) {
+            if(east&&entry.geographic)fixed=Math.IEEEremainder(fixed,360);
+            String text=entry.gridLabel(fixed,east);
+            label(canvas,text,Math.max(inset,Math.min(labelX+inset,width-paint.measureText(text)-inset)),labelY-inset);
+        }
     }
 
     private static double step(double minimum) {

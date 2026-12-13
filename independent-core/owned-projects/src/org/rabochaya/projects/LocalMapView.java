@@ -234,8 +234,10 @@ public final class LocalMapView extends View {
   if(geographicGridVisible||secondaryGridVisible||radiusRulerVisible) {
    int gridCanvas=canvas.save();
    canvas.translate(left,top);
+   int first=geographicGridVisible?primaryGridFormat:-1,second=secondaryGridVisible?secondaryGridFormat:-1;
+   CoordinateCatalog catalog=Math.max(first,second)>Coordinates.MGRS?CoordinateSettings.catalog(getContext()):CoordinateCatalog.EMPTY;
    grid.draw(canvas,cx,cy,world(),visibleWidth,visibleHeight,getResources().getDisplayMetrics().density, WorkspaceUi.font(getContext()),
-     geographicGridVisible?primaryGridFormat:-1,secondaryGridVisible?secondaryGridFormat:-1,radiusRulerVisible,DisplayUnits.distanceMode(getContext()));
+     first,second,catalog,radiusRulerVisible,DisplayUnits.distanceMode(getContext()));
    canvas.restoreToCount(gridCanvas);
   }
   int labels=0;

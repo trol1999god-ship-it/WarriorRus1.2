@@ -1739,11 +1739,35 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
    click("Поиск на карте");check(find(getUiAutomation().getRootInActiveWindow(),"Название среди видимых объектов проекта",true)==null,"search cannot open editor while drawing");check(((List)call(map(),"drawingPoints",new Class[]{})).size()==1,"search leaves drawing vertices intact");clickDescription("Ориентирование");click("Перейти к координатам");check(find(getUiAutomation().getRootInActiveWindow(),"Формат ввода",true)==null,"manual coordinate navigation blocked during drawing");check(((List)call(map(),"drawingPoints",new Class[]{})).size()==1,"coordinate navigation leaves draft intact");click("Отмена");click("Отменить рисунок");
    check(Arrays.equals(before,(byte[])call(call(store,"load",new Class[]{long.class},id),"xml",new Class[]{})),"presentation, search guards and coordinate navigation preserve every object");check(requests.get()==requestsBefore,"coordinate operations and local map do not request internet tiles");capture("coordinate-formats");
    checkReferenceMapMenu(intent,id);
+   checkCoordinateCatalog(settings,wx,wy);
+   check(Arrays.equals(before,(byte[])call(call(store,"load",new Class[]{long.class},id),"xml",new Class[]{})),"EPSG choices and navigation preserve KML");
+   check(requests.get()==requestsBefore,"EPSG catalog and transformations are offline");
   }finally{
    if(activity!=null){final Activity last=activity;runOnMainSync(new Runnable(){public void run(){last.finish();}});waitForIdleSync();}
    if(id>0){call(store,"remove",new Class[]{long.class},id);staticCall("LocalMapActivity","cleanupDeletedProject",new Class[]{Context.class,long.class},context,id);}call(store,"close",new Class[]{});
    android.content.SharedPreferences.Editor restore=settings.edit().clear();for(Map.Entry<String,?> entry:original.entrySet()){Object value=entry.getValue();if(value instanceof Integer)restore.putInt(entry.getKey(),(Integer)value);else if(value instanceof Boolean)restore.putBoolean(entry.getKey(),(Boolean)value);else if(value instanceof String)restore.putString(entry.getKey(),(String)value);}restore.commit();panels.edit().putBoolean("show_tools",toolsBefore).putBoolean("show_coordinates",coordinatesBefore).putBoolean("show_labels",labelsBefore).putBoolean("show_scale_bar",scaleBefore).commit();context.getSharedPreferences("workspace-session",0).edit().putLong("last_project",sessionBefore).commit();
   }
+ }
+ void checkCoordinateCatalog(SharedPreferences settings,double mapX,double mapY)throws Exception{
+  setViewport(mapX,mapY,8);
+  clickDescription("Меню");click("Настройки");waitText("Формат местоположения");
+  clickPreference("Формат местоположения");click("Другие системы (EPSG)…");
+  waitText("Системы координат EPSG");inputs("28407");waitText("EPSG:28407");
+  mapEvidence("epsg-catalog","after","EPSG:28407","coordinate search returns official Gauss-Kruger zone");
+  click("EPSG:28407");check(settings.getInt("primary",-1)==28407,"the settings preference stores the EPSG identifier");
+  clickDescription("Закрыть настройки");stableMainMap();
+  waitText("X=6181717.19 Y=7412206.44");
+  clickDescription("Настройки координат центра");clickDescription("Дополнительный формат координат");
+  click("Другие системы (EPSG)…");inputs("3857");click("EPSG:3857");click("Сохранить");
+  check(settings.getInt("secondary",-1)==3857&&settings.getInt("primary",-1)==28407,"the two EPSG choices are independent");
+  waitText("EPSG:3857:");
+  mapEvidence("epsg-centre","after","EPSG:28407 и EPSG:3857","both transformed coordinate lines on the map");
+
+  setViewport(.42,.43,8);
+  clickDescription("Ориентирование");click("Перейти к координатам");waitText("Введите X Y");
+  inputs("6181717,19 7412206,44");click("Перейти");
+  double[] viewport=(double[])call(map(),"viewport",new Class[]{});
+  check(Math.abs(viewport[0]-mapX)<1e-8&&Math.abs(viewport[1]-mapY)<1e-8,"Gauss-Kruger X/Y input moves to the independent PROJ control");
  }
  void checkMapGestureLockAndGrid(SharedPreferences panels)throws Exception{
   final boolean before=panels.getBoolean("show_geographic_grid",false);

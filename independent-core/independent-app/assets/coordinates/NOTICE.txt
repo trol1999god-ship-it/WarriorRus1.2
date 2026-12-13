@@ -1,0 +1,8 @@
+Contains information from the EPSG Geodetic Parameter Dataset v12.004,
+2025-03-02, maintained by the International Association of Oil & Gas
+Producers (IOGP). EPSG Dataset Terms of Use: https://epsg.org/terms-of-use.html
+
+The application ships an extracted catalogue of selected horizontal CRS and
+operations, generated using PROJ 9.6.0 (OSGeo): https://proj.org/
+Display labels, the subset, and the encoding are specific to this application.
+The catalogue is not an authoritative copy of the complete EPSG Dataset.

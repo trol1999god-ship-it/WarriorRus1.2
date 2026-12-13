@@ -103,7 +103,7 @@ public final class CanvasPreferences extends PreferenceFragment {
         LocalMapActivity activity = (LocalMapActivity) getActivity();
         for (SettingUnit unit : SettingUnit.values()) {
             Preference row = findPreference(unit.key());
-            if (row != null) row.setSummary(unit.choices()[unit.selection(activity)]);
+            if (row != null) row.setSummary(unit.summary(activity));
         }
     }
 
@@ -218,6 +218,15 @@ public final class CanvasPreferences extends PreferenceFragment {
         SettingUnit(String title) { this.title = title; }
         String key() { return "unit_" + name(); }
 
+        boolean coordinates() {return this==PRIMARY||this==SECONDARY;}
+
+        String summary(LocalMapActivity activity) {
+            int current=selection(activity);
+            String[] normal=choices();
+            return current<normal.length?normal[current]:CoordinateSettings.locationName(activity,
+                this==SECONDARY?current-1:current);
+        }
+
         String[] choices() {
             switch (this) {
                 case PRIMARY: return CoordinateSettings.locationFormatNames();
@@ -281,6 +290,7 @@ public final class CanvasPreferences extends PreferenceFragment {
             String key = getArguments().getString("key");
             if (key.startsWith("unit_")) {
                 SettingUnit unit = SettingUnit.valueOf(key.substring("unit_".length()));
+                if(unit.coordinates())return coordinateDialog(activity,unit);
                 return WorkspaceUi.recordedSettingsDialog(activity, WorkspaceUi.recordedSettingsBuilder(activity)
                     .setTitle(unit.title)
                     .setSingleChoiceItems(unit.choices(),unit.selection(activity),(dialog,index)->{
@@ -295,6 +305,28 @@ public final class CanvasPreferences extends PreferenceFragment {
                         activity::mapPanelStyleChanged, this::chooseColor);
             }
             return activity.canvasEditor(key);
+        }
+
+        private Dialog coordinateDialog(LocalMapActivity activity,SettingUnit unit) {
+            CanvasPreferences parent=(CanvasPreferences)getParentFragment();
+            String[] standard=unit.choices();
+            int selection=unit.selection(activity);
+            boolean custom=selection>=standard.length;
+            String[] items=java.util.Arrays.copyOf(standard,standard.length+(custom?2:1));
+            if(custom)items[standard.length]=unit.summary(activity);
+            items[items.length-1]=CoordinatePicker.MORE;
+            return WorkspaceUi.recordedSettingsDialog(activity,WorkspaceUi.recordedSettingsBuilder(activity)
+                .setTitle(unit.title).setSingleChoiceItems(items,custom?standard.length:selection,(dialog,index)->{
+                    dialog.dismiss();
+                    if(index==items.length-1)CoordinatePicker.open(activity,code->{
+                        unit.update(activity,unit==SettingUnit.SECONDARY?code+1:code);
+                        if(parent.isAdded())parent.refreshUnits();
+                    });
+                    else if(index<standard.length) {
+                        unit.update(activity,index);
+                        parent.refreshUnits();
+                    }
+                }).setNegativeButton("Отмена",null));
         }
 
         private void chooseColor() {
