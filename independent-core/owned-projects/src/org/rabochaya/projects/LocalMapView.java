@@ -9,6 +9,7 @@ public final class LocalMapView extends View {
  private int localTargetColor;
  private final IdentityHashMap<KmlProject.Geometry,List<List<double[]>>> filteredTrackRings=new IdentityHashMap<>();
  private final IdentityHashMap<org.w3c.dom.Element,KmlComponentStyle> componentStyles=new IdentityHashMap<>();
+ private final Set<KmlProject.Feature> measurements=Collections.newSetFromMap(new IdentityHashMap<>());
  private final Handler mainHandler = new Handler(Looper.getMainLooper());
  private final IdentityHashMap<org.w3c.dom.Element,SymbolImage> symbolImages=new IdentityHashMap<>();
  private final Map<String,Bitmap> symbolBitmaps = new HashMap<>();
@@ -125,7 +126,14 @@ public final class LocalMapView extends View {
  public LocalMapView(Context context,List<KmlProject.Feature> features,File map,Listener listener,TileSource source,boolean network,MapComposition composition){
   super(context);paint.setTypeface(WorkspaceUi.font(context));onlineSource=source;useNetwork=network;this.features=features;this.listener=listener;
   IdentityHashMap<org.w3c.dom.Document,KmlComponentStyle.Resolver> resolvers=new IdentityHashMap<>();
-  for(KmlProject.Feature feature:features)if(feature.element!=null){org.w3c.dom.Document document=feature.element.getOwnerDocument();KmlComponentStyle.Resolver resolver=resolvers.get(document);if(resolver==null){resolver=new KmlComponentStyle.Resolver(document);resolvers.put(document,resolver);}componentStyles.put(feature.element,resolver.resolve(feature.element));}setContentDescription("Карта и объекты KML. Перемещение одним пальцем, масштаб двумя.");
+  for(KmlProject.Feature feature:features)if(feature.element!=null){
+   org.w3c.dom.Document document=feature.element.getOwnerDocument();
+   KmlComponentStyle.Resolver resolver=resolvers.get(document);
+   if(resolver==null){resolver=new KmlComponentStyle.Resolver(document);resolvers.put(document,resolver);}
+   componentStyles.put(feature.element,resolver.resolve(feature.element));
+   if("1".equals(ObjectExchange.data(feature.element).get(CenterMark.MEASUREMENT)))measurements.add(feature);
+  }
+  setContentDescription("Карта и объекты KML. Перемещение одним пальцем, масштаб двумя.");
   contextGesture=new GestureDetector(context,new GestureDetector.SimpleOnGestureListener(){public boolean onDown(MotionEvent e){return true;}public void onLongPress(MotionEvent e){if(!disposed&&!paused&&!moved&&draft==null&&e.getPointerCount()==1){longConsumed=true;cancelPendingTap();listener.longPressed(MapMath.lat(cy+(e.getY()-getHeight()/2.0)/world()),MapMath.lon(cx+(e.getX()-getWidth()/2.0)/world()));}}});
   scale=new ScaleGestureDetector(context,new ScaleGestureDetector.SimpleOnScaleGestureListener(){
    private float focusX,focusY;
@@ -150,11 +158,11 @@ public final class LocalMapView extends View {
  private void openComposition(final Context context,final File map,final MapComposition composition){worker.execute(()->{ArrayList<RasterLayer> ready=new ArrayList<>();ArrayList<String> errors=new ArrayList<>();for(MapComposition.Layer item:composition.layers){if(disposed)break;if(!item.visible)continue;RasterLayer layer=new RasterLayer(item);try{if("local".equals(item.kind)){File local=item.key.isEmpty()?map:LocalRasterStore.mapFile(context,composition.project,item.key);if(local==null||!local.isFile())throw new IOException("MBTiles проекта не найден");layer.offline=new OfflineTiles(local);}else if("bundled".equals(item.kind))layer.bundled=new BundledTiles(context.getAssets());else{TileSource source=item.source();if(source==null)throw new IOException("Источник отсутствует в каталоге");TileSource[] children=source.leafs();layer.online=new OnlineTiles[children.length];for(int i=0;i<children.length;i++)layer.online[i]=new OnlineTiles(context,children[i]);}ready.add(layer);}catch(Exception e){layer.close();if(item.opacity>0)errors.add(item.name+": "+e.getMessage());}}
   if(disposed){for(RasterLayer layer:ready)layer.close();return;}compositionLayers=ready.toArray(new RasterLayer[ready.size()]);mapReady=true;post(()->{if(disposed)return;if(!errors.isEmpty())listener.error(errors.get(0));invalidate();});});}
  private ArrayList<double[]> draft;private String draftType;
- private CenterMeasurement centerMeasurement;
+ private CenterLineDraft centerLine;
 
- void setCenterMeasurement(CenterMeasurement measurement){
+ void setCenterLine(CenterLineDraft draft){
   cancelPendingTap();
-  centerMeasurement=measurement;
+  centerLine=draft;
   invalidate();
  }
  private double world(){return 256*Math.pow(2,zoom)*displayResolutionScale;}
@@ -249,9 +257,10 @@ public final class LocalMapView extends View {
   if(capturingSnapshot){canvas.restoreToCount(transformed);return;}
   drawLocalTarget(canvas);
   drawDraft(canvas);
-  if(centerMeasurement!=null)centerMeasurement.draw(canvas,cx,cy,world(),getWidth(),getHeight());
+  if(centerLine!=null)centerLine.draw(canvas,cx,cy,world(),getWidth(),getHeight());
   canvas.restoreToCount(transformed);
   drawTrackAnnotations(canvas);
+  drawCenterMeasurementLabels(canvas);
   if(tileIndicators)listener.tileCoverage(visibleReady,visibleStored,visibleLoading,visibleMissing);
   float x=getWidth()/2f,y=getHeight()/2f,density=getResources().getDisplayMetrics().density;
   paint.setStyle(Paint.Style.STROKE);
@@ -583,6 +592,38 @@ public final class LocalMapView extends View {
   }
   if(trackEventsVisible)for(TrackStatistics.Event event:trackEvents){
    if(drawTrackAnnotation(canvas,event.point,event.label,density)&&++drawn>=200)return;
+  }
+ }
+
+ private void drawCenterMeasurementLabels(Canvas canvas){
+  if(measurements.isEmpty()||!labelsVisible)return;
+  float density=getResources().getDisplayMetrics().density;
+  int distanceMode=DisplayUnits.distanceMode(getContext()),bearingMode=DisplayUnits.bearingMode(getContext());
+  int count=0;
+  for(KmlProject.Feature feature:features){
+   if(!measurements.contains(feature))continue;
+   for(KmlProject.Geometry geometry:feature.shapes){
+    if(!"LineString".equals(geometry.type))continue;
+    for(List<double[]> ring:displayedRings(geometry))for(int i=1;i<ring.size();i++){
+     double[] start=ring.get(i-1),end=ring.get(i);
+     double x=MapMath.delta(MapMath.x(start[0]),cx);
+     double dx=MapMath.delta(MapMath.x(end[0]),cx+x);
+     double startY=MapMath.y(start[1]),endY=MapMath.y(end[1]);
+     double size=world();
+     if(Math.hypot(dx,endY-startY)*size<40*density)continue;
+     transformPoint((float)(getWidth()/2.0+(x+dx/2)*size),
+       (float)(getHeight()/2.0+((startY+endY)/2-cy)*size),projection);
+     float tx=transformedPoint[0]+5*density,ty=transformedPoint[1]-3*density;
+     if(tx<0||tx>getWidth()||ty<0||ty>getHeight())continue;
+     double metres=DemProfile.metres(start[0],start[1],end[0],end[1]);
+     paint.setTextSize(11*density);
+     paint.setColor(0xff171b15);
+     paint.setStyle(Paint.Style.FILL);
+     canvas.drawText(DisplayUnits.marksDistance(metres,distanceMode),tx,ty,paint);
+     canvas.drawText(CenterMark.bearing(start,end[0],end[1],bearingMode),tx,ty+12*density,paint);
+     if(++count>=200)return;
+    }
+   }
   }
  }
 
@@ -959,7 +1000,7 @@ public final class LocalMapView extends View {
  }
 
  private void pickMapPoint(float x,float y){
-  if(centerMeasurement!=null)return;
+  if(centerLine!=null)return;
   double radius=32*getResources().getDisplayMetrics().density,best=radius;
   int bestPriority=-1;
   KmlProject.Feature picked=null;

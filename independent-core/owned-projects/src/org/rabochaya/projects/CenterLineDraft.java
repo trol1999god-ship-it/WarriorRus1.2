@@ -4,51 +4,80 @@ import android.app.Activity;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Typeface;
+import android.os.Bundle;
 import android.view.Gravity;
 import android.widget.Button;
+import android.widget.ImageButton;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import java.util.ArrayList;
 import java.util.Locale;
 
 /** Points fixed explicitly at the reticle, with a live preview to the next position. */
-final class CenterMeasurement extends LinearLayout {
+final class CenterLineDraft extends LinearLayout {
+ interface Elevation { double at(double lon,double lat); }
  private static final int LIMIT=2000;
  private final ArrayList<double[]> points=new ArrayList<>();
  private final Activity activity;
  private final LocalMapView map;
+ final CenterMark mark;
+ private final Elevation elevation;
  private final TextView summary;
  private final Button add,remove;
+ private final ImageButton save;
  private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
  private final float density;
- private final int distanceMode,bearingMode;
+ private final int distanceMode,bearingMode,slopeMode;
+ private boolean saving;
  private double distance;
+ private double sampleLon=Double.NaN,sampleLat=Double.NaN,sampleHeight;
 
- CenterMeasurement(Activity activity,LocalMapView map,double[] positions){
+ CenterLineDraft(Activity activity,LocalMapView map,CenterMark mark,double[] positions,
+                 Elevation elevation,Runnable confirm){
   super(activity);
   this.activity=activity;
   this.map=map;
+  this.mark=mark;
+  this.elevation=elevation;
   density=getResources().getDisplayMetrics().density;
   distanceMode=DisplayUnits.distanceMode(activity);
   bearingMode=DisplayUnits.bearingMode(activity);
+  slopeMode=DisplayUnits.slopeMode(activity);
   setOrientation(VERTICAL);
   setBackgroundColor(0xff232e1e);
-  TextView title=label("Измерение 1",12);
+  LinearLayout header=new LinearLayout(activity);
+  header.setGravity(Gravity.CENTER_VERTICAL);
+  header.setBackgroundColor(0xffcacaca);
+  addView(header,new LayoutParams(-1,dp(34)));
+  boolean route=mark.kind==CenterMark.Kind.ROUTE;
+  TextView title=label(route?"Управление метками · "+mark.name:mark.name,12);
   title.setTypeface(WorkspaceUi.font(activity),Typeface.ITALIC);
   title.setTextColor(0xff263020);
-  title.setBackgroundColor(0xffcacaca);
   title.setGravity(Gravity.CENTER_VERTICAL);
   title.setPadding(dp(8),0,dp(8),0);
-  addView(title,new LayoutParams(-1,dp(26)));
+  android.graphics.drawable.Drawable icon=MapHud.controlIcon(activity,mark.kind.icon);
+  icon.setBounds(0,0,dp(16),dp(16));
+  title.setCompoundDrawables(icon,null,null,null);
+  title.setCompoundDrawablePadding(dp(6));
+  header.addView(title,new LayoutParams(0,-1,1));
+  save=new ImageButton(activity);
+  save.setImageDrawable(MapHud.controlIcon(activity,"apply"));
+  save.setBackgroundResource(android.R.drawable.list_selector_background);
+  save.setPadding(dp(10),dp(8),dp(10),dp(8));
+  save.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
+  save.setContentDescription("Сохранить и закрыть");
+  save.setOnClickListener(v->confirm.run());
+  header.addView(save,new LayoutParams(dp(48),-1));
   summary=label("",11);
   summary.setGravity(Gravity.CENTER);
   addView(summary,new LayoutParams(-1,dp(26)));
   LinearLayout commands=new LinearLayout(activity);
   commands.setPadding(dp(3),0,dp(3),dp(3));
   addView(commands,new LayoutParams(-1,-2));
-  add=button(commands,"ПОЗИЦИЯ",()->{
+  add=button(commands,route?"ПУТЕВАЯ ТОЧКА":"ПОЗИЦИЯ",()->{
    double[] view=map.viewport();
-   append(MapMath.lon(view[0]),MapMath.lat(view[1]));
+   double lon=MapMath.lon(view[0]),lat=MapMath.lat(view[1]);
+   append(lon,lat,height(lon,lat));
    refresh();
   });
   remove=button(commands,"УДАЛИТЬ",()->{
@@ -57,39 +86,65 @@ final class CenterMeasurement extends LinearLayout {
    for(int i=1;i<points.size();i++)distance+=length(points.get(i-1),points.get(i));
    refresh();
   });
-  for(int i=0;i<positions.length;i+=2)append(positions[i],positions[i+1]);
+  for(int i=0;i<positions.length;i+=3)append(positions[i],positions[i+1],positions[i+2]);
   refresh();
  }
 
- private void append(double lon,double lat){
-  double[] point={lon,lat};
+ private double height(double lon,double lat){
+  if(mark.kind!=CenterMark.Kind.SLOPE)return 0;
+  if(sampleLon!=lon||sampleLat!=lat){
+   sampleHeight=elevation.at(lon,lat);
+   sampleLon=lon;sampleLat=lat;
+  }
+  return sampleHeight;
+ }
+
+ private void append(double lon,double lat,double height){
+  double[] point={lon,lat,height};
   if(!points.isEmpty())distance+=length(points.get(points.size()-1),point);
   points.add(point);
  }
 
  private void refresh(){
   summary.setText(points.size()+" точ.    "+formatDistance(distance));
-  add.setEnabled(points.size()<LIMIT);
-  remove.setEnabled(!points.isEmpty());
+  add.setEnabled(!saving&&points.size()<LIMIT);
+  remove.setEnabled(!saving&&!points.isEmpty());
+  save.setEnabled(!saving&&points.size()>=2);
   map.invalidate();
  }
 
+ void setSaving(boolean value){
+  saving=value;
+  refresh();
+ }
+
  double[] positions(){
-  double[] result=new double[points.size()*2];
+  double[] result=new double[points.size()*3];
   for(int i=0;i<points.size();i++){
-   result[i*2]=points.get(i)[0];
-   result[i*2+1]=points.get(i)[1];
+   System.arraycopy(points.get(i),0,result,i*3,3);
   }
+  return result;
+ }
+
+ Bundle state(){
+  Bundle data=mark.state();
+  data.putDoubleArray("positions",positions());
+  return data;
+ }
+
+ ArrayList<double[]> geometry(){
+  ArrayList<double[]> result=new ArrayList<>(points.size());
+  for(double[] point:points)result.add(new double[]{point[0],point[1],Double.isNaN(point[2])?0:point[2]});
   return result;
  }
 
  void draw(Canvas canvas,double cx,double cy,double world,int width,int height){
   if(points.isEmpty())return;
-  paint.setColor(0xff171b15);
-  paint.setStrokeWidth(1.7f*density);
   float x=0,y=0;
   double dx=0;
   for(int i=0;i<points.size();i++){
+   paint.setColor(mark.kind.color);
+   paint.setStrokeWidth(2.4f*density);
    double[] point=points.get(i);
    double wx=MapMath.x(point[0]);
    dx+=MapMath.delta(wx,cx+dx);
@@ -101,16 +156,33 @@ final class CenterMeasurement extends LinearLayout {
   }
   float reticleX=(float)(width/2.0+Math.rint(dx)*world),reticleY=height/2f;
   if(Math.hypot(reticleX-x,reticleY-y)<2*density)return;
+  paint.setColor(0xff171b15);
+  paint.setStrokeWidth(1.7f*density);
   canvas.drawLine(x,y,reticleX,reticleY,paint);
   double[] last=points.get(points.size()-1);
   double lat=MapMath.lat(cy),lon=MapMath.lon(cx);
-  double from=Math.toRadians(last[1]),to=Math.toRadians(lat),delta=Math.toRadians(lon-last[0]);
-  double bearing=Math.toDegrees(Math.atan2(Math.sin(delta)*Math.cos(to),
-    Math.cos(from)*Math.sin(to)-Math.sin(from)*Math.cos(to)*Math.cos(delta)));
-  String azimuth=bearingMode==0?String.format(Locale.US,"%.1f°",(bearing+360)%360)
-    :DisplayUnits.bearing(bearing,bearingMode);
-  drawLabel(canvas,formatDistance(length(last,new double[]{lon,lat})),(x+reticleX)/2,(y+reticleY)/2-5*density);
+  double metres=DemProfile.metres(last[0],last[1],lon,lat);
+  if(mark.kind==CenterMark.Kind.SLOPE){
+   double rise=height(lon,lat)-last[2];
+   drawLabel(canvas,formatDistance(metres),reticleX+16*density,reticleY-34*density);
+   drawLabel(canvas,Double.isNaN(rise)?"—":(rise>=0?"+":"")+DisplayUnits.elevation(rise,distanceMode),
+     reticleX+16*density,reticleY-21*density);
+   drawLabel(canvas,Double.isNaN(rise)?"—":DisplayUnits.slope(metres,rise,slopeMode),
+     reticleX+16*density,reticleY-8*density);
+   return;
+  }
+  String azimuth=CenterMark.bearing(last,lon,lat,bearingMode);
+  drawLabel(canvas,formatDistance(metres),(x+reticleX)/2,(y+reticleY)/2-5*density);
   drawLabel(canvas,azimuth,reticleX+14*density,reticleY-8*density);
+  if(mark.kind==CenterMark.Kind.MEASURE&&Math.abs(reticleX-x)>25*density&&Math.abs(reticleY-y)>25*density){
+   paint.setStrokeWidth(density);
+   canvas.drawLine(x,y,reticleX,y,paint);
+   canvas.drawLine(reticleX,y,reticleX,reticleY,paint);
+   drawLabel(canvas,formatDistance(DemProfile.metres(last[0],last[1],lon,last[1])),
+     (x+reticleX)/2,y+14*density);
+   drawLabel(canvas,formatDistance(DemProfile.metres(lon,last[1],lon,lat)),
+     reticleX+26*density,(y+reticleY)/2);
+  }
  }
 
  private void drawLabel(Canvas canvas,String text,float x,float y){

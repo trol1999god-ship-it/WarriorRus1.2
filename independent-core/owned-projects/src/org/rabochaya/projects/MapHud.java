@@ -290,6 +290,14 @@ final class MapHud {
      paint.setColor(0xff70542c);
      for(int i=6;i<22;i+=4)canvas.drawLine(i,8,i,11,paint);
      break;
+    case "center_slope":
+     paint.setStyle(Paint.Style.FILL);
+     paint.setColor(0xffe6edf2);
+     canvas.drawRoundRect(3,3,21,21,2,2,paint);
+     paint.setStyle(Paint.Style.STROKE);
+     paint.setColor(0xff4b8279);
+     outline(canvas,6,16,10,11,14,14,18,8);
+     break;
     case "marks":
      path.reset();
      path.moveTo(12, 22);

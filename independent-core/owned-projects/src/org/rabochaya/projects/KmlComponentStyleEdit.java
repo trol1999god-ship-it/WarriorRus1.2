@@ -24,6 +24,12 @@ public final class KmlComponentStyleEdit {
   Element p=child(last,part);if(p==null)p=add(last,part);add(p,leaf).setTextContent(v);if(!flag(op)&&!metric(op))add(p,"colorMode").setTextContent("normal");
  }
 
+ static void initializeLineColor(Element feature,int argb){
+  Element line=add(addInlineStyle(feature),"LineStyle");
+  add(line,"color").setTextContent(String.format(Locale.US,"%02x%02x%02x%02x",
+    argb>>>24,argb&255,(argb>>>8)&255,(argb>>>16)&255));
+ }
+
  private static Element addInlineStyle(Element feature) {
   Element style=feature.getOwnerDocument().createElementNS(feature.getNamespaceURI(),"Style");Node before=null;for(Node n=feature.getFirstChild();n!=null;n=n.getNextSibling())if(tag(n,"Region")||tag(n,"Metadata")||tag(n,"ExtendedData")||tag(n,"AbstractFeatureSimpleExtensionGroup")||tag(n,"AbstractFeatureObjectExtensionGroup")||tag(n,"Point")||tag(n,"LineString")||tag(n,"LinearRing")||tag(n,"Polygon")||tag(n,"MultiGeometry")||tag(n,"Model")||tag(n,"PlacemarkSimpleExtensionGroup")||tag(n,"PlacemarkObjectExtensionGroup")){before=n;break;}feature.insertBefore(style,before);
   return style;

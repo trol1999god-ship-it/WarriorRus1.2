@@ -69,6 +69,29 @@ public final class ObjectTreeWrites {
   }
  }
 
+ static KmlProject saveCenterMark(ProjectStore store,long id,CenterMark mark,List<double[]> points)
+     throws IOException {
+  SQLiteDatabase db=store.getWritableDatabase();
+  db.beginTransaction();
+  try{
+   KmlProject project=store.load(id);
+   Element folder=ObjectTree.resolve(project.root(),mark.folder);
+   if(!ObjectTree.container(folder)||(!mark.folder.isEmpty()
+       &&!ObjectTree.nodeToken(folder).equals(mark.folderToken))){
+    throw new IllegalStateException("Папка изменилась. Выберите её заново");
+   }
+   Element created=FeatureEdits.create(folder,mark.kind.geometry,mark.name,"",points);
+   if(mark.kind==CenterMark.Kind.ROUTE)ObjectExchange.data(created,ObjectExchange.KIND,"rte");
+   if(mark.kind==CenterMark.Kind.MEASURE)ObjectExchange.data(created,CenterMark.MEASUREMENT,"1");
+   if(mark.kind==CenterMark.Kind.SLOPE)ObjectExchange.data(created,CenterMark.SLOPE,"1");
+   if(mark.kind.color!=0)KmlComponentStyleEdit.initializeLineColor(created,mark.kind.color);
+   ProjectWrites.savePreservingAssets(store,id,project);
+   KmlProject saved=store.load(id);
+   db.setTransactionSuccessful();
+   return saved;
+  }finally{db.endTransaction();}
+ }
+
  static void splitLine(ProjectStore store,long projectId,String featureId,
                        String key,String expected,int vertex)throws IOException {
   changeGeometryFeature(store,projectId,featureId,feature->GpxExchange.splitTrackLine(feature,key,expected,vertex));

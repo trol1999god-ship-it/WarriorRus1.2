@@ -3163,8 +3163,24 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
   long id=-1;
   try{
    Object doc=codec.getMethod("parse",byte[].class).invoke(null,(Object)
-       "<kml xmlns='http://www.opengis.net/kml/2.2'><Document/></kml>".getBytes("UTF-8"));
+       ("<kml xmlns='http://www.opengis.net/kml/2.2'><Document>"
+         +"<Folder id='center_qa_folder'><name>QA_MARK_FOLDER</name></Folder>"
+         +"</Document></kml>").getBytes("UTF-8"));
    id=(Long)call(store,"insert",new Class[]{codec,String.class},doc,"QA_MAP_TARGET_MENU");
+   File rawDem=File.createTempFile("center-qa-",".hgt",context.getCacheDir());
+   try{
+    byte[] row=new byte[1201*2];
+    for(int col=0;col<1201;col++){
+     int elevation=100+col;
+     row[col*2]=(byte)(elevation>>>8);row[col*2+1]=(byte)elevation;
+    }
+    try(FileOutputStream file=new FileOutputStream(rawDem)){
+     for(int line=0;line<1201;line++)file.write(row);
+    }
+    File ownedDem=(File)staticCall("DemActivity","file",new Class[]{Context.class,long.class},context,id);
+    staticCall("HgtRaster","prepare",new Class[]{File.class,String.class,File.class,long.class},
+      rawDem,"N00E000.hgt",ownedDem,id);
+   }finally{rawDem.delete();}
    prefs.edit().putBoolean("long_press_map_only",false).commit();
    Activity owner=new MapLayersChecks(this).main(id);
    android.view.View surface=stableMainMap();
@@ -3224,9 +3240,10 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
    check(findDescription(getUiAutomation().getRootInActiveWindow(),"Путевая точка")!=null,
      "new mark opens a list of mark types");
    mapEvidence("map-center-new-mark","after","Новая метка…","chooser opened above the unchanged map");
-   clickDescription("Путевая точка");waitText("Новый объект");
-   check("0.00000000 0.00000000".equals(editorCoordinates()),"new point editor opens with map-center coordinates");
-   mapEvidence("map-center-point","after","Путевая точка","existing point editor at the selected center");
+   clickDescription("Путевая точка");waitText("Координаты центра экрана");
+   check(waitText("Необязательно")!=null&&waitText("Unsorted placemarks")!=null,
+     "point form shows the optional name and original default destination");
+   mapEvidence("map-center-point","after","Путевая точка","point form at the selected center");
    click("Отмена");stableMainMap();
    Object saved=call(store,"load",new Class[]{long.class},id);
    check(((List)call(saved,"features",new Class[]{boolean.class},false)).isEmpty(),
@@ -3300,20 +3317,78 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
    stableMainMap();
    check(Arrays.equals(before,(double[])call(map(),"viewport",new Class[]{})),
        "returning from the layer manager preserves the map viewport");
+
+   setViewport(.52,.5,14);
+   android.view.View updatedSurface=stableMainMap();
+   tapLocal(updatedSurface.getWidth()/2f,updatedSurface.getHeight()/2f);
+   click("Новая метка…");clickDescription("Путевая точка");waitText("Координаты центра экрана");
+   clickDescription("Папка меток");click("QA_MARK_FOLDER");
+   click("OK");updatedSurface=waitMapFeatureCount(1);
+   Object withPoint=call(store,"load",new Class[]{long.class},id);
+   org.w3c.dom.Element folder=element(withPoint,"center_qa_folder");
+   org.w3c.dom.Element point=directElement(folder,"Placemark");
+   check(point!=null&&"Путевая точка".equals(directElement(point,"name").getTextContent()),
+      "the optional name works and the point is saved in the selected folder");
+   String[] actual=directElement(directElement(point,"Point"),"coordinates").getTextContent().split(",");
+   check(Math.abs(Double.parseDouble(actual[0])-7.2)<1e-8&&Double.parseDouble(actual[1])==0,
+      "waypoint is stored at the reticle, with longitude and latitude intact");
+
+   setViewport(.5,.5,14);
+   tapLocal(updatedSurface.getWidth()/2f,updatedSurface.getHeight()/2f);
+   click("Новая метка…");clickDescription("Маршрут");waitText("Unsorted placemarks");
+   mapEvidence("map-center-route-form","after","Маршрут","optional name and destination before route drawing");
+   inputs("QA_CENTER_ROUTE");click("OK");
+   waitText("Управление метками · QA_CENTER_ROUTE");waitText("1 точ.");
+   AccessibilityNodeInfo finish=findDescription(getUiAutomation().getRootInActiveWindow(),"Сохранить и закрыть");
+   check(finish!=null&&!finish.isEnabled(),"one point is insufficient to save a route");
+   setViewport(.50003,.49999,14);click("ПУТЕВАЯ ТОЧКА");waitText("2 точ.");
+   mapEvidence("map-center-route-draft","after","ПУТЕВАЯ ТОЧКА","route with two explicit positions");
+   clickDescription("Сохранить и закрыть");updatedSurface=waitMapFeatureCount(2);
+   Object withRoute=call(store,"load",new Class[]{long.class},id);
+   String savedRoute=new String((byte[])call(withRoute,"xml",new Class[]{}),"UTF-8");
+   check(savedRoute.contains("QA_CENTER_ROUTE")&&savedRoute.contains("rk-exchange-gpx-kind")
+     &&savedRoute.contains("<value>rte</value>"),"route is saved as a KML line with its route kind");
+   check(!visibleText("Управление метками"),"route completion restores normal map controls");
+
+   setViewport(.5002,.4998,14);
+   tapLocal(updatedSurface.getWidth()/2f,updatedSurface.getHeight()/2f);
+   click("Инструменты…");clickDescription("Измерение");waitText("Измерение 1");
+   setViewport(.50023,.49978,14);click("ПОЗИЦИЯ");waitText("2 точ.");
+   clickDescription("Сохранить и закрыть");waitMapFeatureCount(3);
+   Object withMeasure=call(store,"load",new Class[]{long.class},id);
+   String xml=new String((byte[])call(withMeasure,"xml",new Class[]{}),"UTF-8");
+   check(xml.contains("Измерение 1")&&xml.contains("rk-measurement"),
+     "finishing measurement leaves an identifiable local object");
+   check(!visibleText("ПОЗИЦИЯ"),"measurement completion exits the editing panel");
+   mapEvidence("map-center-measure-saved","after","Сохранить и закрыть","saved measurement on the normal map");
+
+   setViewport(.5005,.4996,14);
+   updatedSurface=stableMainMap();
+   tapLocal(updatedSurface.getWidth()/2f,updatedSurface.getHeight()/2f);
+   click("Инструменты…");clickDescription("Уклон");waitText("Уклон 1");
+   setViewport(.50055,.4996,14);
+   mapEvidence("map-center-slope-preview","after","Сдвиг карты","slope preview in the synthetic local DEM");
+   click("ПОЗИЦИЯ");waitText("2 точ.");
+   clickDescription("Сохранить и закрыть");waitMapFeatureCount(4);
+   Object withSlope=call(store,"load",new Class[]{long.class},id);
+   List<?> records=(List<?>)call(withSlope,"features",new Class[]{boolean.class},false);
+   org.w3c.dom.Element slope=null;
+   for(Object record:records)if("Уклон 1".equals(record.getClass().getField("name").get(record))){
+    slope=(org.w3c.dom.Element)record.getClass().getField("element").get(record);
+   }
+   check(slope!=null&&directElement(slope,"ExtendedData").getTextContent().contains("1"),
+     "slope is saved as a local line object");
+   String[] slopePoints=directElement(directElement(slope,"LineString"),"coordinates")
+     .getTextContent().trim().split("\\s+");
+   check(slopePoints.length==2
+      &&Math.abs(Double.parseDouble(slopePoints[0].split(",")[2])-316)<.1
+      &&Math.abs(Double.parseDouble(slopePoints[1].split(",")[2])-337.6)<.1,
+     "slope vertices preserve the interpolated endpoint heights of the local DEM");
   }finally{
    if(activity!=null){Activity owner=activity;runOnMainSync(owner::finish);}
    if(id>0){call(store,"remove",new Class[]{long.class},id);staticCall("LocalMapActivity","cleanupDeletedProject",new Class[]{Context.class,long.class},context,id);}
    call(store,"close",new Class[]{});
   }
- }
- String editorCoordinates(){
-  String[] value={null};
-  runOnMainSync(()->{
-   List<android.widget.EditText> fields=new ArrayList<>();
-   collectInputs(activeDialogRoot(),fields);
-   if(fields.size()==3)value[0]=fields.get(2).getText().toString();
-  });
-  return value[0];
  }
  void mapFavorites()throws Exception{
   Context context=getTargetContext();
