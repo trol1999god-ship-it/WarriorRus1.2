@@ -662,8 +662,10 @@ public final class LocalMapView extends View {
    int tx=((x%n)+n)%n;String key=(group==null?"":group.model.id+"/")+layer+"/"+z+"/"+tx+"/"+y;RenderTile tile=cache.get(key);
    Bitmap b=tile==null?null:tile.bitmap;float px=(float)(getWidth()/2.0+(x-cx*n)*tileSize);
    if(b==null){
-    request(key,z,tx,y,layer,group);
-    if(tileIndicators)drawUnavailableTile(canvas,key,y,n,elliptical,px,tileSize);
+    if(!capturingSnapshot){
+     request(key,z,tx,y,layer,group);
+     if(tileIndicators)drawUnavailableTile(canvas,key,y,n,elliptical,px,tileSize);
+    }
     continue;
    }
    if(tileIndicators){visibleReady++;if(tile.stored)visibleStored++;}

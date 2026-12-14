@@ -7,13 +7,30 @@ public final class OnlineTiles implements Closeable {
    "/arcgis/rest/services/(?:[a-z0-9_]+/)+MapServer/tile/[0-9]+/[0-9]+/[0-9]+",
    java.util.regex.Pattern.CASE_INSENSITIVE);
  private volatile long esriDnsRetryAt;
- public OnlineTiles(Context context,TileSource source)throws IOException{this.source=source;File dir=TileCacheDirectory.directory(context);if(!dir.isDirectory()&&!dir.mkdirs())throw new IOException("Не удалось создать кеш");db=SQLiteDatabase.openOrCreateDatabase(new File(dir,source.id+".mbtiles"),null);
+ private final boolean readOnly;
+ public OnlineTiles(Context context,TileSource source)throws IOException{this(context,source,false);}
+ static OnlineTiles openSnapshot(Context context,TileSource source)throws IOException{
+  return new OnlineTiles(context,source,true);
+ }
+ private OnlineTiles(Context context,TileSource source,boolean readOnly)throws IOException{
+  this.source=source;
+  this.readOnly=readOnly;
+  File dir=TileCacheDirectory.directory(context),file=new File(dir,source.id+".mbtiles");
+  if(readOnly){
+   db=file.isFile()?SQLiteDatabase.openDatabase(file.getPath(),null,
+     SQLiteDatabase.OPEN_READONLY|SQLiteDatabase.NO_LOCALIZED_COLLATORS):null;
+   return;
+  }
+  if(!dir.isDirectory()&&!dir.mkdirs())throw new IOException("Не удалось создать кеш");
+  db=SQLiteDatabase.openOrCreateDatabase(file,null);
   db.execSQL("CREATE TABLE IF NOT EXISTS tiles(zoom_level INTEGER NOT NULL,tile_column INTEGER NOT NULL,tile_row INTEGER NOT NULL,tile_data BLOB NOT NULL,expires INTEGER NOT NULL,etag TEXT,modified TEXT,pinned INTEGER NOT NULL DEFAULT 0)");db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS tile_index ON tiles(zoom_level,tile_column,tile_row)");db.execSQL("CREATE TABLE IF NOT EXISTS metadata(name TEXT PRIMARY KEY,value TEXT)");putMeta("name",source.name);putMeta("attribution",source.attribution);putMeta("scheme","tms");putMeta("type","baselayer");}
  private void putMeta(String key,String value){ContentValues v=new ContentValues();v.put("name",key);v.put("value",value);db.insertWithOnConflict("metadata",null,v,SQLiteDatabase.CONFLICT_REPLACE);}
  public synchronized long[] stats(){try(Cursor c=db.rawQuery("SELECT count(*),coalesce(sum(length(tile_data)),0),coalesce(sum(pinned),0) FROM tiles",null)){c.moveToFirst();return new long[]{c.getLong(0),c.getLong(1),c.getLong(2)};}}
  private String[] args(int z,int x,int y){source.url(z,x,y);return new String[]{Integer.toString(z),Integer.toString(x),Long.toString(MapMath.tmsRow(z,y))};}
  public synchronized List<int[]> keys()throws IOException{ArrayList<int[]> result=new ArrayList<>();try(Cursor c=db.rawQuery("SELECT zoom_level,tile_column,tile_row FROM tiles ORDER BY zoom_level,tile_column,tile_row",null)){while(c.moveToNext()){if(result.size()>=20000)throw new IOException("Для одного экспорта выберите кеш до 20 000 тайлов");int z=c.getInt(0),x=c.getInt(1);long row=c.getLong(2);if(z<0||z>23||x<0||x>=(1<<z)||row<0||row>=(1L<<z))throw new IOException("Некорректный индекс кеша");result.add(new int[]{z,x,(int)MapMath.tmsRow(z,row)});}}return result;}
- public synchronized Bitmap tile(int z,int x,int y,boolean network)throws IOException{byte[] bytes=bytes(z,x,y,network,false);return OfflineTiles.decode(bytes);}
+ public synchronized Bitmap tile(int z,int x,int y,boolean network)throws IOException{
+  return db==null?null:OfflineTiles.decode(bytes(z,x,y,network&&!readOnly,false));
+ }
  public synchronized boolean contains(int z,int x,int y){String[] key=args(z,x,y);try(Cursor c=db.rawQuery("SELECT 1 FROM tiles WHERE zoom_level=? AND tile_column=? AND tile_row=? AND typeof(tile_data)='blob' AND length(tile_data) BETWEEN 1 AND 1048576 LIMIT 1",key)){return c.moveToFirst();}}
  public synchronized void download(int z,int x,int y)throws IOException{if(source.cacheOnly())throw new IOException("Поставщик завершил онлайн-доступ. Доступен сохранённый кеш.");if(!source.canDownload(z))throw new IOException("Источник разрешает только просмотр; выберите источник с разрешённым скачиванием");bytes(z,x,y,true,true);}
  private byte[] bytes(int z,int x,int y,boolean network,boolean pin)throws IOException{
@@ -83,5 +100,5 @@ public final class OnlineTiles implements Closeable {
  public void interrupt(){HttpsURLConnection connection=active;if(connection!=null)connection.disconnect();}
  public void cancel(){closed=true;HttpsURLConnection connection=active;if(connection!=null)connection.disconnect();}
  public synchronized void clear(){db.delete("tiles",null,null);db.execSQL("VACUUM");}
- public synchronized void close(){cancel();db.close();}
+ public synchronized void close(){cancel();if(db!=null)db.close();}
 }

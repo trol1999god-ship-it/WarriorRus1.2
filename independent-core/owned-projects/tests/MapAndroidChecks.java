@@ -982,8 +982,10 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
    clickDescription("Меню");click("Снимок экрана");
    waitText("Имя");waitText("JPEG (.jpg)");
    mapEvidence("snapshot-options","after","Снимок экрана","name, export format, area, and detail selectors");
+   check(!visibleText("Масштаб карты"),"secondary readouts are collapsed at entry");
+   click("Дополнительно");
    scrollNode(getUiAutomation().getRootInActiveWindow(),AccessibilityNodeInfo.ACTION_SCROLL_FORWARD);
-   waitText("Опции");waitText("Снимок экрана @ 300.0 DPI");
+   waitText("300 dpi");
    String[] options={"Масштаб карты","Масштабная линейка","Широта/Долгота (Град.)"};
    int lastTop=-1;
    for(String option:options){
@@ -1001,7 +1003,7 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
    mapEvidence("snapshot-cancel","after","Отмена","original viewport restored without an export");
 
    clickDescription("Меню");click("Снимок экрана");
-   clickDescription("Формат снимка");click("PNG (.png)");click("OK");
+   clickDescription("Формат снимка");click("PNG (.png)");click("Сохранить");
    Bitmap withReadouts=awaitSnapshot(output);
    android.view.View scene=(android.view.View)((android.view.View)map()).getParent();
    check(withReadouts.getWidth()==scene.getWidth()&&withReadouts.getHeight()==scene.getHeight(),
@@ -1017,8 +1019,9 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
    check(output.delete(),"first export removed before the second test");
    clickDescription("Меню");click("Снимок экрана");
    clickDescription("Формат снимка");click("PNG (.png)");
+   click("Дополнительно");
    for(String option:options)click(option);
-   inputs("QA snapshot");click("OK");
+   inputs("QA snapshot");click("Сохранить");
    Bitmap withoutReadouts=awaitSnapshot(output);
    try{
     check(destination.getHits()==2,"second confirmation opens one document picker");
@@ -1033,6 +1036,7 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
    }finally{withReadouts.recycle();withoutReadouts.recycle();}
    checkSnapshotCdr(context,viewport,options);
    checkSnapshotJpeg(context,id,viewport,options);
+   checkViewedCacheSnapshot(context,id,options);
   }finally{
    if(destination!=null)removeMonitor(destination);
    if(activity!=null){Activity owner=activity;runOnMainSync(owner::finish);}
@@ -1055,7 +1059,7 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
    click("Отмена");stableMainMap();
    check(destination.getHits()==0&&!output.exists(),"cancelling CDR does not open a destination");
    cdrOptions(overlays,true);
-   click("OK");
+   click("Сохранить");
    try(java.util.zip.ZipFile zip=awaitCdr(output)){
     checkCdrPackage(zip,true);
     try(InputStream in=new FileInputStream(output);
@@ -1066,7 +1070,7 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
    }
    check(output.delete(),"CDR fixture can be replaced");
    cdrOptions(overlays,false);
-   click("OK");
+   click("Сохранить");
    try(java.util.zip.ZipFile zip=awaitCdr(output)){checkCdrPackage(zip,false);}
    check(destination.getHits()==2,"each confirmed CDR uses one explicit document picker");
    check(Arrays.equals(viewport,(double[])call(map(),"viewport",new Class[]{})),"CDR leaves map position intact");
@@ -1077,8 +1081,10 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
   clickDescription("Формат снимка");click("CorelDRAW 18 (.cdr)");
   clickDescription("Область снимка");click("Указать границы");
   inputs("QA print.cdr","-45 0 45 40");
-  clickDescription("Глубина загрузки");click("Уровень 3");
+  clickDescription("Детализация");click("Уровень 3");
+  click("Дополнительно");
   for(String option:overlays)click(option);
+  click("Скрыть дополнительные параметры");
   for(String option:new String[]{"Координатная сетка","Метки на экране"}){
    if(waitText(option).isChecked()!=withLayers)click(option);
   }
@@ -1141,7 +1147,7 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
   try{
    jpegOptions(overlays,true);
    mapEvidence("snapshot-jpeg-layers","after","Координатная сетка","grid and object switches for a print JPEG");
-   click("OK");
+   click("Сохранить");
    withLayers=awaitSnapshot(output);
    try(OutputStream preview=new FileOutputStream(new File(context.getExternalFilesDir(null),"print-jpeg-example.jpg"))){
     preview.write(GeoTiffChecks.read(output));
@@ -1154,7 +1160,7 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
     check(jpeg.readUnsignedByte()==1&&jpeg.readUnsignedShort()==300&&jpeg.readUnsignedShort()==300,"JPEG declares 300 DPI");
    }
    check(output.delete(),"JPEG fixture can be replaced in the next export");
-   jpegOptions(overlays,false);click("OK");
+   jpegOptions(overlays,false);click("Сохранить");
    base=awaitSnapshot(output);
    check(base.getWidth()==withLayers.getWidth()&&base.getHeight()==withLayers.getHeight(),"overlay choice leaves the same print extent");
    int markerX=313,markerY=192;
@@ -1187,8 +1193,10 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
   clickDescription("Меню");click("Снимок экрана");
   clickDescription("Область снимка");click("Указать границы");
   inputs("QA print",bounds);
-  clickDescription("Глубина загрузки");click("Уровень "+zoom);
+  clickDescription("Детализация");click("Уровень "+zoom);
+  click("Дополнительно");
   for(String option:overlays)click(option);
+  click("Скрыть дополнительные параметры");
   if(withLayers)click("Координатная сетка");else click("Метки на экране");
  }
  private void checkLargeSnapshot(Context context,long owner,String[] overlays,File output)throws Exception{
@@ -1208,10 +1216,79 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
     db.setTransactionSuccessful();
    }finally{db.endTransaction();}
   }
-  jpegOptions(overlays,false,"-180 -66.51326044 180 66.51326044",4);click("OK");
+  jpegOptions(overlays,false,"-180 -66.51326044 180 66.51326044",4);click("Сохранить");
   Bitmap large=awaitSnapshot(output);
   try{check(large.getWidth()==4096&&large.getHeight()==2048,"large export preserves all 8,388,608 native pixels");}
   finally{large.recycle();}
+ }
+ private void checkViewedCacheSnapshot(Context context,long owner,String[] overlays)throws Exception{
+  Object source=source("snapshot-view-cache",false);
+  Object initial=onlineCache(source);
+  call(initial,"close",new Class[]{});
+  String id=(String)source.getClass().getField("id").get(source);
+  File cache=new File(new File(context.getFilesDir(),"tile-cache"),id+".mbtiles");
+  try(SQLiteDatabase db=SQLiteDatabase.openDatabase(cache.getPath(),null,SQLiteDatabase.OPEN_READWRITE)){
+   db.execSQL("INSERT INTO tiles VALUES(3,4,3,?,0,NULL,NULL,0)",new Object[]{snapshotTile(0xff17984a,false)});
+   db.execSQL("INSERT INTO tiles VALUES(2,2,1,?,0,NULL,NULL,0)",new Object[]{snapshotTile(0xff264ed0,true)});
+  }
+  staticCall("OnlineMapSettings","setNetwork",new Class[]{Context.class,boolean.class},context,false);
+  staticCall("OnlineMapSettings","save",new Class[]{Context.class,owned("TileSource"),long.class},context,source,owner);
+  Activity previous=activity;
+  runOnMainSync(previous::finish);
+  activity=startActivitySync(new Intent().setClassName(context.getPackageName(),"org.rabochaya.projects.LocalMapActivity")
+      .putExtra("project",owner).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+  stableMainMap();
+  byte[] before=GeoTiffChecks.read(cache);
+  int networkBefore=requests.get();
+  File output=new File(context.getCacheDir(),"qa-viewed-cache.jpg");
+  File packageFile=new File(context.getCacheDir(),"qa-viewed-cache.mbtiles");
+  boolean rejected=false;
+  try{exportCache(source,packageFile,-1);}catch(InvocationTargetException e){rejected=e.getCause() instanceof IOException;}
+  check(rejected&&!packageFile.exists(),"reusable MBTiles export retains the source restriction");
+  IntentFilter picker=new IntentFilter(Intent.ACTION_CREATE_DOCUMENT);
+  picker.addCategory(Intent.CATEGORY_OPENABLE);
+  picker.addDataType("image/jpeg");
+  picker.addDataType("application/vnd.corel-draw");
+  ActivityMonitor destination=addMonitor(picker,new ActivityResult(Activity.RESULT_OK,
+      new Intent().setData(Uri.fromFile(output))),true);
+  try{
+   jpegOptions(overlays,false,"0 -40 135 0",3);click("Сохранить");
+   waitText("Покрытие из кеша");waitText("Участки без карты: 1.");
+   click("Отмена");
+   check(destination.getHits()==0&&!output.exists(),"cancel on partial coverage never creates a destination");
+   jpegOptions(overlays,false,"0 -40 90 0",3);click("Сохранить");
+   waitText("Участки меньшей детализации: 1.");click("Сохранить");
+   Bitmap image=awaitSnapshot(output);
+   try{
+    check(image.getWidth()==512&&image.getHeight()==249,"parent tile preserves the requested JPEG dimensions");
+    int exact=image.getPixel(128,128),fallback=image.getPixel(384,128);
+    check(Color.green(exact)>130&&Color.blue(exact)<100&&Color.blue(fallback)>160&&Color.green(fallback)<110,
+        "snapshot stitches the cached tile and the correct adjacent parent crop");
+   }finally{image.recycle();}
+   check(output.delete(),"replace test JPEG with CDR");
+   jpegOptions(overlays,false,"0 -40 90 0",3);
+   clickDescription("Формат снимка");click("CorelDRAW 18 (.cdr)");click("Сохранить");
+   waitText("Покрытие из кеша");click("Сохранить");
+   try(java.util.zip.ZipFile zip=awaitCdr(output)){
+    check(hasCdrText(cdrMember(zip,"content/data/page1.dat"),"Карта"),"viewing cache can produce a native layered CDR");
+   }
+   check(destination.getHits()==2&&requests.get()==networkBefore,"JPEG and CDR read cached tiles without network calls");
+   check(Arrays.equals(before,GeoTiffChecks.read(cache)),"printing preserves the viewing cache byte for byte");
+  }finally{removeMonitor(destination);output.delete();packageFile.delete();}
+ }
+ private static byte[] snapshotTile(int color,boolean upperRightOnly){
+  Bitmap sample=Bitmap.createBitmap(256,256,Bitmap.Config.ARGB_8888);
+  try{
+   sample.eraseColor(upperRightOnly?0xff402a30:color);
+   if(upperRightOnly){
+    Paint paint=new Paint();
+    paint.setColor(color);
+    new Canvas(sample).drawRect(128,0,256,128,paint);
+   }
+   ByteArrayOutputStream data=new ByteArrayOutputStream();
+   sample.compress(Bitmap.CompressFormat.PNG,100,data);
+   return data.toByteArray();
+  }finally{sample.recycle();}
  }
  private Bitmap awaitSnapshot(File output)throws Exception{
   long deadline=android.os.SystemClock.uptimeMillis()+15000;
