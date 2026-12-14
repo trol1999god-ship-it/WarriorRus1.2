@@ -167,7 +167,11 @@ for mode in a.modes:
    'coordinates':[(step,'after') for step in ('epsg-catalog','epsg-centre')],
    'mappanel':[(step,'after') for step in ('onscreen-maps-menu','onscreen-maps-options','onscreen-layers','onscreen-layer-menu','onscreen-layer-removed','onscreen-layer-return')],
    'mapsnapshot':[(step,'after') for step in ('snapshot-options','snapshot-cancel','snapshot-cdr-layers','snapshot-jpeg-layers')],
-   'maptargetmenu':[(step,'after') for step in ('map-target-menu','map-target-return','map-center-menu','map-center-point','map-main-entry','map-layer-entry')],
+   'maptargetmenu':[(step,'after') for step in (
+    'map-target-menu','map-target-return','map-center-menu','map-center-new-mark','map-center-point',
+    'map-center-tools','map-center-route-form','map-center-route-draft','map-center-measure-preview',
+    'map-center-measure-fixed','map-center-measure-saved','map-center-slope-preview',
+    'map-main-entry','map-layer-entry')],
   }
   if mode in actions:
    trace=adb('logcat','-d','-s','RK_MAP_UI:I','*:S',required=False)
