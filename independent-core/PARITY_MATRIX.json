@@ -1198,7 +1198,9 @@
         "android_assertions_by_api": {"23": 85, "35": 85},
         "verified_native_jpeg_size_px": [4096, 2048],
         "verified_jpeg_dpi": 300,
-        "open": ["native CDR X8 writing from Android", "editable layer and object acceptance in CorelDRAW 18"]
+        "cdr_implemented": ["native CDRJ 1800 file", "separate map raster, vector grid and feature layers", "artistic text, bitmap objects and editable curves"],
+        "cdr_independent_reader": "synthetic file opens in Inkscape with text, bitmaps and paths",
+        "open": ["Android CDR export instrumentation", "editable layer, transparency and print acceptance in CorelDRAW 18"]
       },
       "open": ["same-window and data frame comparison", "reference default filename, PNG crop and output contents"]
     },

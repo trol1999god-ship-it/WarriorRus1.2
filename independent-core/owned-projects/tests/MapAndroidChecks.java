@@ -968,7 +968,10 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
   long previousProject=context.getSharedPreferences("workspace-session",0).getLong("last_project",-1);
   ActivityMonitor destination=null;
   try{
-   Object doc=codec.getMethod("parse",byte[].class).invoke(null,(Object)XML.getBytes("UTF-8"));
+   String printFixture=XML.replace("<Placemark><name>QA_MAP_ROUTE","<Folder><name>QA_PRINT_GROUP</name><Placemark><name>QA_MAP_ROUTE")
+     .replace("</Polygon></Placemark></Document>","<innerBoundaryIs><LinearRing><coordinates>"
+       +"-2,1 -2,3 2,3 2,1 -2,1</coordinates></LinearRing></innerBoundaryIs></Polygon></Placemark></Folder></Document>");
+   Object doc=codec.getMethod("parse",byte[].class).invoke(null,(Object)printFixture.getBytes("UTF-8"));
    id=(Long)call(store,"insert",new Class[]{codec,String.class},doc,"QA_MAP_SNAPSHOT");
    activity=startActivitySync(new Intent().setClassName(context.getPackageName(),"org.rabochaya.projects.LocalMapActivity")
       .putExtra("project",id).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));stableMainMap();
@@ -1028,6 +1031,7 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
       if(withReadouts.getPixel(x,y)!=withoutReadouts.getPixel(x,y)){different=true;break;}
     check(different,"turning off the snapshot overlays changes the exported readout area");
    }finally{withReadouts.recycle();withoutReadouts.recycle();}
+   checkSnapshotCdr(context,viewport,options);
    checkSnapshotJpeg(context,id,viewport,options);
   }finally{
    if(destination!=null)removeMonitor(destination);
@@ -1035,6 +1039,96 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
    if(id>0){call(store,"remove",new Class[]{long.class},id);staticCall("LocalMapActivity","cleanupDeletedProject",new Class[]{Context.class,long.class},context,id);}
    output.delete();call(store,"close",new Class[]{});
    context.getSharedPreferences("workspace-session",0).edit().putLong("last_project",previousProject).commit();
+  }
+ }
+ private void checkSnapshotCdr(Context context,double[] viewport,String[] overlays)throws Exception{
+  File output=new File(context.getCacheDir(),"qa-map-print.cdr");
+  output.delete();
+  IntentFilter picker=new IntentFilter(Intent.ACTION_CREATE_DOCUMENT);
+  picker.addCategory(Intent.CATEGORY_OPENABLE);
+  picker.addDataType("application/vnd.corel-draw");
+  ActivityMonitor destination=addMonitor(picker,new ActivityResult(Activity.RESULT_OK,
+      new Intent().setData(Uri.fromFile(output))),true);
+  try{
+   cdrOptions(overlays,true);
+   mapEvidence("snapshot-cdr-layers","after","Координатная сетка","CDR layer export options");
+   click("Отмена");stableMainMap();
+   check(destination.getHits()==0&&!output.exists(),"cancelling CDR does not open a destination");
+   cdrOptions(overlays,true);
+   click("OK");
+   try(java.util.zip.ZipFile zip=awaitCdr(output)){
+    checkCdrPackage(zip,true);
+    try(InputStream in=new FileInputStream(output);
+        OutputStream out=new FileOutputStream(new File(context.getExternalFilesDir(null),"print-cdr-example.cdr"))){
+     byte[] buffer=new byte[16384];
+     for(int count;(count=in.read(buffer))!=-1;)out.write(buffer,0,count);
+    }
+   }
+   check(output.delete(),"CDR fixture can be replaced");
+   cdrOptions(overlays,false);
+   click("OK");
+   try(java.util.zip.ZipFile zip=awaitCdr(output)){checkCdrPackage(zip,false);}
+   check(destination.getHits()==2,"each confirmed CDR uses one explicit document picker");
+   check(Arrays.equals(viewport,(double[])call(map(),"viewport",new Class[]{})),"CDR leaves map position intact");
+  }finally{removeMonitor(destination);output.delete();}
+ }
+ private void cdrOptions(String[] overlays,boolean withLayers)throws Exception{
+  clickDescription("Меню");click("Снимок экрана");
+  clickDescription("Формат снимка");click("CorelDRAW 18 (.cdr)");
+  clickDescription("Область снимка");click("Указать границы");
+  inputs("QA print.cdr","-45 0 45 40");
+  clickDescription("Глубина загрузки");click("Уровень 3");
+  for(String option:overlays)click(option);
+  for(String option:new String[]{"Координатная сетка","Метки на экране"}){
+   if(waitText(option).isChecked()!=withLayers)click(option);
+  }
+ }
+ private java.util.zip.ZipFile awaitCdr(File file)throws Exception{
+  long deadline=android.os.SystemClock.uptimeMillis()+15000;
+  while(android.os.SystemClock.uptimeMillis()<deadline){
+   if(file.isFile())try{return new java.util.zip.ZipFile(file);}catch(java.util.zip.ZipException incomplete){}
+   Thread.sleep(100);
+  }
+  reportActiveWindow("сохранённый CDR");
+  throw new AssertionError("CDR picker did not write a complete ZIP package");
+ }
+ private void checkCdrPackage(java.util.zip.ZipFile zip,boolean layers)throws Exception{
+  byte[] root=cdrMember(zip,"content/root.dat");
+  check(new String(root,0,4,"US-ASCII").equals("RIFF")&&new String(root,8,4,"US-ASCII").equals("CDRJ"),
+    "native X8 RIFF signature");
+  check(root[52]==8&&root[53]==7,"explicit CDR version 1800");
+  byte[] page=cdrMember(zip,"content/data/page1.dat");
+  byte[] bmp=cdrMember(zip,"content/data/Bitmaps.dat");
+  java.nio.ByteBuffer images=java.nio.ByteBuffer.wrap(bmp).order(java.nio.ByteOrder.LITTLE_ENDIAN);
+  boolean nativeSize=false;
+  for(int at=0;at+118<=bmp.length;){
+   nativeSize|=images.getInt(at+62)==512&&images.getInt(at+66)==249;
+   int length=images.getInt(at+12)+8;
+   if(length<118||length>bmp.length-at)throw new AssertionError("CDR bitmap record range");
+   at+=length;
+  }
+  check(nativeSize,"CDR base raster keeps 512 × 249 pixels");
+  check(hasCdrText(page,"Карта"),"separate map layer");
+  check(hasCdrText(page,"Координатная сетка")==layers,"grid layer follows its checkbox");
+  check(hasCdrText(page,"QA_PRINT_GROUP")==layers,"named set layer follows its checkbox");
+  check(hasCdrText(page,"QA_MAP_POINT")==layers,"personal mark layer follows its checkbox");
+  if(layers)check(new String(root,"ISO-8859-1").contains("txsm"),"CDR contains native text objects");
+  check(hasCdrText(cdrMember(zip,"content/data/data1.dat"),"New Arial"),"CDR font table preserves requested typeface");
+ }
+ private static boolean hasCdrText(byte[] bytes,String value)throws Exception{
+  byte[] words=value.getBytes("UTF-16LE");
+  for(int at=0;at<=bytes.length-words.length;at++){
+   int i=0;
+   while(i<words.length&&bytes[at+i]==words[i])i++;
+   if(i==words.length)return true;
+  }
+  return false;
+ }
+ private static byte[] cdrMember(java.util.zip.ZipFile zip,String name)throws IOException{
+  try(InputStream input=zip.getInputStream(zip.getEntry(name));ByteArrayOutputStream data=new ByteArrayOutputStream()){
+   byte[] buffer=new byte[16384];
+   for(int count;(count=input.read(buffer))!=-1;)data.write(buffer,0,count);
+   return data.toByteArray();
   }
  }
  private void checkSnapshotJpeg(Context context,long owner,double[] viewport,String[] overlays)throws Exception{

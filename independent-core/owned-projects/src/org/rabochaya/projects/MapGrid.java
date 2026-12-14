@@ -5,6 +5,9 @@ import android.graphics.DashPathEffect;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.Typeface;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
 
 /** Draws local coordinate overlays without touching tile data or project objects. */
 final class MapGrid {
@@ -17,6 +20,9 @@ final class MapGrid {
     private boolean minorLabels,opaque;
     private double cx, cy, world;
     private float width, height, inset, stroke;
+    private Cdr18Writer.Layer printLayer;
+    private final List<double[]> printPath = new ArrayList<>();
+    private final List<Double> printSegment = new ArrayList<>();
 
     void setAppearance(int density,int pattern,boolean minorLabels) {
         divisions = density == 0 ? 3 : density == 2 ? 9 : 6;
@@ -47,6 +53,60 @@ final class MapGrid {
             drawGrid(canvas, secondary, catalog, true, sameProjection);
         }
         if (radiusRuler) drawRuler(canvas,distanceMode);
+    }
+
+    void printable(Cdr18Writer.Layer layer, double cx, double cy, double world, int width, int height,
+                   float density, Typeface font, int primary, int secondary, CoordinateCatalog catalog) {
+        printLayer = layer;
+        try {
+            draw(new Canvas(), cx, cy, world, width, height, density, font, primary, secondary, catalog,
+                    false, 0, true);
+        } finally {
+            printLayer = null;
+            printPath.clear();
+            printSegment.clear();
+        }
+    }
+
+    private void beginPath() {
+        path.rewind();
+        if (printLayer != null) {
+            printPath.clear();
+            printSegment.clear();
+        }
+    }
+
+    private void pathPoint(float x, float y, boolean connected) {
+        if (connected) path.lineTo(x, y);
+        else path.moveTo(x, y);
+        if (printLayer != null) {
+            if (!connected) finishSegment();
+            printSegment.add((double) x);
+            printSegment.add((double) y);
+        }
+    }
+
+    private void finishSegment() {
+        if (printSegment.size() >= 4) {
+            double[] points = new double[printSegment.size()];
+            for (int i = 0; i < points.length; i++) points[i] = printSegment.get(i);
+            printPath.add(points);
+        }
+        printSegment.clear();
+    }
+
+    private void drawPath(Canvas canvas) {
+        if (printLayer == null) {
+            canvas.drawPath(path, paint);
+        } else {
+            finishSegment();
+            if (!printPath.isEmpty()) printLine(new ArrayList<>(printPath));
+        }
+    }
+
+    private void printLine(List<double[]> paths) {
+        printLayer.items.add(Cdr18Writer.grid(paths, paint.getColor(), paint.getStrokeWidth(),
+                paint.getPathEffect() != null));
     }
 
     private void drawGrid(Canvas canvas,int format,CoordinateCatalog catalog,boolean secondary,boolean labelsOnly) {
@@ -86,7 +146,7 @@ final class MapGrid {
 
     private void registeredLine(Canvas canvas,CoordinateCatalog.Entry entry,double fixed,double other,
                                 double reach,boolean east,boolean secondary) {
-        path.rewind();
+        beginPath();
         boolean segment=false,labelled=false;
         float labelX=0,labelY=0,lastX=0;
         for(int i=0;i<=SAMPLES;i++) {
@@ -95,7 +155,7 @@ final class MapGrid {
             try {
                 Coordinates.Position point=entry.inverse(x,y);
                 float px=pixelX(MapMath.delta(MapMath.x(point.lon),cx)),py=pixelY(MapMath.y(point.lat));
-                if(segment&&Math.abs(px-lastX)<width)path.lineTo(px,py);else path.moveTo(px,py);
+                pathPoint(px,py,segment&&Math.abs(px-lastX)<width);
                 lastX=px;segment=true;
                 if((!labelled||secondary)&&px>=inset&&px<width-inset&&py>paint.getTextSize()&&py<height-inset) {
                     labelX=px;labelY=py;labelled=true;
@@ -103,7 +163,7 @@ final class MapGrid {
             }catch(IllegalArgumentException outside){segment=false;}
         }
         paint.setStyle(Paint.Style.STROKE);
-        canvas.drawPath(path,paint);
+        drawPath(canvas);
         if(labelled) {
             if(east&&entry.geographic)fixed=Math.IEEEremainder(fixed,360);
             String text=entry.gridLabel(fixed,east);
@@ -192,7 +252,7 @@ final class MapGrid {
     private void projectedLine(Canvas canvas,Coordinates.Grid centre,int format,boolean easting,
                                double fixed,double origin,double reach,boolean secondary,boolean labelsOnly,
                                boolean showLabel) {
-        path.rewind();
+        beginPath();
         boolean segment=false;
         float labelX=0,labelY=0;
         Coordinates.Position labelled=null;
@@ -203,7 +263,7 @@ final class MapGrid {
                         easting?fixed:varying,easting?varying:fixed));
                 if(Coordinates.zone(point.lat,point.lon)!=centre.zone){segment=false;continue;}
                 float x=pixelX(MapMath.delta(MapMath.x(point.lon),cx)), y=pixelY(MapMath.y(point.lat));
-                if(segment)path.lineTo(x,y);else path.moveTo(x,y);
+                pathPoint(x,y,segment);
                 segment=true;
                 if(showLabel&&x>=inset&&x<width-inset&&y>=paint.getTextSize()&&y<height-inset
                     &&(labelled==null||secondary)){
@@ -215,7 +275,7 @@ final class MapGrid {
         }
         if(!labelsOnly){
             paint.setStyle(Paint.Style.STROKE);
-            canvas.drawPath(path,paint);
+            drawPath(canvas);
         }
         if(labelled!=null){
             String text=format==Coordinates.MGRS
@@ -254,11 +314,16 @@ final class MapGrid {
 
     private void line(Canvas canvas,float x,float y,float otherX,float otherY) {
         paint.setStyle(Paint.Style.STROKE);
-        canvas.drawLine(x,y,otherX,otherY,paint);
+        if (printLayer == null) canvas.drawLine(x,y,otherX,otherY,paint);
+        else printLine(Collections.singletonList(new double[]{x,y,otherX,otherY}));
     }
 
     private void label(Canvas canvas,String text,float x,float y) {
         int color=paint.getColor();
+        if (printLayer != null) {
+            printLayer.items.add(Cdr18Writer.text(text,x,y,paint.getTextSize(),color));
+            return;
+        }
         android.graphics.PathEffect effect=paint.getPathEffect();
         paint.setPathEffect(null);
         paint.setStyle(Paint.Style.STROKE);

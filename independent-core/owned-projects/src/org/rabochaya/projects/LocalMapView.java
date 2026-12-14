@@ -272,6 +272,162 @@ public final class LocalMapView extends View {
   if(marks)drawFeatures(canvas,centerX,centerY,area.world,area.width,area.height,false);
  }
 
+ boolean printNightRaster(){return nightRaster;}
+
+ List<Cdr18Writer.Layer> printableLayers(SnapshotArea area,boolean withGrid,boolean marks){
+  List<Cdr18Writer.Layer> result=new ArrayList<>();
+  double centerX=MapMath.wrap(area.left+area.width/(2*area.world));
+  double centerY=area.top+area.height/(2*area.world);
+  if(withGrid){
+   int first=geographicGridVisible||!secondaryGridVisible?primaryGridFormat:-1;
+   int second=secondaryGridVisible?secondaryGridFormat:-1;
+   CoordinateCatalog catalog=Math.max(first,second)>Coordinates.MGRS?
+       CoordinateSettings.catalog(getContext()):CoordinateCatalog.EMPTY;
+   Cdr18Writer.Layer layer=new Cdr18Writer.Layer("Координатная сетка");
+   grid.printable(layer,centerX,centerY,area.world,area.width,area.height,
+       getResources().getDisplayMetrics().density,WorkspaceUi.font(getContext()),first,second,catalog);
+   if(!layer.items.isEmpty())result.add(layer);
+  }
+  if(!marks)return result;
+  Map<org.w3c.dom.Element,Cdr18Writer.Layer> folders=new IdentityHashMap<>();
+  Map<SymbolImage,PrintIcon> customIcons=new IdentityHashMap<>();
+  Map<Integer,PrintIcon> defaultIcons=new HashMap<>();
+  for(KmlProject.Feature feature:features){
+   KmlComponentStyle style=componentStyles.get(feature.element);
+   if(style==null)style=KmlComponentStyle.EMPTY;
+   List<Cdr18Writer.Item> items=new ArrayList<>();
+   double[] label=null;
+   for(KmlProject.Geometry shape:feature.shapes){
+    if("Point".equals(shape.type)){
+     double[] coordinate=shape.rings.get(0).get(0);
+     double x=area.width/2.0+MapMath.delta(MapMath.x(coordinate[0]),centerX)*area.world;
+     double y=area.height/2.0+(MapMath.y(coordinate[1])-centerY)*area.world;
+     SymbolImage symbol=symbolImages.get(feature.element);
+     int color=style.icon==null?markerColor:style.icon;
+     PrintIcon icon=symbol==null?defaultIcons.get(color):customIcons.get(symbol);
+     if(icon==null){
+      icon=printIcon(feature.element,style,symbol);
+      if(symbol==null)defaultIcons.put(color,icon);else customIcons.put(symbol,icon);
+     }
+     if(x+icon.left+icon.width<=0||x+icon.left>=area.width||y+icon.top+icon.height<=0||y+icon.top>=area.height)continue;
+     items.add(icon.at(x,y));
+     label=new double[]{x,y};
+    }else{
+     List<double[]> paths=new ArrayList<>();
+     double minX=Double.MAX_VALUE,minY=Double.MAX_VALUE,maxX=-Double.MAX_VALUE,maxY=-Double.MAX_VALUE;
+     for(List<double[]> ring:displayedRings(shape)){
+      if(ring.size()<2)continue;
+      double[] path=new double[ring.size()*2];
+      double previous=0;
+      for(int i=0;i<ring.size();i++){
+       double[] coordinate=ring.get(i);
+       double worldX=MapMath.x(coordinate[0]);
+       previous=i==0?MapMath.delta(worldX,centerX):previous+MapMath.delta(worldX,MapMath.wrap(centerX+previous));
+       double x=area.width/2.0+previous*area.world,y=area.height/2.0+(MapMath.y(coordinate[1])-centerY)*area.world;
+       path[2*i]=x;path[2*i+1]=y;
+       minX=Math.min(minX,x);minY=Math.min(minY,y);maxX=Math.max(maxX,x);maxY=Math.max(maxY,y);
+      }
+      paths.add(path);
+     }
+     if(paths.isEmpty()||maxX<0||maxY<0||minX>area.width||minY>area.height)continue;
+     boolean areaShape="Polygon".equals(shape.type),hasOutline=!areaShape||!Boolean.FALSE.equals(style.outline);
+     Integer fill=null;
+     if(areaShape&&!Boolean.FALSE.equals(style.fill))fill=style.polygon==null?
+         (KmlComponentStyle.DEFAULT_COLOR&0xffffff)|0x45000000:style.polygon;
+     Integer stroke=hasOutline?(style.line==null?markerColor:style.line):null;
+     double width=(style.width==null?3*getResources().getDisplayMetrics().density:style.width)*markerScale;
+     if(fill!=null||stroke!=null&&width>0)items.add(Cdr18Writer.curve(paths,areaShape,fill,stroke,width));
+     if(label==null)label=paths.get(0);
+    }
+   }
+   if(items.isEmpty())continue;
+   if(labelsVisible&&label!=null&&!feature.name.isEmpty()&&(style.label==null||(style.label>>>24)!=0)
+       &&(style.labelScale==null||style.labelScale>0)){
+    double size=14*getResources().getDisplayMetrics().scaledDensity*(style.labelScale==null?1:style.labelScale);
+    items.add(Cdr18Writer.text(feature.name,label[0]+14,label[1]-14,size));
+   }
+   org.w3c.dom.Element folder=printFolder(feature.element);
+   Cdr18Writer.Layer layer=folders.get(folder);
+   if(layer==null){
+    String name=folder==null?feature.name:printFolderName(folder);
+    layer=new Cdr18Writer.Layer(name.trim().isEmpty()?"Без названия":name);
+    if(folder!=null)folders.put(folder,layer);
+    result.add(layer);
+   }
+   layer.items.addAll(items);
+  }
+  return result;
+ }
+
+ private static org.w3c.dom.Element printFolder(org.w3c.dom.Element feature){
+  for(org.w3c.dom.Node parent=feature.getParentNode();parent instanceof org.w3c.dom.Element;parent=parent.getParentNode()){
+   if("Folder".equals(parent.getLocalName())||"Folder".equals(parent.getNodeName()))return (org.w3c.dom.Element)parent;
+  }
+  return null;
+ }
+
+ private static String printFolderName(org.w3c.dom.Element folder){
+  for(org.w3c.dom.Node node=folder.getFirstChild();node!=null;node=node.getNextSibling()){
+   if(node instanceof org.w3c.dom.Element&&("name".equals(node.getLocalName())||"name".equals(node.getNodeName())))
+    return node.getTextContent();
+  }
+  return "";
+ }
+
+ private static final class PrintIcon {
+  final int left,top,width,height;
+  final int[] pixels;
+  PrintIcon(int left,int top,Bitmap bitmap){
+   this.left=left;this.top=top;width=bitmap.getWidth();height=bitmap.getHeight();
+   pixels=new int[width*height];
+   bitmap.getPixels(pixels,0,width,0,0,width,height);
+  }
+  Cdr18Writer.Item at(double x,double y){
+   return Cdr18Writer.image(x+left,y+top,width,height,true,
+       (row,target)->System.arraycopy(pixels,row*width,target,0,width));
+  }
+ }
+
+ private PrintIcon printIcon(org.w3c.dom.Element feature,KmlComponentStyle style,SymbolImage icon){
+  float density=getResources().getDisplayMetrics().density*markerScale,margin=12*density;
+  RectF bounds=new RectF(-margin,-margin,margin,margin);
+  if(icon!=null){
+   Matrix transform=new Matrix();
+   transform.setScale(icon.scale*markerScale,icon.scale*markerScale);
+   transform.postRotate(icon.heading);
+   RectF artwork=new RectF(-icon.anchorX,-icon.anchorY,icon.bitmap.getWidth()-icon.anchorX,icon.bitmap.getHeight()-icon.anchorY);
+   transform.mapRect(artwork);
+   bounds.union(artwork);
+  }
+  int left=(int)Math.floor(bounds.left)-1,top=(int)Math.floor(bounds.top)-1;
+  Bitmap bitmap=Bitmap.createBitmap((int)Math.ceil(bounds.right)-left+1,
+      (int)Math.ceil(bounds.bottom)-top+1,Bitmap.Config.ARGB_8888);
+  try{
+   drawMarker(new Canvas(bitmap),feature,style,-left,-top);
+   return new PrintIcon(left,top,bitmap);
+  }finally{bitmap.recycle();}
+ }
+
+ private void drawMarker(Canvas canvas,org.w3c.dom.Element feature,KmlComponentStyle style,float x,float y){
+  float density=getResources().getDisplayMetrics().density*markerScale;
+  if(markerShadows){
+   paint.setStyle(Paint.Style.FILL);
+   paint.setColor(0x66000000);
+   canvas.drawCircle(x+2*density,y+3*density,8*density,paint);
+  }
+  if(!symbol(canvas,feature,x,y)){
+   paint.setColor(style.icon==null?markerColor:style.icon);
+   paint.setStyle(Paint.Style.FILL);
+   canvas.drawCircle(x,y,7*density,paint);
+   if(markerBorders){
+    paint.setStrokeWidth(3*density);
+    paint.setStyle(Paint.Style.STROKE);
+    paint.setColor(style.icon==null?0xff000000:style.icon&0xff000000);
+    canvas.drawCircle(x,y,8*density,paint);
+   }
+  }
+ }
+
  private void drawGrid(Canvas canvas,double centerX,double centerY,double world,int width,int height,boolean snapshot){
   boolean defaultGrid=snapshot&&!geographicGridVisible&&!secondaryGridVisible;
   int first=geographicGridVisible||defaultGrid?primaryGridFormat:-1,second=secondaryGridVisible?secondaryGridFormat:-1;
@@ -284,26 +440,10 @@ public final class LocalMapView extends View {
   int labels=0;
   for(KmlProject.Feature f:features){KmlComponentStyle style=componentStyles.get(f.element);if(style==null)style=KmlComponentStyle.EMPTY;int line=style.line==null?markerColor:style.line;float[] label=null;for(KmlProject.Geometry g:f.shapes){paint.setColor(line);paint.setStrokeWidth((style.width==null?3*getResources().getDisplayMetrics().density:style.width)*markerScale);paint.setStyle(Paint.Style.STROKE);
    if("Point".equals(g.type)){
-    float density=getResources().getDisplayMetrics().density*markerScale;
     double[] p=g.rings.get(0).get(0);
     float[] point={(float)(width/2.0+MapMath.delta(MapMath.x(p[0]),centerX)*pixelsPerWorld),
       (float)(height/2.0+(MapMath.y(p[1])-centerY)*pixelsPerWorld)};
-    if(markerShadows){
-     paint.setStyle(Paint.Style.FILL);
-     paint.setColor(0x66000000);
-     canvas.drawCircle(point[0]+2*density,point[1]+3*density,8*density,paint);
-    }
-    if(!symbol(canvas,f.element,point[0],point[1])){
-     paint.setColor(style.icon==null?markerColor:style.icon);
-     paint.setStyle(Paint.Style.FILL);
-     canvas.drawCircle(point[0],point[1],7*density,paint);
-     if(markerBorders){
-      paint.setStrokeWidth(3*density);
-      paint.setStyle(Paint.Style.STROKE);
-      paint.setColor(style.icon==null?0xff000000:(style.icon&0xff000000));
-      canvas.drawCircle(point[0],point[1],8*density,paint);
-     }
-    }
+    drawMarker(canvas,f.element,style,point[0],point[1]);
     label=point;
    }
    else {Path path=new Path();path.setFillType(Path.FillType.EVEN_ODD);for(List<double[]> ring:displayedRings(g)){boolean first=true;double previous=0;for(double[] c:ring){double worldX=MapMath.x(c[0]);double px;if(first)px=MapMath.delta(worldX,centerX);else px=previous+MapMath.delta(worldX,MapMath.wrap(centerX+previous));previous=px;float x=(float)(width/2.0+px*pixelsPerWorld),y=(float)(height/2.0+(MapMath.y(c[1])-centerY)*pixelsPerWorld);if(label==null)label=new float[]{x,y};if(first){path.moveTo(x,y);first=false;}else path.lineTo(x,y);}if("Polygon".equals(g.type))path.close();}
