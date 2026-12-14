@@ -1440,9 +1440,9 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
   name.setBackgroundTintList(android.content.res.ColorStateList.valueOf(0xffd1b53c));
   form.addView(name,new LinearLayout.LayoutParams(-1,-2));
   form.addView(snapshotCaption(theme,"Формат"));
-  Spinner format=gridChoice(form,"Формат снимка",new String[]{"JPEG (.jpg)","PNG (.png)","CorelDRAW 18 (.cdr)"},0);
+  Spinner format=snapshotChoice(form,"Формат снимка",new String[]{"JPEG (.jpg)","PNG (.png)","CorelDRAW 18 (.cdr)"});
   form.addView(snapshotCaption(theme,"Область"));
-  Spinner extent=gridChoice(form,"Область снимка",new String[]{"Текущий экран","Указать границы"},0);
+  Spinner extent=snapshotChoice(form,"Область снимка",new String[]{"Текущий экран","Указать границы"});
   double[] visibleBounds=map.bounds();
   LinearLayout boundary=new LinearLayout(theme);
   boundary.setOrientation(LinearLayout.VERTICAL);
@@ -1463,7 +1463,7 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
   String[] levels=new String[25];
   levels[0]="Как на экране";
   for(int z=0;z<=23;z++)levels[z+1]="Уровень "+z;
-  Spinner depth=gridChoice(form,"Детализация",levels,0);
+  Spinner depth=snapshotChoice(form,"Детализация",levels);
   CheckBox grid=snapshotOption(form,"Координатная сетка");
   grid.setChecked(map.hasCoordinateGrid());
   CheckBox marks=snapshotOption(form,"Метки на экране");
@@ -1543,6 +1543,33 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
   TextView label=new TextView(theme);
   label.setText(title);
   return label;
+ }
+
+ private Spinner snapshotChoice(LinearLayout form,String label,String[] values){
+  Context theme=form.getContext();
+  Spinner spinner=new Spinner(theme,Spinner.MODE_DROPDOWN);
+  spinner.setContentDescription(label);
+  spinner.setBackgroundTintList(android.content.res.ColorStateList.valueOf(0xffd5ddca));
+  android.graphics.drawable.GradientDrawable popup=new android.graphics.drawable.GradientDrawable();
+  popup.setColor(0xff293322);
+  popup.setCornerRadius(WorkspaceUi.dp(this,6));
+  spinner.setPopupBackgroundDrawable(popup);
+  ArrayAdapter<String> rows=new ArrayAdapter<String>(theme,android.R.layout.simple_spinner_item,values){
+   @Override public View getView(int position,View convertView,ViewGroup parent){
+    TextView row=(TextView)super.getView(position,convertView,parent);
+    row.setTextColor(0xfff1f3eb);
+    return row;
+   }
+   @Override public View getDropDownView(int position,View convertView,ViewGroup parent){
+    TextView row=(TextView)super.getDropDownView(position,convertView,parent);
+    row.setTextColor(0xfff1f3eb);
+    return row;
+   }
+  };
+  rows.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+  spinner.setAdapter(rows);
+  form.addView(spinner,new LinearLayout.LayoutParams(-1,-2));
+  return spinner;
  }
 
  @Override public void onWindowFocusChanged(boolean focused) {
