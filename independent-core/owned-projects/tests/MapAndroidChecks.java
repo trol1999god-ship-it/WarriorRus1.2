@@ -3205,7 +3205,7 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
     content.getLocationOnScreen(menuBounds);
     menuBounds[2]=content.getWidth();menuBounds[3]=content.getHeight();
     surface.getLocationOnScreen(position);
-    for(String label:Arrays.asList("Задать цель","Новая метка…")){
+    for(String label:Arrays.asList("Задать цель","Новая метка…","Инструменты…")){
      ArrayList<android.view.View> matches=new ArrayList<>();
      content.findViewsWithText(matches,label,android.view.View.FIND_VIEWS_WITH_TEXT);
      check(matches.size()==1&&matches.get(0) instanceof TextView
@@ -3220,13 +3220,58 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
    check(stableMainMap()==surface&&!prefs.contains(targetKey),"Back closes the center menu without setting a target");
 
    tapLocal(surface.getWidth()/2f,surface.getHeight()/2f);
-   click("Новая метка…");waitText("Новый объект");
+   click("Новая метка…");waitText("ЛОКАЛЬНЫЕ МЕТКИ");
+   check(findDescription(getUiAutomation().getRootInActiveWindow(),"Путевая точка")!=null,
+     "new mark opens a list of mark types");
+   mapEvidence("map-center-new-mark","after","Новая метка…","chooser opened above the unchanged map");
+   clickDescription("Путевая точка");waitText("Новый объект");
    check("0.00000000 0.00000000".equals(editorCoordinates()),"new point editor opens with map-center coordinates");
-   mapEvidence("map-center-point","after","Новая метка…","existing point editor at the center");
+   mapEvidence("map-center-point","after","Путевая точка","existing point editor at the selected center");
    click("Отмена");stableMainMap();
    Object saved=call(store,"load",new Class[]{long.class},id);
    check(((List)call(saved,"features",new Class[]{boolean.class},false)).isEmpty(),
        "cancelling new point keeps the project empty");
+   byte[] original=(byte[])call(saved,"xml",new Class[]{});
+
+   String[] captions={"Путь","Область"};
+   String[] geometry={"LineString","Polygon"};
+   for(int i=0;i<captions.length;i++){
+    tapLocal(surface.getWidth()/2f,surface.getHeight()/2f);
+    click("Новая метка…");clickDescription(captions[i]);waitText("В центре");
+    check(geometry[i].equals(call(surface,"drawingType",new Class[]{})),"the selected mark starts the correct draft");
+    List<double[]> points=(List<double[]>)call(surface,"drawingPoints",new Class[]{});
+    check(points.size()==1&&Arrays.equals(points.get(0),new double[]{0,0,0}),
+      "the first vertex is fixed at the original reticle");
+    sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK);click("Отменить рисунок");
+    check(stableMainMap()==surface&&call(surface,"drawingType",new Class[]{})==null,
+      "cancelling the draft returns to the same map");
+   }
+
+   tapLocal(surface.getWidth()/2f,surface.getHeight()/2f);
+   click("Инструменты…");waitText("Инструменты");
+   mapEvidence("map-center-tools","after","Инструменты…","separate tools chooser");
+   clickDescription("Поиск на карте");waitText("Найти");click("Отмена");
+   check(stableMainMap()==surface,"cancelling search returns to the same map");
+
+   setViewport(.5,.5,14);
+   tapLocal(surface.getWidth()/2f,surface.getHeight()/2f);
+   click("Инструменты…");clickDescription("Измерение");waitText("Измерение 1");
+   check(waitText("1 точ.").getText().toString().contains("0"),"measurement starts with one fixed point and zero distance");
+   setViewport(.50002,.49999,14);
+   check(visibleText("1 точ."),"moving the reticle updates the preview without adding a fixed point");
+   mapEvidence("map-center-measure-preview","after","Сдвиг карты","live segment from the first point to the reticle");
+   click("ПОЗИЦИЯ");
+   check(!waitText("2 точ.").getText().toString().contains("0,0 м"),"position fixes the new point and updates total distance");
+   mapEvidence("map-center-measure-fixed","after","ПОЗИЦИЯ","two fixed points and total distance");
+   click("УДАЛИТЬ");waitText("1 точ.");
+   double[] measuredViewport=(double[])call(surface,"viewport",new Class[]{});
+   sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK);
+   check(stableMainMap()==surface&&!visibleText("Измерение 1")
+       &&Arrays.equals(measuredViewport,(double[])call(surface,"viewport",new Class[]{})),
+     "Back closes measurement and keeps the current viewport");
+   check(Arrays.equals(original,(byte[])call(call(store,"load",new Class[]{long.class},id),"xml",new Class[]{})),
+       "cancelling mark and measurement modes preserves the original project bytes");
+   setViewport(before[0],before[1],before[2]);
 
    tapLocal(surface.getWidth()/2f,surface.getHeight()/2f);
    click("Задать цель");waitText("До цели от центра");

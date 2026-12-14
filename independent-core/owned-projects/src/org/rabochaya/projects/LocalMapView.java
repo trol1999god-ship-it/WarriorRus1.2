@@ -150,6 +150,13 @@ public final class LocalMapView extends View {
  private void openComposition(final Context context,final File map,final MapComposition composition){worker.execute(()->{ArrayList<RasterLayer> ready=new ArrayList<>();ArrayList<String> errors=new ArrayList<>();for(MapComposition.Layer item:composition.layers){if(disposed)break;if(!item.visible)continue;RasterLayer layer=new RasterLayer(item);try{if("local".equals(item.kind)){File local=item.key.isEmpty()?map:LocalRasterStore.mapFile(context,composition.project,item.key);if(local==null||!local.isFile())throw new IOException("MBTiles проекта не найден");layer.offline=new OfflineTiles(local);}else if("bundled".equals(item.kind))layer.bundled=new BundledTiles(context.getAssets());else{TileSource source=item.source();if(source==null)throw new IOException("Источник отсутствует в каталоге");TileSource[] children=source.leafs();layer.online=new OnlineTiles[children.length];for(int i=0;i<children.length;i++)layer.online[i]=new OnlineTiles(context,children[i]);}ready.add(layer);}catch(Exception e){layer.close();if(item.opacity>0)errors.add(item.name+": "+e.getMessage());}}
   if(disposed){for(RasterLayer layer:ready)layer.close();return;}compositionLayers=ready.toArray(new RasterLayer[ready.size()]);mapReady=true;post(()->{if(disposed)return;if(!errors.isEmpty())listener.error(errors.get(0));invalidate();});});}
  private ArrayList<double[]> draft;private String draftType;
+ private CenterMeasurement centerMeasurement;
+
+ void setCenterMeasurement(CenterMeasurement measurement){
+  cancelPendingTap();
+  centerMeasurement=measurement;
+  invalidate();
+ }
  private double world(){return 256*Math.pow(2,zoom)*displayResolutionScale;}
  double displayZoom(){return zoom+Math.log(displayResolutionScale)/Math.log(2);}
  public void restore(double x,double y,double z){if(Double.isNaN(x)||Double.isInfinite(x)||Double.isNaN(y)||Double.isInfinite(y)||Double.isNaN(z)||Double.isInfinite(z))return;cx=MapMath.wrap(x);cy=MapMath.clamp(y,0,1);zoom=MapMath.clamp(z,0,23);restored=true;fitted=true;changed();settle();}
@@ -242,6 +249,7 @@ public final class LocalMapView extends View {
   if(capturingSnapshot){canvas.restoreToCount(transformed);return;}
   drawLocalTarget(canvas);
   drawDraft(canvas);
+  if(centerMeasurement!=null)centerMeasurement.draw(canvas,cx,cy,world(),getWidth(),getHeight());
   canvas.restoreToCount(transformed);
   drawTrackAnnotations(canvas);
   if(tileIndicators)listener.tileCoverage(visibleReady,visibleStored,visibleLoading,visibleMissing);
@@ -951,6 +959,7 @@ public final class LocalMapView extends View {
  }
 
  private void pickMapPoint(float x,float y){
+  if(centerMeasurement!=null)return;
   double radius=32*getResources().getDisplayMetrics().density,best=radius;
   int bestPriority=-1;
   KmlProject.Feature picked=null;

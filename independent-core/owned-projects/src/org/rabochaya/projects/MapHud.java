@@ -264,6 +264,32 @@ final class MapHud {
      canvas.drawLine(14.5f,17,19.5f,17,paint);
      canvas.drawLine(17,14.5f,17,19.5f,paint);
      break;
+    case "center_tools":
+     paint.setColor(0xffe1e7db);
+     canvas.drawCircle(10,13,6,paint);
+     for(int i=0;i<8;i++){
+      canvas.drawLine(10,4,10,7,paint);
+      canvas.rotate(45,10,13);
+     }
+     paint.setColor(0xffdcb867);
+     paint.setStrokeWidth(3.5f);
+     canvas.drawLine(11,14,20,5,paint);
+     paint.setStrokeWidth(1.8f);
+     break;
+    case "center_search":
+     paint.setColor(0xffaac6d2);
+     canvas.drawCircle(10,10,5.5f,paint);
+     canvas.drawLine(14,14,21,21,paint);
+     break;
+    case "center_measure":
+     canvas.rotate(-32,12,12);
+     paint.setColor(0xffddb45b);
+     paint.setStyle(Paint.Style.FILL);
+     canvas.drawRect(2,8,22,16,paint);
+     paint.setStyle(Paint.Style.STROKE);
+     paint.setColor(0xff70542c);
+     for(int i=6;i<22;i+=4)canvas.drawLine(i,8,i,11,paint);
+     break;
     case "marks":
      path.reset();
      path.moveTo(12, 22);

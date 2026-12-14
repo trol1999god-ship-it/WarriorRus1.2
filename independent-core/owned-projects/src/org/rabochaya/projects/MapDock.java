@@ -15,12 +15,13 @@ final class MapDock extends LinearLayout {
  private final FrameLayout scene;
  private final View mapNotes, zoom;
  private final HorizontalScrollView scroll;
+ private final LinearLayout tools;
  private final ImageButton toggle;
  private ImageButton menuButton;
  private final SharedPreferences preferences;
  private final int touch, edge, bottom, toolsWidth;
  private View layerPanel;
- private boolean expanded,layerToolsExpanded;
+ private boolean expanded,layerToolsExpanded,measurementOpen;
 
  MapDock(Activity activity, FrameLayout scene, View mapNotes, View zoom, WorkspaceUi.Item... actions) {
   super(activity);
@@ -36,7 +37,7 @@ final class MapDock extends LinearLayout {
 
   scroll = new HorizontalScrollView(activity);
   scroll.setHorizontalScrollBarEnabled(false);
-  LinearLayout tools = new LinearLayout(activity);
+  tools = new LinearLayout(activity);
   scroll.addView(tools, new FrameLayout.LayoutParams(-2, -1));
   for (int i = 0; i < actions.length; i++) {
    WorkspaceUi.Item item = actions[i];
@@ -68,6 +69,7 @@ final class MapDock extends LinearLayout {
  }
 
  void hideButtons(){
+  if(measurementOpen)return;
   if(layerPanel==null)setExpanded(false);
   else{
    layerToolsExpanded=false;
@@ -108,18 +110,25 @@ final class MapDock extends LinearLayout {
   layoutControls();
  }
 
+ void setMeasurementOpen(boolean value){
+  measurementOpen=value;
+  for(int i=1;i<tools.getChildCount();i++)tools.getChildAt(i).setVisibility(value?GONE:VISIBLE);
+  layoutControls();
+ }
+
  int menuClearance(int width) {
-  int rows = hasSeparateToggle(availableWidth(width)) ? 2 : 1;
+  int rows = !measurementOpen&&hasSeparateToggle(availableWidth(width)) ? 2 : 1;
   return rows * touch + bottom + edge;
  }
 
  void layoutControls() {
   int available = availableWidth(scene.getWidth());
   // The disclosure button can move up a row before it displaces any primary action.
-  boolean reveal = showTools();
+  boolean reveal = !measurementOpen&&showTools();
   boolean separate = reveal && hasSeparateToggle(available);
   int strip = reveal ? Math.min(toolsWidth, available - (separate ? 0 : touch)) : touch;
-  scroll.setVisibility(reveal ? VISIBLE : GONE);
+  scroll.setVisibility(reveal||measurementOpen ? VISIBLE : GONE);
+  toggle.setVisibility(measurementOpen?GONE:VISIBLE);
   FrameLayout.LayoutParams dock=(FrameLayout.LayoutParams)getLayoutParams();
   int dockBottom=bottom;
   FrameLayout.LayoutParams zoomParams=(FrameLayout.LayoutParams)zoom.getLayoutParams();
