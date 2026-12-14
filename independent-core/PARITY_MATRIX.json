@@ -42,7 +42,13 @@
           "api23_assertions": 98,
           "api35_assertions": 98,
           "window_px": "320×640",
-          "horizontal_window": "OPEN"
+          "horizontal_window": {
+            "source_sha": "99ba26de7d403e6b8206f4a646b2fe64c19ba427",
+            "ci": "https://github.com/trol1999god-ship-it/WarriorRus1.2/actions/runs/49421835374",
+            "api35_assertions": 98,
+            "window_px": "900×720",
+            "evidence": "https://github.com/trol1999god-ship-it/WarriorRus1.2/actions/runs/49421835374/artifacts/16825332580"
+          }
         }
       },
       "reference_behavior_open": [
