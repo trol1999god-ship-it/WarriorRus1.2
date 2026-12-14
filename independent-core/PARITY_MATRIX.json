@@ -1199,8 +1199,12 @@
         "verified_native_jpeg_size_px": [4096, 2048],
         "verified_jpeg_dpi": 300,
         "cdr_implemented": ["native CDRJ 1800 file", "separate map raster, vector grid and feature layers", "artistic text, bitmap objects and editable curves"],
-        "cdr_independent_reader": "synthetic file opens in Inkscape with text, bitmaps and paths",
-        "open": ["Android CDR export instrumentation", "editable layer, transparency and print acceptance in CorelDRAW 18"]
+        "cdr_verified_commit": "b28fa48c2e4607d7b15f374f2793d81f6637b866",
+        "cdr_ci_run": "https://github.com/trol1999god-ship-it/WarriorRus1.2/actions/runs/49193362053",
+        "cdr_android_assertions_by_api": {"23": 146, "35": 146},
+        "cdr_android_verified": ["cancel keeps map position and skips picker", "native X8 file at selected crop and resolution", "grid and mark checkboxes control distinct layers"],
+        "cdr_independent_reader": "Android API 35 example opens in Inkscape with text, two bitmaps and a compound curve with a hole",
+        "open": ["editable layer, transparency and print acceptance in CorelDRAW 18"]
       },
       "open": ["same-window and data frame comparison", "reference default filename, PNG crop and output contents"]
     },
