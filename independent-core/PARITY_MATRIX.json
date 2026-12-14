@@ -1195,6 +1195,10 @@
       "project_print_export": {
         "snapshot_dialog_project_options": ["name, format, area, detail, grid and marks", "map scale, ruler and coordinates in expanded options"],
         "snapshot_viewing_cache": ["local read-only stitch", "parent tile fallback", "coverage confirmation before selecting the destination"],
+        "snapshot_viewing_cache_commit": "a8dedd95e23aefc2b5e68137a8f3372fbc76e299",
+        "snapshot_viewing_cache_run": "https://github.com/trol1999god-ship-it/WarriorRus1.2/actions/runs/49221120371",
+        "snapshot_viewing_cache_android_assertions_by_api": {"23": 214, "35": 214},
+        "snapshot_dialog_contrast": {"commit": "184ad9232cbd282952db434ed30c9e6520c8895e", "run": "https://github.com/trol1999god-ship-it/WarriorRus1.2/actions/runs/49223569600", "api23_assertions": 214},
         "verified_commit": "8dfb18b0bee77970631fd25f5231e4cd1f9828ad",
         "ci_run": "https://github.com/trol1999god-ship-it/WarriorRus1.2/actions/runs/49178352347",
         "android_assertions_by_api": {"23": 85, "35": 85},
