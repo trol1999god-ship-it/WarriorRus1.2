@@ -435,10 +435,22 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
 
  private static final String[] MAP_SCREEN_KEYS={"map_hide_status", "map_immersive", "map_keep_screen_on", "map_confirm_exit", "map_show_locked"};
 
+ private static final String GRID_STEP_LABEL="Шаг координатной сетки";
+ private static final int[] GRID_STEPS={0,1000,2000,5000};
+ private static final String[] GRID_STEP_NAMES={"Автоматически","1 × 1 км","2 × 2 км","5 × 5 км"};
+ private static final String GRID_STEP_KEY="grid_step_metres";
+
+ private Spinner gridStepChoice(LinearLayout form,SharedPreferences prefs) {
+  int saved=prefs.getInt(GRID_STEP_KEY,0);
+  int selected=0;
+  for(int i=1;i<GRID_STEPS.length;i++)if(GRID_STEPS[i]==saved)selected=i;
+  return gridChoice(form,GRID_STEP_LABEL,GRID_STEP_NAMES,selected);
+ }
+
  private void applyGridAppearance() {
   SharedPreferences prefs=getPreferences(0);
   map.setGridAppearance(prefs.getInt("grid_density",1),prefs.getInt("grid_pattern",0),
-    prefs.getBoolean("grid_minor_labels",true));
+    prefs.getBoolean("grid_minor_labels",true),prefs.getInt(GRID_STEP_KEY,0));
  }
  private void gridAppearance(){WorkspaceUi.showDialog(this,gridAppearanceDialog());}
  private AlertDialog canvasGridDialog(){
@@ -471,6 +483,17 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
    }
   });
   form.addView(density);
+  form.addView(canvasGridSection(theme,GRID_STEP_LABEL));
+  Spinner step=gridStepChoice(form,prefs);
+  step.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener(){
+   @Override public void onNothingSelected(AdapterView<?> parent){}
+   @Override public void onItemSelected(AdapterView<?> parent,View view,int position,long id){
+    int metres=GRID_STEPS[position];
+    if(metres==prefs.getInt(GRID_STEP_KEY,0))return;
+    prefs.edit().putInt(GRID_STEP_KEY,metres).apply();
+    if(map!=null)applyGridAppearance();
+   }
+  });
   form.addView(canvasGridSection(theme,"Опции"));
   CheckBox labels=new CheckBox(theme);
   labels.setMinHeight(WorkspaceUi.dp(this,36));
@@ -500,6 +523,8 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
   LinearLayout form=coordinateForm();
   form.addView(coordinateCaption("Плотность линий"));
   Spinner density=gridChoice(form,"Плотность линий",new String[]{"Редкая","Обычная","Плотная"},prefs.getInt("grid_density",1));
+  form.addView(coordinateCaption(GRID_STEP_LABEL));
+  Spinner step=gridStepChoice(form,prefs);
   form.addView(coordinateCaption("Стиль линий"));
   Spinner pattern=gridChoice(form,"Стиль линий",new String[]{"По типу сетки","Сплошные","Штриховые"},prefs.getInt("grid_pattern",0));
   CheckBox labels=new CheckBox(this);
@@ -514,6 +539,7 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
   return new AlertDialog.Builder(this).setTitle("Вид координатных сеток")
    .setView(viewport).setPositiveButton("Сохранить",(dialog,which)->{
      prefs.edit().putInt("grid_density",density.getSelectedItemPosition())
+       .putInt(GRID_STEP_KEY,GRID_STEPS[step.getSelectedItemPosition()])
        .putInt("grid_pattern",pattern.getSelectedItemPosition())
        .putBoolean("grid_minor_labels",labels.isChecked()).apply();
      if(map!=null)applyGridAppearance();

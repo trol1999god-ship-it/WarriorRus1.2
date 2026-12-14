@@ -1671,10 +1671,11 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
   SharedPreferences settings=context.getSharedPreferences("org.rabochaya.projects.LocalMapActivity",0);
   boolean hadGrid=settings.getBoolean("show_geographic_grid",false), priorLabels=settings.getBoolean("grid_minor_labels",false);
   int priorDensity=settings.getInt("grid_density",1), priorPattern=settings.getInt("grid_pattern",0);
+  int priorStep=settings.getInt("grid_step_metres",0);
   long previousProject=context.getSharedPreferences("workspace-session",0).getLong("last_project",-1);
   try{
    settings.edit().putBoolean("show_geographic_grid",true).putBoolean("grid_minor_labels",false)
-     .putInt("grid_density",1).putInt("grid_pattern",0).commit();
+     .putInt("grid_density",1).putInt("grid_pattern",0).putInt("grid_step_metres",0).commit();
    Object doc=codec.getMethod("parse",byte[].class).invoke(null,(Object)XML.getBytes("UTF-8"));
    id=(Long)call(store,"insert",new Class[]{codec,String.class},doc,"QA_GRID_STYLE");
    final Intent intent=new Intent().setClassName(context.getPackageName(),"org.rabochaya.projects.LocalMapActivity")
@@ -1692,13 +1693,59 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
    waitText("Плотная");waitText("Штриховые");
    click("Отобразить надписи на вспомогательных линиях");click("Отмена");
    check(settings.getBoolean("grid_minor_labels",false),"cancel preserves adopted grid appearance");
+   String[] names={"1 × 1 км","2 × 2 км","5 × 5 км"};
+   int[] metres={1000,2000,5000};
+   for(int i=0;i<names.length;i++){
+    clickDescription("Меню");click("Опции");click("Вид координатных сеток");
+    clickDescription("Шаг координатной сетки");click(names[i]);click("Сохранить");
+    check(settings.getInt("grid_step_metres",-1)==metres[i],"saved fixed grid step in metres");
+    checkGridSpacing(metres[i]);
+   }
+   clickDescription("Меню");click("Опции");click("Вид координатных сеток");
+   waitText("5 × 5 км");
+   clickDescription("Шаг координатной сетки");click("1 × 1 км");click("Отмена");
+   check(settings.getInt("grid_step_metres",-1)==5000,"cancel retains the previously saved step");
+   clickDescription("Карты");click("Опции");click("Настройки");
+   clickPreference("Вид координатных сеток");
+   waitText("5 × 5 км");
+   clickDescription("Шаг координатной сетки");click("Автоматически");click("OK");
+   check(settings.getInt("grid_step_metres",-1)==0,"both settings routes use the same saved step");
   }finally{
    if(activity!=null){Activity owner=activity;runOnMainSync(owner::finish);}
    if(id>0){call(store,"remove",new Class[]{long.class},id);staticCall("LocalMapActivity","cleanupDeletedProject",new Class[]{Context.class,long.class},context,id);}
    call(store,"close",new Class[]{});
    settings.edit().putBoolean("show_geographic_grid",hadGrid).putBoolean("grid_minor_labels",priorLabels)
-     .putInt("grid_density",priorDensity).putInt("grid_pattern",priorPattern).commit();
+     .putInt("grid_density",priorDensity).putInt("grid_pattern",priorPattern).putInt("grid_step_metres",priorStep).commit();
    context.getSharedPreferences("workspace-session",0).edit().putLong("last_project",previousProject).commit();
+  }
+ }
+ private void checkGridSpacing(int metres)throws Exception{
+  Class<?> areaType=owned("SnapshotArea");
+  Constructor<?> bounds=areaType.getDeclaredConstructor(double.class,double.class,double.class,double.class,int.class);
+  bounds.setAccessible(true);
+  Object area=bounds.newInstance(13d,51.9d,13.3d,52.1d,13);
+  SortedSet<Integer> east=new TreeSet<>(),north=new TreeSet<>();
+  android.graphics.Canvas probe=new android.graphics.Canvas(){
+   @Override public void drawText(String text,float x,float y,android.graphics.Paint paint){
+    if(paint.getStyle()!=android.graphics.Paint.Style.FILL)return;
+    if(text.endsWith(" E"))east.add(Integer.parseInt(text.substring(0,text.length()-2)));
+    if(text.endsWith(" N"))north.add(Integer.parseInt(text.substring(0,text.length()-2)));
+   }
+  };
+  Object view=map();
+  Method overlays=view.getClass().getDeclaredMethod("snapshotOverlays",android.graphics.Canvas.class,
+      areaType,boolean.class,boolean.class);
+  overlays.setAccessible(true);
+  runOnMainSync(()->{
+   try{overlays.invoke(view,probe,area,false,true);}catch(ReflectiveOperationException e){throw new AssertionError(e);}
+  });
+  for(SortedSet<Integer> axis:Arrays.asList(east,north)){
+   check(axis.size()>=2,"fixed grid has multiple lines in both directions");
+   int previous=axis.first()-metres;
+   for(int value:axis){
+    check(value%metres==0&&value-previous==metres,"export grid follows the selected interval");
+    previous=value;
+   }
   }
  }
  void geometrySplit()throws Exception{

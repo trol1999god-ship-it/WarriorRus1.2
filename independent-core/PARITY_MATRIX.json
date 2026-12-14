@@ -1214,6 +1214,7 @@
       "mapcompass_passed_api": [23, 35]
     },
     "reference_grid_appearance": {
+      "project_fixed_step_metres": [1000, 2000, 5000],
       "code_commit": "ee108c284cf62ace758f7355adb44e9ac1e6a230",
       "run": "https://github.com/trol1999god-ship-it/WarriorRus1.2/actions/runs/45894785999",
       "gridstyle_passed_api": [23, 35, 37]

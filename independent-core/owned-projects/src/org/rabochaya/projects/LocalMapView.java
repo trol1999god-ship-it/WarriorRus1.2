@@ -281,11 +281,9 @@ public final class LocalMapView extends View {
   if(withGrid){
    int first=geographicGridVisible||!secondaryGridVisible?primaryGridFormat:-1;
    int second=secondaryGridVisible?secondaryGridFormat:-1;
-   CoordinateCatalog catalog=Math.max(first,second)>Coordinates.MGRS?
-       CoordinateSettings.catalog(getContext()):CoordinateCatalog.EMPTY;
    Cdr18Writer.Layer layer=new Cdr18Writer.Layer("Координатная сетка");
    grid.printable(layer,centerX,centerY,area.world,area.width,area.height,
-       getResources().getDisplayMetrics().density,WorkspaceUi.font(getContext()),first,second,catalog);
+       getResources().getDisplayMetrics().density,WorkspaceUi.font(getContext()),first,second,gridCatalog(first,second,centerY));
    if(!layer.items.isEmpty())result.add(layer);
   }
   if(!marks)return result;
@@ -431,9 +429,13 @@ public final class LocalMapView extends View {
  private void drawGrid(Canvas canvas,double centerX,double centerY,double world,int width,int height,boolean snapshot){
   boolean defaultGrid=snapshot&&!geographicGridVisible&&!secondaryGridVisible;
   int first=geographicGridVisible||defaultGrid?primaryGridFormat:-1,second=secondaryGridVisible?secondaryGridFormat:-1;
-  CoordinateCatalog catalog=Math.max(first,second)>Coordinates.MGRS?CoordinateSettings.catalog(getContext()):CoordinateCatalog.EMPTY;
   grid.draw(canvas,centerX,centerY,world,width,height,getResources().getDisplayMetrics().density,WorkspaceUi.font(getContext()),
-   first,second,catalog,!snapshot&&radiusRulerVisible,DisplayUnits.distanceMode(getContext()),snapshot);
+   first,second,gridCatalog(first,second,centerY),!snapshot&&radiusRulerVisible,DisplayUnits.distanceMode(getContext()),snapshot);
+ }
+
+ private CoordinateCatalog gridCatalog(int first,int second,double centerY){
+  return Math.max(first,second)>Coordinates.MGRS||grid.needsPolarCatalog(MapMath.lat(centerY))?
+      CoordinateSettings.catalog(getContext()):CoordinateCatalog.EMPTY;
  }
 
  private void drawFeatures(Canvas canvas,double centerX,double centerY,double pixelsPerWorld,int width,int height,boolean screen){
@@ -685,8 +687,8 @@ public final class LocalMapView extends View {
   paint.setStyle(Paint.Style.FILL);
  }
 
- void setGridAppearance(int density,int pattern,boolean minorLabels) {
-  grid.setAppearance(density,pattern,minorLabels);
+ void setGridAppearance(int density,int pattern,boolean minorLabels,int stepMetres) {
+  grid.setAppearance(density,pattern,minorLabels,stepMetres);
   invalidate();
  }
  void setGridFormats(int primary,int secondary) {

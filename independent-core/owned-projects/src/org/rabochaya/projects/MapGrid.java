@@ -13,10 +13,11 @@ import java.util.List;
 final class MapGrid {
     private static final double RADIUS = 6378137;
     private static final int SAMPLES = 32;
+    private static final double MIN_FIXED_CELL_PIXELS = 8;
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path path = new Path();
     private DashPathEffect dashed;
-    private int divisions=6, pattern;
+    private int divisions=6, pattern, stepMetres;
     private boolean minorLabels,opaque;
     private double cx, cy, world;
     private float width, height, inset, stroke;
@@ -24,10 +25,23 @@ final class MapGrid {
     private final List<double[]> printPath = new ArrayList<>();
     private final List<Double> printSegment = new ArrayList<>();
 
-    void setAppearance(int density,int pattern,boolean minorLabels) {
+    void setAppearance(int density,int pattern,boolean minorLabels,int stepMetres) {
         divisions = density == 0 ? 3 : density == 2 ? 9 : 6;
         this.pattern = pattern;
         this.minorLabels = minorLabels;
+        this.stepMetres = stepMetres == 1000 || stepMetres == 2000 || stepMetres == 5000 ? stepMetres : 0;
+    }
+
+    boolean needsPolarCatalog(double latitude) {
+        return stepMetres > 0 && (latitude < -80 || latitude >= 84);
+    }
+
+    private int gridFormat(int format, CoordinateCatalog catalog, double latitude) {
+        if (format < 0 || stepMetres == 0) return format;
+        CoordinateCatalog.Entry entry = catalog.get(format);
+        if (entry != null && !entry.geographic) return format;
+        if (needsPolarCatalog(latitude)) return latitude < 0 ? 32761 : 32661;
+        return format <= Coordinates.MGRS && format >= Coordinates.UTM ? format : Coordinates.UTM;
     }
 
     void draw(Canvas canvas, double cx, double cy, double world, int width, int height,
@@ -46,6 +60,9 @@ final class MapGrid {
         paint.setTextSize(11 * density);
         paint.setTypeface(font);
         if (dashed == null) dashed = new DashPathEffect(new float[]{6*density,4*density},0);
+        double latitude = MapMath.lat(cy);
+        primary = gridFormat(primary, catalog, latitude);
+        secondary = gridFormat(secondary, catalog, latitude);
         if (primary >= 0) drawGrid(canvas, primary, catalog, false, false);
         if (secondary >= 0 && secondary != primary) {
             boolean sameProjection = primary >= 0 && primary<=Coordinates.MGRS && secondary<=Coordinates.MGRS
@@ -136,10 +153,13 @@ final class MapGrid {
             }catch(IllegalArgumentException outside){continue;}
         }
         if(reach[0]==0||reach[1]==0)return;
+        double fixedInterval = stepMetres > 0 ? stepMetres / entry.unitScale : 0;
+        if (fixedInterval > 0 && (width * fixedInterval < 2 * reach[0] * MIN_FIXED_CELL_PIXELS
+                || height * fixedInterval < 2 * reach[1] * MIN_FIXED_CELL_PIXELS)) return;
         for(int axis=0;axis<2;axis++) {
-            double span=reach[axis]*1.3, interval=step(2*span/divisions);
+            double span=reach[axis]*1.3, interval=fixedInterval>0?fixedInterval:step(2*span/divisions);
             long first=(long)Math.ceil((centre[axis]-span)/interval),last=(long)Math.floor((centre[axis]+span)/interval);
-            for(long n=first;n<=last&&n-first<24;n++)
+            for(long n=first;n<=last&&(fixedInterval>0||n-first<24);n++)
                 registeredLine(canvas,entry,n*interval,centre[1-axis],reach[1-axis]*1.5,axis==0,secondary);
         }
     }
@@ -232,18 +252,20 @@ final class MapGrid {
         if (lat < -80 || lat >= 84) return;
         Coordinates.Grid centre = Coordinates.toUtm(lat,MapMath.lon(cx));
         double metresPerPixel = Math.cos(Math.toRadians(lat))*2*Math.PI*RADIUS/world;
-        double interval = step(Math.max(width,height)*metresPerPixel/divisions);
+        boolean fixed = stepMetres > 0;
+        if (fixed && stepMetres < metresPerPixel * MIN_FIXED_CELL_PIXELS) return;
+        double interval = fixed ? stepMetres : step(Math.max(width,height)*metresPerPixel/divisions);
         double reach = Math.min(2000000,Math.hypot(width,height)*metresPerPixel);
         for (boolean easting : new boolean[]{true,false}) {
             double origin=easting?centre.easting:centre.northing;
             double other=easting?centre.northing:centre.easting;
-            double minor=interval/2;
+            double spacing=fixed?interval:interval/2;
             int color=paint.getColor();
-            for(long n=(long)Math.ceil((origin-reach)/minor);n*minor<=origin+reach;n++) {
-                boolean auxiliary=n%2!=0;
+            for(long n=(long)Math.ceil((origin-reach)/spacing);n*spacing<=origin+reach;n++) {
+                boolean auxiliary=!fixed&&n%2!=0;
                 paint.setColor(color);
                 if(auxiliary)paint.setAlpha(opaque?255:95);
-                projectedLine(canvas,centre,format,easting,n*minor,other,reach,secondary,labelsOnly,!auxiliary||minorLabels);
+                projectedLine(canvas,centre,format,easting,n*spacing,other,reach,secondary,labelsOnly,!auxiliary||minorLabels);
             }
             paint.setColor(color);
         }
