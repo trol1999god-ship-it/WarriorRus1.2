@@ -5,6 +5,12 @@ public class TileRegionTests {
  static Set<String> collect(TileRegion region){Set<String> all=new HashSet<>();for(int[] t:region){check(t[1]>=0&&t[1]<(1<<t[0])&&t[2]>=0&&t[2]<(1<<t[0]));check(all.add(Arrays.toString(t)));}check(all.size()==region.count);return all;}
  static void reject(double w,double s,double e,double n,int min,int max){try{new TileRegion(w,s,e,n,min,max);throw new AssertionError("accepted invalid");}catch(IllegalArgumentException expected){checks++;}}
  public static void main(String[] args){
+  check(TileProjection.intersectsViewport(new float[]{5,5,20,5,20,20,5,20},80,60));
+  check(TileProjection.intersectsViewport(new float[]{-5,20,40,-5,100,20,40,65},80,60));
+  check(TileProjection.intersectsViewport(new float[]{-90,25,100,25,95,37,-100,37},80,60));
+  check(!TileProjection.intersectsViewport(new float[]{-50,5,-10,5,-10,30,-50,30},80,60));
+  check(!TileProjection.intersectsViewport(new float[]{-18,-7,-7,-18,4,-7,-7,4},80,60));
+  check(!TileProjection.intersectsViewport(new float[]{80,5,90,5,90,30,80,30},80,60));
   check(collect(new TileRegion(-180,-85.05112878,180,85.05112878,0,4)).size()==341);
   check(collect(new TileRegion(100,-1,90,1,2,2)).size()==8);
   check(collect(new TileRegion(170,-1,-170,1,2,2)).size()==4);

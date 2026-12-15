@@ -173,7 +173,7 @@ for mode in a.modes:
     'map-center-measure-fixed','map-center-measure-saved','map-center-slope-preview',
     'map-center-shortcuts','map-center-information','map-center-open-with','map-center-fast-waypoint',
     'map-main-entry','map-layer-entry','map-center-point-set-form','map-center-point-set-draft',
-    'map-center-point-set-saved')],
+    'map-center-point-set-saved','map-target-height')],
   }
   if mode in actions:
    trace=adb('logcat','-d','-s','RK_MAP_UI:I','*:S',required=False)

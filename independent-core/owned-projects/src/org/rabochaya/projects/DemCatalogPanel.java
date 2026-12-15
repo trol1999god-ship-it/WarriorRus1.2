@@ -134,6 +134,25 @@ final class DemCatalogPanel extends LinearLayout {
   enabled.setOnCheckedChangeListener((button,checked)->DemActivity.setUseHeights(owner,project,checked));
   addView(enabled,new LayoutParams(-1,-2));
 
+  CheckBox automatic=new CheckBox(owner);
+  automatic.setText("Автоматически загружать данные высот");
+  automatic.setTextColor(TEXT);
+  automatic.setTypeface(WorkspaceUi.font(owner));
+  automatic.setMinHeight(dp(44));
+  automatic.setChecked(project>0&&DemActivity.autoHeights(owner,project));
+  automatic.setEnabled(project>0&&!busy);
+  automatic.setOnCheckedChangeListener((button,checked)->DemActivity.setAutoHeights(owner,project,checked));
+  addView(automatic,new LayoutParams(-1,-2));
+
+  Button attribution=new Button(owner);
+  attribution.setAllCaps(false);
+  attribution.setText("Источники данных высот");
+  attribution.setOnClickListener(v->WorkspaceUi.showDialog(owner,new android.app.AlertDialog.Builder(owner)
+    .setTitle("Mapzen Terrain Tiles")
+    .setMessage(TerrainHeights.ATTRIBUTION)
+    .setPositiveButton("Закрыть",null)));
+  addView(attribution,new LayoutParams(-1,-2));
+
   Button manage=new Button(owner);
   manage.setText("Управление DEM");
   manage.setTypeface(WorkspaceUi.font(owner));

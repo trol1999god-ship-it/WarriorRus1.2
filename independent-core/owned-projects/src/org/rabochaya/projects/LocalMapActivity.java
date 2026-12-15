@@ -30,6 +30,7 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
  private Bundle pendingEdit;
  private EditForm activeEdit;
  private CenterLineDraft centerLine;
+ private TerrainHeights terrainHeights;
  private Bundle pendingCenterLine;
  private Bundle pendingCenterPhoto;
  private boolean drawingFromCenter;
@@ -50,7 +51,7 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
   }
  }
  public static void open(Activity parent,long project){Intent i=new Intent(parent,LocalMapActivity.class);i.putExtra("project",project);parent.startActivity(i);}
- protected void onCreate(Bundle state){super.onCreate(state);mapCompass=new MagneticHeading(this,this::displayCompassReading);projectId=getIntent().getLongExtra("project",-1);Object retained=getLastNonConfigurationInstance();if(retained instanceof MarksPresentation)marksPresentation=(MarksPresentation)retained;root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);root.setBackgroundColor(MapHud.BAR);
+ protected void onCreate(Bundle state){super.onCreate(state);terrainHeights=new TerrainHeights(this,this::refreshElevationReadout);mapCompass=new MagneticHeading(this,this::displayCompassReading);projectId=getIntent().getLongExtra("project",-1);Object retained=getLastNonConfigurationInstance();if(retained instanceof MarksPresentation)marksPresentation=(MarksPresentation)retained;root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);root.setBackgroundColor(MapHud.BAR);
   root.addOnLayoutChangeListener((view,left,top,right,bottom,oldLeft,oldTop,oldRight,oldBottom)->{
    if(right-left!=oldRight-oldLeft||bottom-top!=oldBottom-oldTop)layoutMapPanels();
   });
@@ -1538,13 +1539,19 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
   map.setLocalTarget(localTarget,prefs.getBoolean("show_target_line",true),TARGET_COLORS[targetColorIndex(prefs)]);
   targetStatus.setVisibility(localTarget!=null&&prefs.getBoolean("show_target_status",true)?View.VISIBLE:View.GONE);
   double[] viewport=map.viewport();
+  updateElevationSource(MapMath.lat(viewport[1]),MapMath.lon(viewport[0]));
   refreshTargetDistance(MapMath.lat(viewport[1]),MapMath.lon(viewport[0]));
  }
 
  private void refreshTargetDistance(double lat,double lon){
   if(localTarget==null||targetStatus==null||targetStatus.getVisibility()!=View.VISIBLE)return;
+  int mode=DisplayUnits.distanceMode(this);
+  double local=centerElevation(localTarget[0],localTarget[1]);
+  double height=Double.isNaN(local)?onlineElevation(localTarget[1],localTarget[0]):local;
   String text="До цели от центра: "+DisplayUnits.distance(
-      DemProfile.metres(lon,lat,localTarget[0],localTarget[1]),DisplayUnits.distanceMode(this));
+      DemProfile.metres(lon,lat,localTarget[0],localTarget[1]),mode)
+    +"\nВысота цели: "+(Double.isNaN(height)?"—":DisplayUnits.elevation(height,mode)
+      +(Double.isNaN(local)?" · Mapzen":" · HGT"));
   if(!text.contentEquals(targetStatus.getText()))targetStatus.setText(text);
  }
 
@@ -1636,9 +1643,9 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
  }
  private void saveView(){if(map!=null){double[] v=map.viewport();settled(v[0],v[1],v[2]);}}
  public void settled(double x,double y,double zoom){String key="view_"+projectId+"_";getPreferences(0).edit().putString(key+"x",Double.toString(x)).putString(key+"y",Double.toString(y)).putFloat(key+"z",(float)zoom).putFloat(key+"bearing",map==null?0:map.manualBearing()).putFloat(key+"pitch",map==null?0:map.manualPitch()).commit();}
- protected void onResume(){super.onResume();mapForeground=true;syncCompass();if(refreshOnResume&&!busy){refreshOnResume=false;refreshMapOnResume=false;load();}else if(refreshMapOnResume&&!busy){refreshMapOnResume=false;show(true);}if(map!=null)map.suspend(false);}
- protected void onPause(){if(barometer!=null){barometer.dismiss();barometer=null;}mapForeground=false;mapCompass.stop();if(popup!=null)popup.dismiss();saveView();if(map!=null)map.suspend(true);super.onPause();}
- protected void onDestroy(){disposed=true;if(activeEdit!=null)activeEdit.dialog.dismiss();closeDem();if(map!=null)map.close();worker.shutdown();super.onDestroy();}
+ protected void onResume(){super.onResume();mapForeground=true;syncCompass();if(refreshOnResume&&!busy){refreshOnResume=false;refreshMapOnResume=false;load();}else if(refreshMapOnResume&&!busy){refreshMapOnResume=false;show(true);}if(map!=null){map.suspend(false);refreshElevationReadout();}}
+ protected void onPause(){if(barometer!=null){barometer.dismiss();barometer=null;}mapForeground=false;terrainHeights.pause();mapCompass.stop();if(popup!=null)popup.dismiss();saveView();if(map!=null)map.suspend(true);super.onPause();}
+ protected void onDestroy(){disposed=true;terrainHeights.close();if(activeEdit!=null)activeEdit.dialog.dismiss();closeDem();if(map!=null)map.close();worker.shutdown();super.onDestroy();}
  private void chooseMap(){if(map!=null&&map.drawingType()!=null){error("Завершите или отмените рисунок");return;}AlertDialog chooser=new AlertDialog.Builder(this).setTitle("Подложка карты").setItems(new String[]{"Онлайн-карта и кеш","Открыть MBTiles","Показать сохранённый MBTiles","Убрать MBTiles","Импорт GeoTIFF","Импорт Ozi (.map + изображение)","Создать рельеф из DEM"},(d,w)->{if(w==0)onlineSettings();else if(w==1)pick();else if(w==2){OnlineMapSettings.use(this,projectId,false);show(true);}else if(w==3)removeMap();else if(w==4)pickTiff();else if(w==5)pickOzi();else confirmHillshade();}).setNegativeButton("Отмена",null).create();chooser.setOnShowListener(dlg->compositionFont(chooser.getWindow().getDecorView()));chooser.show();}
  private void saveMapArea(){
   if(!canLeave())return;
@@ -2174,7 +2181,29 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
   double ratio=MapScaleView.metresPerPixel(lat,zoom)*dpi/0.0254;
   return String.format(Locale.US,"1 : %,.0f",Math.max(1,ratio)).replace(',', '\u00a0');
  }
+ private void updateElevationSource(double lat,double lon){
+  if(!mapForeground||projectId<=0||!DemActivity.usesHeights(this,projectId))return;
+  double lookupLat=localTarget==null?lat:localTarget[1];
+  double lookupLon=localTarget==null?lon:localTarget[0];
+  if(Double.isNaN(centerElevation(lookupLon,lookupLat))){
+   boolean network=DemActivity.autoHeights(this,projectId)&&OnlineMapSettings.network(this);
+   terrainHeights.request(lookupLat,lookupLon,network);
+  }else terrainHeights.pause();
+ }
+
+ private double onlineElevation(double lat,double lon){
+  return projectId>0&&DemActivity.usesHeights(this,projectId)
+    ?terrainHeights.height(lat,lon):Double.NaN;
+ }
+
+ private void refreshElevationReadout(){
+  if(disposed||map==null)return;
+  double[] view=map.viewport();
+  center(MapMath.lat(view[1]),MapMath.lon(view[0]),view[2]);
+ }
+
  public void center(double lat,double lon,double zoom) {
+  updateElevationSource(lat,lon);
   if(marksPanel!=null)marksPanel.refreshDistances();
   refreshTargetDistance(lat,lon);
   if(zoomSlider!=null&&!draggingZoomSlider)zoomSlider.setProgress((int)Math.round(zoom*10));
@@ -2194,17 +2223,11 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
    }
   }
   String text = CoordinateSettings.panel(this, lat, lon, zoom);
-  if (dem != null) {
-   try {
-    double height = dem.height(lon, lat);
-    text += Double.isNaN(height) ? "\nDEM: нет данных"
-      : "\nDEM: " + DisplayUnits.elevation(height,DisplayUnits.distanceMode(this)) + " · HGT";
-   } catch (IOException e) {
-    text += "\nDEM недоступен";
-   }
-  } else {
-   text += "\nВысота: —";
-  }
+  double local=centerElevation(lon,lat);
+  double height=Double.isNaN(local)?onlineElevation(lat,lon):local;
+  if(Double.isNaN(height))text+=dem==null?"\nВысота: —":"\nDEM: нет данных";
+  else if(Double.isNaN(local))text+="\nВысота: "+DisplayUnits.elevation(height,DisplayUnits.distanceMode(this))+" · Mapzen";
+  else text+="\nDEM: "+DisplayUnits.elevation(height,DisplayUnits.distanceMode(this))+" · HGT";
   if (text.contentEquals(panel.getText())) return;
   panel.setText(text);
   // The initial viewport is calculated during layout, after the panel was measured.
