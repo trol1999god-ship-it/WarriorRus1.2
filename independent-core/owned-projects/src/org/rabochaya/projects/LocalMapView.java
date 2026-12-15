@@ -837,6 +837,7 @@ public final class LocalMapView extends View {
   if(!compassRotationEnabled)setBearing(manualRotationEnabled?manualBearing:0);
  }
  float manualBearing(){return manualBearing;}
+ boolean isManuallyRotated(){return !compassRotationEnabled&&bearing!=0;}
  void setManualRotation(boolean enabled){
   manualRotationEnabled=enabled;
   if(!compassRotationEnabled)setBearing(enabled?manualBearing:0);

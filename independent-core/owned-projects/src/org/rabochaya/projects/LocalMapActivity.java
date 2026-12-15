@@ -167,9 +167,9 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
     tileNotice.setLayoutParams(noticeLayout);
    }
   });
-  mapDock=new MapDock(this,scene,mapNotes,zoomButtons,
+  mapDock=new MapDock(this,scene,mapNotes,zoomButtons,this::orientationMenu,
     dockAction("Меню",this::mainMenu),dockAction("Карты",this::mapsMenu),dockAction("Метки",this::marksMenu),
-    dockAction("Файловый менеджер",this::filesMenu),dockAction("Ориентирование",this::orientationMenu));
+    dockAction("Файловый менеджер",this::filesMenu),dockAction("Ориентирование",this::compassTapped));
   updateMapInputLock();
   applyMapAppearance();
   applyMapOnly();
@@ -1403,7 +1403,15 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
   barometer=new BarometerDialog(this);
   barometer.show();
  }
- private void orientationMenu(){menu("Ориентирование",item("Компас",this::openCompass),
+ private void compassTapped(){
+  if(!map.isManuallyRotated()){orientationMenu();return;}
+  if(!canMoveMap())return;
+  map.restoreManualBearing(0);
+  saveView();
+ }
+ private void orientationMenu(){
+  if(busy)return;
+  menu("Ориентирование",item("Компас",this::openCompass),
     WorkspaceUi.Item.toggle("Показать компас",getPreferences(0).getBoolean("show_map_compass",false),this::toggleMapCompass),
     WorkspaceUi.Item.toggle("Вращать карту по компасу",getPreferences(0).getBoolean("rotate_map_compass",false),this::toggleCompassRotation),
     WorkspaceUi.Item.toggle("Поворот карты жестом",getPreferences(0).getBoolean("rotate_map_touch",true),this::toggleTouchRotation),

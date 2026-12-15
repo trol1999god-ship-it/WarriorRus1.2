@@ -1388,6 +1388,33 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
    double[] center=(double[])call(surface,"viewport",new Class[]{});
    check(Math.abs(center[0]-.5)<1e-7&&Math.abs(center[1]-.5)<1e-7&&Math.abs(center[2]-8)<1e-7,
       "two-finger twist around the centre preserves map centre and scale");
+   AccessibilityNodeInfo compass=findDescription(getUiAutomation().getRootInActiveWindow(),"Ориентирование");
+   check(compass!=null,"bottom compass button is available after a twist");
+   android.graphics.Rect compassBounds=new android.graphics.Rect();
+   compass.getBoundsInScreen(compassBounds);
+   float compassX=compassBounds.exactCenterX(),compassY=compassBounds.exactCenterY();
+   long press=android.os.SystemClock.uptimeMillis();
+   sendPointerSync(android.view.MotionEvent.obtain(press,press,0,compassX,compassY,0));
+   Thread.sleep(android.view.ViewConfiguration.getLongPressTimeout()+200);
+   sendPointerSync(android.view.MotionEvent.obtain(press,android.os.SystemClock.uptimeMillis(),1,compassX,compassY,0));
+   waitText("Поворот карты жестом");
+   Field bearing=surface.getClass().getDeclaredField("bearing");
+   bearing.setAccessible(true);
+   check(Math.abs(bearing.getFloat(surface)-270)<.01,"holding the compass opens orientation and preserves the visible angle");
+   mapEvidence("compass-button-menu","after","Ориентирование","long press preserves the manual bearing");
+   sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK);
+   stableMainMap();
+   press=android.os.SystemClock.uptimeMillis();
+   sendPointerSync(android.view.MotionEvent.obtain(press,press,0,compassX,compassY,0));
+   sendPointerSync(android.view.MotionEvent.obtain(press,android.os.SystemClock.uptimeMillis(),1,compassX,compassY,0));
+   waitForIdleSync();
+   check(bearing.getFloat(surface)==0&&prefs.getFloat("view_"+id+"_bearing",Float.NaN)==0,
+       "a short tap resets both the visible and saved manual bearing to north");
+   check(!visibleText("Поворот карты жестом")&&Arrays.equals(center,(double[])call(surface,"viewport",new Class[]{})),
+       "a short tap on a rotated map does not open a menu or move the map centre and scale");
+   mapEvidence("compass-button-north","after","Ориентирование","short tap resets the map to north");
+   clickDescription("Ориентирование");waitText("Поворот карты жестом");
+   sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK);stableMainMap();
    clickDescription("Меню");click("Опции");click("Управление масштабом");click("Масштабирование жестом");
    setViewport(.5,.5,8);
    runOnMainSync(()->{

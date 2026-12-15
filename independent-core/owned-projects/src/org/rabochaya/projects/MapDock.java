@@ -23,7 +23,8 @@ final class MapDock extends LinearLayout {
  private View layerPanel;
  private boolean expanded,layerToolsExpanded,measurementOpen;
 
- MapDock(Activity activity, FrameLayout scene, View mapNotes, View zoom, WorkspaceUi.Item... actions) {
+ MapDock(Activity activity, FrameLayout scene, View mapNotes, View zoom, Runnable compassMenu,
+     WorkspaceUi.Item... actions) {
   super(activity);
   this.scene = scene;
   this.mapNotes = mapNotes;
@@ -43,6 +44,10 @@ final class MapDock extends LinearLayout {
    WorkspaceUi.Item item = actions[i];
    ImageButton button = MapHud.button(activity, GLYPHS[i], item.title, item.action);
    if("menu".equals(GLYPHS[i]))menuButton=button;
+   if("compass".equals(GLYPHS[i]))button.setOnLongClickListener(view->{
+    compassMenu.run();
+    return true;
+   });
    MapHud.insetButton(activity, button, 3, 13);
    tools.addView(button, new LayoutParams(touch, -1));
   }
