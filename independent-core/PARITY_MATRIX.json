@@ -1699,7 +1699,7 @@
       "screen": "Импорт и экспорт",
       "function": "KML/KMZ, GPX, GeoJSON и обмен по явному действию",
       "reference_behavior": "Полный список и устройства импорта эталона не подтверждены.",
-      "current_behavior": "Проверены экспорт и импорт KMZ со сверкой данных, SVG и фото. Ранее проверены GPX и GeoJSON.",
+      "current_behavior": "Проверены экспорт и импорт KMZ со сверкой данных, SVG и фото. Ранее проверены GPX и GeoJSON. Добавлено чтение LDK v1 в общий импорт и проводник. Декодер проверен локально на пяти типах записей. Проводник сохраняет открытый архив в KML или KMZ по явной команде.",
       "evidence_source": [
         "CODEX_NEXT.md; clipboardreopen; архив проверки форматов",
         "markerlifecyclereopen",
@@ -1707,7 +1707,7 @@
         "https://github.com/trol1999god-ship-it/WarriorRus1.2/actions/runs/44917814738"
       ],
       "visual_difference": "Парного снимка нет.",
-      "functional_difference": "Импорт во внешние навигаторы и все состояния SAF остаются открыты.",
+      "functional_difference": "Открыты запись LDK, сохранение выбранного из панели меток, полная передача стилей и вложений LDK, полный список форматов эталона, импорт во внешние навигаторы и все состояния SAF. На чистом Android 33 v26.1 показал диалог проверки целостности при запуске.",
       "priority": "P1",
       "status": "DYNAMIC_VERIFIED",
       "fixing_commit": null,

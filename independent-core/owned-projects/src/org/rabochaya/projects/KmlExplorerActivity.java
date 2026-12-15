@@ -66,6 +66,12 @@ public final class KmlExplorerActivity extends Activity {
      filePicker=callback;
      Intent intent=params.createIntent().setAction(Intent.ACTION_OPEN_DOCUMENT)
        .addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_LOCAL_ONLY,true);
+     for(String type:params.getAcceptTypes()){
+      if(type!=null&&type.contains(".ldk")){
+       intent.setType("*/*").removeExtra(Intent.EXTRA_MIME_TYPES);
+       break;
+      }
+     }
      try{startActivityForResult(intent,OPEN);}
      catch(ActivityNotFoundException failure){deliverFiles(null);}
      return true;
@@ -140,10 +146,40 @@ public final class KmlExplorerActivity extends Activity {
  }
 
  public final class DocumentBridge {
+  private ByteArrayOutputStream ldk;
   private File staged;
   private OutputStream output;
   private String title,mime;
   private boolean choosing,disposed;
+
+  @JavascriptInterface public synchronized boolean beginLdk(int size){
+   if(disposed||size<=0||size>ObjectExchange.LIMIT)return false;
+   ldk=new ByteArrayOutputStream(size);
+   return true;
+  }
+
+  @JavascriptInterface public synchronized boolean appendLdk(String encoded){
+   if(ldk==null||encoded==null||encoded.length()>65536)return false;
+   try{
+    byte[] chunk=Base64.decode(encoded,Base64.DEFAULT);
+    if(chunk.length>ObjectExchange.LIMIT-ldk.size())return false;
+    ldk.write(chunk,0,chunk.length);
+    return true;
+   }catch(IllegalArgumentException failure){return false;}
+  }
+
+  @JavascriptInterface public synchronized String finishLdk(){
+   if(ldk==null)return "";
+   byte[] bytes=ldk.toByteArray();
+   ldk=null;
+   if(!LdkArchive.matches(bytes))return "";
+   try{
+    KmlProject project=ObjectExchange.read(new ByteArrayInputStream(bytes),false);
+    return new String(project.xml(),java.nio.charset.StandardCharsets.UTF_8);
+   }catch(IOException failure){return "!"+failure.getMessage();}
+  }
+
+  @JavascriptInterface public synchronized void abortLdk(){ldk=null;}
 
   @JavascriptInterface public synchronized boolean begin(String name,String type){
    if(disposed||staged!=null||name==null||name.length()>240||name.indexOf('/')>=0||name.indexOf('\\')>=0
@@ -205,7 +241,7 @@ public final class KmlExplorerActivity extends Activity {
    });
   }
 
-  synchronized void cancel(){disposed=true;clear();}
+  synchronized void cancel(){disposed=true;abortLdk();clear();}
 
   private synchronized void clear(){
    if(output!=null){try{output.close();}catch(IOException ignored){}output=null;}

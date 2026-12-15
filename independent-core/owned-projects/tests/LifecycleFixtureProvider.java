@@ -24,6 +24,7 @@ public final class LifecycleFixtureProvider extends ContentProvider {
  static final Uri TEXT = uri("lifecycle-note.txt");
  static final Uri KML = uri("lifecycle-explorer.kml");
  static final Uri KMZ = uri("lifecycle-export.kmz");
+ static final Uri LDK = uri("lifecycle-groups.ldk");
  static final Uri TILES = uri("device-map.mbtiles");
  static final Uri TIFF = uri("device-map.tif");
  static final Uri OZI = uri("device-map.map");
@@ -46,7 +47,7 @@ public final class LifecycleFixtureProvider extends ContentProvider {
   if(TEXT.equals(uri))return "text/plain";
   if(KML.equals(uri))return "application/vnd.google-earth.kml+xml";
   if(KMZ.equals(uri))return "application/vnd.google-earth.kmz";
-  if(TILES.equals(uri)||INVALID_MAP.equals(uri)||OZI.equals(uri))return "application/octet-stream";
+  if(LDK.equals(uri)||TILES.equals(uri)||INVALID_MAP.equals(uri)||OZI.equals(uri))return "application/octet-stream";
   if(TIFF.equals(uri))return "image/tiff";
   if(OZI_IMAGE.equals(uri))return "image/png";
   if(TILE_ARCHIVE.equals(uri))return "application/zip";
@@ -72,6 +73,8 @@ public final class LifecycleFixtureProvider extends ContentProvider {
     }else if(SVG.equals(uri)){
      out.write(("<svg xmlns='http://www.w3.org/2000/svg' width='24' height='24'>"
        +"<circle cx='12' cy='12' r='10' fill='#2166a9'/></svg>").getBytes(StandardCharsets.UTF_8));
+    }else if(LDK.equals(uri)){
+     out.write(ldk());
     }else if(TEXT.equals(uri)){
      out.write(TEXT_CONTENT.getBytes(StandardCharsets.UTF_8));
     }else{
@@ -84,6 +87,47 @@ public final class LifecycleFixtureProvider extends ContentProvider {
    }
    return ParcelFileDescriptor.open(file,ParcelFileDescriptor.MODE_READ_ONLY);
   }catch(IOException e){throw new FileNotFoundException(e.getMessage());}
+ }
+
+ private static byte[] ldk(){
+  java.nio.ByteBuffer archive=java.nio.ByteBuffer.allocate(1024);
+  archive.putInt(0x4c444b3a).putInt(1).putLong(48);
+  archive.position(48);
+  ldkNode(archive,0,1,1);
+  archive.putLong(108).putInt(1);
+  int rootPoint=archive.position();
+  archive.putLong(0).putInt(2);
+  ldkNode(archive,156,0,1);
+  int groupPoint=archive.position();
+  archive.putLong(0).putInt(3);
+  ldkRecord(archive,ldkMetadata("QA_LDK_GROUP"));
+  archive.putLong(groupPoint,archive.position());
+  ldkRecord(archive,ldkPoint("QA_LDK_INSIDE",1,2));
+  archive.putLong(rootPoint,archive.position());
+  ldkRecord(archive,ldkPoint("QA_LDK_OUTSIDE",3,4));
+  return java.util.Arrays.copyOf(archive.array(),archive.position());
+ }
+
+ private static void ldkNode(java.nio.ByteBuffer archive,long metadata,int groups,int objects){
+  archive.putInt(0x15555).putInt(0).putLong(metadata).putLong(0);
+  archive.putInt(0x45555).putInt(groups).putInt(objects);
+ }
+
+ private static void ldkRecord(java.nio.ByteBuffer archive,byte[] record){
+  archive.putInt(0x105555).putInt(0).putLong(record.length).putLong(record.length).putLong(0).put(record);
+ }
+
+ private static byte[] ldkMetadata(String name){
+  byte[] value=name.getBytes(StandardCharsets.UTF_8);
+  return java.nio.ByteBuffer.allocate(24+value.length).putInt(1).putInt(4).putInt(0x6e616d65)
+    .putInt(value.length).put(value).putInt(1).putInt(-1).array();
+ }
+
+ private static byte[] ldkPoint(String name,int lon,int lat){
+  byte[] metadata=ldkMetadata(name);
+  return java.nio.ByteBuffer.allocate(35+metadata.length).put((byte)'e').putInt(0x50500a01).putInt(0)
+    .put(metadata).putInt(22).putInt(lon*10000000).putInt(lat*10000000)
+    .put((byte)'e').putInt(123450).put((byte)'t').putLong(1704067200000L).array();
  }
 
  private String name(Uri uri) {

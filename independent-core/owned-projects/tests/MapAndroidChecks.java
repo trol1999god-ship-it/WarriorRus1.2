@@ -2634,6 +2634,7 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
    }finally{removeMonitor(kmlReader);}
    checkExplorerCreationDates(web,store,project);
    checkExplorerPanes(web,host);
+   checkExplorerLdk(web,open,save);
    sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK);
    activity=owner;
    stableMainMap();
@@ -2732,6 +2733,38 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
   explorerJs(web,"(()=>{const dates=document.querySelectorAll('article:first-child .advanced input[type=date]');"+
     "dates[0].value='"+from+"';dates[1].value='"+to+"';"+
     "for(const date of dates)date.dispatchEvent(new Event('input',{bubbles:true}));return true})()");
+ }
+
+ private void checkExplorerLdk(android.webkit.WebView web,IntentFilter open,IntentFilter save)throws Exception{
+  ActivityMonitor reader=addMonitor(open,new ActivityResult(Activity.RESULT_OK,
+    new Intent().setData(LifecycleFixtureProvider.LDK)),true);
+  try{
+   tapExplorer(web,"document.querySelectorAll('article')[1].querySelector('.tools button')");
+   awaitExplorer(web,"panels[1].file==='lifecycle-groups.ldk'");
+   check(reader.getHits()==1,"LDK is selectable with the Android document picker");
+  }finally{removeMonitor(reader);}
+  check("true".equals(explorerJs(web,"panels[1].root.querySelector('Folder Placemark name').textContent==='QA_LDK_INSIDE'"
+    +" && panels[1].root.querySelector('Folder > name').textContent==='QA_LDK_GROUP'"
+    +" && Array.from(panels[1].root.children).some(n=>n.localName==='Placemark' && n.textContent.includes('QA_LDK_OUTSIDE'))")),
+    "LDK folder and independent point are kept in the same document");
+  Uri destination=LifecycleFixtureProvider.KMZ;
+  ActivityMonitor writer=addMonitor(save,new ActivityResult(Activity.RESULT_OK,new Intent().setData(destination)),true);
+  try{
+   explorerJs(web,"window.qaLdkDone=false;save(1,'KMZ').then(()=>{window.qaLdkDone=true});true");
+   awaitExplorer(web,"window.qaLdkDone===true && document.querySelector('.status').textContent.includes('Сохранён файл')");
+   check(writer.getHits()==1,"exporting the complete LDK document to KMZ requires a save action");
+  }finally{removeMonitor(writer);}
+  try(InputStream input=getTargetContext().getContentResolver().openInputStream(destination)){
+   Object roundtrip=codec.getMethod("read",InputStream.class,boolean.class).invoke(null,input,true);
+   org.w3c.dom.Element root=(org.w3c.dom.Element)codec.getMethod("root").invoke(roundtrip);
+   check(root.getElementsByTagNameNS("*","Folder").getLength()==1
+     &&root.getElementsByTagNameNS("*","Placemark").getLength()==2,
+     "KMZ retains the imported LDK hierarchy");
+   String contents=root.getTextContent();
+   check(contents.contains("1.0,2.0,123.45")&&contents.contains("3.0,4.0,123.45")
+     &&contents.contains("2024-01-01T00:00:00.000Z"),"KMZ retains LDK coordinates, altitude and date");
+  }
+  mapEvidence("kml-explorer-ldk","after","Открыть… → KMZ","synthetic LDK folder and independent point saved together");
  }
 
  private void checkExplorerPanes(android.webkit.WebView web,Activity host)throws Exception{
