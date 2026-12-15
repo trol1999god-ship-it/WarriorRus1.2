@@ -3433,9 +3433,14 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
   clickDescription("Информация");waitText("Склонен.");waitText("Высота");
   mapEvidence("map-center-information","after","Информация","local coordinate and magnetic data");
   click("Копировать");clickDescription("Geo URI");
-  ClipboardManager clipboard=(ClipboardManager)getTargetContext().getSystemService(Context.CLIPBOARD_SERVICE);
-  String copied=clipboard.getPrimaryClip().getItemAt(0).getText().toString();
-  check(copied.startsWith("geo:")&&copied.endsWith("?z=14"),"copy uses the reticle position and current zoom");
+  String[] copied={null};
+  runOnMainSync(()->{
+   ClipboardManager clipboard=(ClipboardManager)activity.getSystemService(Context.CLIPBOARD_SERVICE);
+   android.content.ClipData clip=clipboard.getPrimaryClip();
+   if(clip!=null)copied[0]=clip.getItemAt(0).getText().toString();
+  });
+  check(copied[0]!=null&&copied[0].startsWith("geo:")&&copied[0].endsWith("?z=14"),
+    "copy uses the reticle position and current zoom");
   click("Закрыть");surface=stableMainMap();
   check(Arrays.equals(viewport,(double[])call(surface,"viewport",new Class[]{})),"coordinate information preserves viewport");
 
@@ -3467,9 +3472,9 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
   List<?> afterFast=(List<?>)call(withFastPoint,"features",new Class[]{boolean.class},false);
   boolean atReticle=false;
   for(Object item:afterFast){
+   if(!"Путевая точка".equals(item.getClass().getField("name").get(item)))continue;
    org.w3c.dom.Element node=(org.w3c.dom.Element)item.getClass().getField("element").get(item);
    org.w3c.dom.Element geometry=directElement(node,"Point");
-   if(geometry==null)continue;
    String[] values=directElement(geometry,"coordinates").getTextContent().split(",");
    double lon=(Double)staticCall("MapMath","lon",new Class[]{double.class},viewport[0]);
    double lat=(Double)staticCall("MapMath","lat",new Class[]{double.class},viewport[1]);
@@ -3489,6 +3494,7 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
   try(OutputStream out=context.getContentResolver().openOutputStream(output)){
    check(out!=null&&sample.compress(Bitmap.CompressFormat.JPEG,90,out),"camera output URI accepts JPEG data");
   }finally{sample.recycle();}
+  byte[] cameraHash=hash(removed);
   Bundle cameraResult=new Bundle();
   cameraResult.putString("name",name);
   cameraResult.putDouble("lon",3);
@@ -3509,7 +3515,10 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
   org.w3c.dom.Element element=(org.w3c.dom.Element)photo.getClass().getField("element").get(photo);
   check(directElement(directElement(element,"Point"),"coordinates").getTextContent().equals("3.0,4.0,0.0"),
     "photo waypoint uses coordinates saved at camera entry");
-  check(assets(saved).size()==1,"photo and waypoint are saved together");
+  Map<String,byte[]> savedAssets=assets(saved);
+  check(savedAssets.size()==1&&Arrays.equals(cameraHash,
+    MessageDigest.getInstance("SHA-256").digest(savedAssets.values().iterator().next())),
+    "photo and waypoint are saved together with the original JPEG bytes");
   check(!removed.exists(),"the temporary output is removed after photo save");
  }
  void mapFavorites()throws Exception{
