@@ -55,7 +55,20 @@
         "evidence": "VERIFIED_APK_RESOURCES_AND_HANDLER_TRACE_WITH_RECORDING_040109",
         "labels_in_order": ["Быстрая путевая точка", "Фототочка", "Информация", "Открыть с помощью"],
         "reference_frame_pair": "OPEN",
-        "targeted_qa": "maptargetmenu: pending"
+        "targeted_qa": {
+          "source_sha": "021dbc387575bb6fe295eaa228fa3a780e6502c9",
+          "ci": "https://github.com/trol1999god-ship-it/WarriorRus1.2/actions/runs/49447608519",
+          "scenario": "maptargetmenu",
+          "api23_assertions": 131,
+          "api23_window_px": "320×640",
+          "api23_artifact": 16836467551,
+          "api35_assertions": 131,
+          "api35_window_px": "900×720",
+          "api35_artifact": 16837452525,
+          "api35_attempt": 2,
+          "qa_apk_artifact": 16837452049,
+          "qa_apk_sha256": "485aedf55cd9d7d38afec4e8aa2073d7d705df7997fcaeb7b5c7441f193dbc37"
+        }
       },
       "reference_behavior_open": [
         "Вложенные варианты команд правых кнопок и кнопки заголовка построения",
@@ -1143,6 +1156,18 @@
       "run": "https://github.com/trol1999god-ship-it/WarriorRus1.2/actions/runs/45901732636",
       "scenario": "mapcompass",
       "passed_api": [23, 35]
+    },
+    "compass_button_gestures": {
+      "code_commit": "38f44b90a4f4ac217bcc650589671c958f2a03c5",
+      "reference_evidence": "USER_DESCRIPTION_AND_VERIFIED_APK_HANDLER_TRACE",
+      "run": "https://github.com/trol1999god-ship-it/WarriorRus1.2/actions/runs/49447382142",
+      "scenarios": ["maptwist", "mapcompass"],
+      "qa_result": {
+        "23": {"window_px": "320×640", "maptwist": 39, "mapcompass": 20, "artifact": 16835807295},
+        "35": {"window_px": "900×720", "maptwist": 39, "mapcompass": 20, "artifact": 16835704500}
+      },
+      "reference_frame_pair": "OPEN",
+      "open": ["Пара кадров значка при ручном повороте", "Анимация возврата", "Физический Fold5"]
     },
     "reference_barometer": {
       "code_commit": "718ef9d",
