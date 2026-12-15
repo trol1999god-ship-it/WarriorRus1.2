@@ -59,13 +59,12 @@ final class TerrainHeights {
  void request(double lat,double lon,boolean network){
   if(closed)return;
   if(Double.isNaN(lat)||Double.isNaN(lon)||Math.abs(lat)>MAX_LATITUDE||Math.abs(lon)>180){
-   pause();
+   clearRequest();
    return;
   }
   Request next=new Request(tileIndex(MapMath.x(lon)),tileIndex(MapMath.y(lat)),network);
   if(next.matches(wanted))return;
   wanted=next;
-  if(active!=null&&!next.matches(active))cancelActive();
   main.removeCallbacks(start);
   if(!next.sameTile(loaded)&&!next.matches(failed))main.postDelayed(start,DEBOUNCE_MS);
  }
@@ -126,10 +125,14 @@ final class TerrainHeights {
   return Math.min(extent-1,Math.max(0,(int)Math.floor((world*(1<<ZOOM)-tile)*extent)));
  }
 
- void pause(){
+ void clearRequest(){
   wanted=null;
   failed=null;
   main.removeCallbacks(start);
+ }
+
+ void pause(){
+  clearRequest();
   cancelActive();
  }
 

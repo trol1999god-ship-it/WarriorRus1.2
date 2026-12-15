@@ -2188,7 +2188,7 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
   if(Double.isNaN(centerElevation(lookupLon,lookupLat))){
    boolean network=DemActivity.autoHeights(this,projectId)&&OnlineMapSettings.network(this);
    terrainHeights.request(lookupLat,lookupLon,network);
-  }else terrainHeights.pause();
+  }else terrainHeights.clearRequest();
  }
 
  private double onlineElevation(double lat,double lon){

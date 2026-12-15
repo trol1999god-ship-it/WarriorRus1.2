@@ -117,6 +117,7 @@ public final class LocalMapView extends View {
  };
  private final Set<String> missing=new HashSet<>();
  private final LinkedHashMap<String,TileRequest> visibleRequests=new LinkedHashMap<>();
+ private final LinkedHashMap<String,TileRequest> queuedDownloads=new LinkedHashMap<>();
  private TileRequest activeTile;
  private final float[] tileCorners=new float[8];private OfflineTiles tiles;private BundledTiles bundled;private volatile OnlineTiles[] online;private final TileSource onlineSource;private final boolean useNetwork;private volatile boolean paused;private volatile boolean disposed;
  private volatile RasterLayer[] compositionLayers;
@@ -220,17 +221,32 @@ public final class LocalMapView extends View {
 
  private void syncTileRequests(){
   if(disposed||paused)return;
-  if(activeTile!=null){
-   TileRequest visible=visibleRequests.get(activeTile.key);
-   if(!activeTile.cancelled&&(visible==null||visible.network!=activeTile.network))activeTile.cancel();
-   return;
+  for(TileRequest visible:visibleRequests.values()){
+   if(visible.network&&!missing.contains(visible.failureKey())&&(activeTile==null||!activeTile.key.equals(visible.key)))
+    queuedDownloads.put(visible.key,visible);
   }
-  for(TileRequest next:visibleRequests.values()){
-   if(missing.contains(next.failureKey()))continue;
+  if(activeTile!=null)return;
+  TileRequest next=nextTile();
+  if(next!=null){
    activeTile=next;
    worker.execute(()->loadTile(next));
-   break;
   }
+ }
+
+ private TileRequest nextTile(){
+  for(TileRequest visible:visibleRequests.values()){
+   TileRequest queued=queuedDownloads.remove(visible.key);
+   TileRequest next=queued==null?visible:queued;
+   if(!missing.contains(next.failureKey()))return next;
+   if(!missing.contains(visible.failureKey()))return visible;
+  }
+  Iterator<TileRequest> queued=queuedDownloads.values().iterator();
+  while(queued.hasNext()){
+   TileRequest next=queued.next();
+   queued.remove();
+   if(!missing.contains(next.failureKey()))return next;
+  }
+  return null;
  }
 
  private void loadTile(TileRequest job){
@@ -261,13 +277,18 @@ public final class LocalMapView extends View {
    activeTile=null;
    if(disposed||job.cancelled){
     if(result!=null)result.bitmap.recycle();
+    if(!disposed&&job.network)
+     queuedDownloads.put(job.key,new TileRequest(job.key,job.z,job.x,job.y,job.group,job.storage,true));
    }else if(!paused){
-    if(result!=null)cache.put(job.key,result);
-    else{
+    boolean visible=visibleRequests.containsKey(job.key);
+    if(result!=null){
+     if(visible)cache.put(job.key,result);
+     else result.bitmap.recycle();
+    }else{
      if(missing.size()>512)missing.clear();
      missing.add(job.failureKey());
     }
-    if(message!=null)listener.tileError(message);
+    if(visible&&message!=null)listener.tileError(message);
    }
    if(!disposed&&!paused)invalidate();
   });
@@ -1134,5 +1155,5 @@ public final class LocalMapView extends View {
    invalidate();
   }
  }
- public void close(){if(disposed)return;disposed=true;cancelPendingTap();if(activeTile!=null)activeTile.cancel();RasterLayer[] stack=compositionLayers;if(stack!=null)for(RasterLayer layer:stack)layer.cancel();OnlineTiles[] sources=online;if(sources!=null)for(OnlineTiles source:sources)source.cancel();worker.execute(new Runnable(){public void run(){if(compositionLayers!=null)for(RasterLayer layer:compositionLayers)layer.close();if(tiles!=null)tiles.close();if(online!=null)for(OnlineTiles source:online)source.close();}});worker.shutdown();cache.evictAll();for(Bitmap bitmap:symbolBitmaps.values())bitmap.recycle();symbolBitmaps.clear();symbolImages.clear();}
+ public void close(){if(disposed)return;disposed=true;cancelPendingTap();queuedDownloads.clear();if(activeTile!=null)activeTile.cancel();RasterLayer[] stack=compositionLayers;if(stack!=null)for(RasterLayer layer:stack)layer.cancel();OnlineTiles[] sources=online;if(sources!=null)for(OnlineTiles source:sources)source.cancel();worker.execute(new Runnable(){public void run(){if(compositionLayers!=null)for(RasterLayer layer:compositionLayers)layer.close();if(tiles!=null)tiles.close();if(online!=null)for(OnlineTiles source:online)source.close();}});worker.shutdown();cache.evictAll();for(Bitmap bitmap:symbolBitmaps.values())bitmap.recycle();symbolBitmaps.clear();symbolImages.clear();}
 }

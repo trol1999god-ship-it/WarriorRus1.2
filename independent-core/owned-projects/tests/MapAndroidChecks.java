@@ -3444,27 +3444,29 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
    while(tileRequests("/viewport-only/").isEmpty()&&android.os.SystemClock.uptimeMillis()<deadline)Thread.sleep(25);
    List<String> first=tileRequests("/viewport-only/");
    check(first.size()==1,"only the active raster request has started");
+   double[] oldView=(double[])call(surface,"viewport",new Class[]{});
+   Set<String> previous=visibleRasterUrls(surface,oldView[0],oldView[1],(int)Math.floor(oldView[2]));
+   check(previous.size()>1&&previous.contains(first.get(0)),"the old view has an active tile and tiles waiting for download");
    setViewport(.74,.40,6);
    fixtureDelay=0;
-   double worldSize=256.0*(1<<6);
-   int n=1<<6;
-   int x0=(int)Math.floor((.74-surface.getWidth()/2.0/worldSize)*n);
-   int x1=(int)Math.ceil((.74+surface.getWidth()/2.0/worldSize)*n)-1;
-   int y0=(int)Math.floor((.40-surface.getHeight()/2.0/worldSize)*n);
-   int y1=(int)Math.ceil((.40+surface.getHeight()/2.0/worldSize)*n)-1;
-   Set<String> visible=new HashSet<>();
-   for(int y=y0;y<=y1;y++)for(int x=x0;x<=x1;x++)
-    visible.add("https://tiles.example.org/viewport-only/6/"+x+"/"+y+".png");
+   Set<String> visible=visibleRasterUrls(surface,.74,.40,6);
+   Set<String> expected=new HashSet<>(previous);
+   expected.addAll(visible);
    deadline=android.os.SystemClock.uptimeMillis()+15000;
-   while(!tileRequests("/viewport-only/").containsAll(visible)&&android.os.SystemClock.uptimeMillis()<deadline)
+   while(!tileRequests("/viewport-only/").containsAll(expected)&&android.os.SystemClock.uptimeMillis()<deadline)
     Thread.sleep(25);
    List<String> requestsAfterPan=tileRequests("/viewport-only/");
-   check(requestsAfterPan.size()==visible.size()+1&&
-     new HashSet<>(requestsAfterPan.subList(1,requestsAfterPan.size())).equals(visible),
-     "after a pan and zoom only the intersecting tiles at the new level are requested");
-   int finalCount=requestsAfterPan.size();
-   Thread.sleep(300);
-   check(tileRequests("/viewport-only/").size()==finalCount,"the raster queue stops after the current viewport is filled");
+   check(requestsAfterPan.size()==expected.size()&&new HashSet<>(requestsAfterPan).equals(expected),
+     "all requests belong to visible tiles in either the old or the new viewport and use their displayed levels");
+   check(new HashSet<>(requestsAfterPan.subList(1,1+visible.size())).equals(visible),
+     "the new viewport has priority over old queued tiles once the in-flight request ends");
+   Object cache=onlineCache(source);
+   try{
+    long cacheDeadline=android.os.SystemClock.uptimeMillis()+5000;
+    while(!containsRasterTiles(cache,expected)&&android.os.SystemClock.uptimeMillis()<cacheDeadline)Thread.sleep(25);
+    check(containsRasterTiles(cache,expected),"both viewports are cached, including the tile in flight at the moment of panning");
+   }finally{call(cache,"close",new Class[]{});}
+   check(tileRequests("/viewport-only/").size()==expected.size(),"the queue does not request unseen tiles");
    waitText("Высота: 470.5 м");
    tapLocal(surface.getWidth()/2f,surface.getHeight()/2f);click("Задать цель");
    waitText("Высота цели: 470.5 м");
@@ -3488,6 +3490,27 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
    if(id>0)call(store,"remove",new Class[]{long.class},id);
    call(store,"close",new Class[]{});
   }
+ }
+
+ private Set<String> visibleRasterUrls(android.view.View surface,double cx,double cy,int z){
+  int n=1<<z;
+  double worldSize=256.0*n;
+  double halfWidth=surface.getWidth()/2.0/worldSize,halfHeight=surface.getHeight()/2.0/worldSize;
+  int x0=(int)Math.floor((cx-halfWidth)*n),x1=(int)Math.ceil((cx+halfWidth)*n)-1;
+  int y0=Math.max(0,(int)Math.floor((cy-halfHeight)*n)),y1=Math.min(n-1,(int)Math.ceil((cy+halfHeight)*n)-1);
+  Set<String> visible=new HashSet<>();
+  for(int y=y0;y<=y1;y++)for(int x=x0;x<=x1;x++)
+   visible.add("https://tiles.example.org/viewport-only/"+z+"/"+((x%n+n)%n)+"/"+y+".png");
+  return visible;
+ }
+
+ private boolean containsRasterTiles(Object cache,Set<String> urls)throws Exception{
+  for(String url:urls){
+   String[] key=url.substring(url.indexOf("/viewport-only/")+"/viewport-only/".length(),url.length()-4).split("/");
+   if(!(Boolean)call(cache,"contains",new Class[]{int.class,int.class,int.class},
+     Integer.parseInt(key[0]),Integer.parseInt(key[1]),Integer.parseInt(key[2])))return false;
+  }
+  return true;
  }
 
  private List<String> tileRequests(String path){
