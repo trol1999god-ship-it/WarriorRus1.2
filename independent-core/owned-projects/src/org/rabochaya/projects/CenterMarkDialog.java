@@ -16,7 +16,7 @@ import android.widget.TextView;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Entry form for a waypoint or for the route drawing mode. */
+/** Entry form shared by the mark creation commands. */
 final class CenterMarkDialog {
  interface Confirm { void accept(AlertDialog dialog,CenterMark mark); }
 
@@ -25,11 +25,13 @@ final class CenterMarkDialog {
 
  CenterMarkDialog(Activity owner){this.owner=owner;}
 
+ void showWaypointName(Confirm confirm){show(CenterMark.Kind.POINT,null,confirm);}
+
  void show(CenterMark.Kind kind,List<ObjectTree.Row> rows,Confirm confirm){
   List<ObjectTree.Row> folders=new ArrayList<>();
   List<String> names=new ArrayList<>();
   names.add(CenterMark.UNSORTED);
-  for(ObjectTree.Row row:rows)if(row.folder){
+  if(rows!=null)for(ObjectTree.Row row:rows)if(row.folder){
    folders.add(row);
    StringBuilder title=new StringBuilder();
    for(int depth=0;depth<row.depth;depth++)title.append("  ");
@@ -70,7 +72,7 @@ final class CenterMarkDialog {
     return choice;
    }
   });
-  fields.addView(destination,new LinearLayout.LayoutParams(-1,dp(48)));
+  if(rows!=null)fields.addView(destination,new LinearLayout.LayoutParams(-1,dp(48)));
   ScrollView scroll=new ScrollView(owner);
   scroll.addView(fields);
   AlertDialog dialog=WorkspaceUi.recordedSettingsDialog(owner,WorkspaceUi.recordedSettingsBuilder(owner)
@@ -83,7 +85,7 @@ final class CenterMarkDialog {
   dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
    String entered=name.getText().toString().trim();
    if(entered.length()>1000){name.setError("Название: до 1000 символов");return;}
-   int selection=destination.getSelectedItemPosition();
+   int selection=rows==null?0:destination.getSelectedItemPosition();
    ObjectTree.Row folder=selection>0?folders.get(selection-1):null;
    confirm.accept(dialog,new CenterMark(kind,entered.isEmpty()?kind.label:entered,
      folder==null?"":folder.key,folder==null?null:ObjectTree.nodeToken(folder.element)));

@@ -6,10 +6,12 @@ import android.os.Bundle;
 final class CenterMark {
  static final String MEASUREMENT="rk-measurement";
  static final String SLOPE="rk-slope";
+ static final String POINT_SET="rk-waypoint-set";
  static final String UNSORTED="Unsorted placemarks";
 
  enum Kind {
   POINT("Путевая точка","Point","center_new_mark",0),
+  SET("Набор точек","Folder","mark_set",0),
   ROUTE("Маршрут","LineString","mark_line",0xff325caa),
   MEASURE("Измерение","LineString","center_measure",0xffdb748a),
   SLOPE("Уклон","LineString","center_slope",0xfff2f2f2);
@@ -21,11 +23,44 @@ final class CenterMark {
   }
  }
 
+ static final class Waypoint {
+  final String name;
+  final double[] position;
+  final long createdAt;
+
+  Waypoint(String name,double[] position,long createdAt){
+   this.name=name;
+   this.position=position;
+   this.createdAt=createdAt;
+  }
+
+  Bundle state(){
+   Bundle data=new Bundle();
+   data.putString("name",name);
+   data.putDoubleArray("position",position);
+   data.putLong("created_at",createdAt);
+   return data;
+  }
+
+  static Waypoint restore(Bundle data){
+   return new Waypoint(data.getString("name"),data.getDoubleArray("position"),data.getLong("created_at"));
+  }
+ }
+
  final Kind kind;
  final String name,folder,folderToken;
+ final long createdAt;
 
  CenterMark(Kind kind,String name,String folder,String folderToken){
-  this.kind=kind;this.name=name;this.folder=folder;this.folderToken=folderToken;
+  this(kind,name,folder,folderToken,System.currentTimeMillis());
+ }
+
+ private CenterMark(Kind kind,String name,String folder,String folderToken,long createdAt){
+  this.kind=kind;
+  this.name=name;
+  this.folder=folder;
+  this.folderToken=folderToken;
+  this.createdAt=createdAt;
  }
 
  Bundle state(){
@@ -34,12 +69,13 @@ final class CenterMark {
   data.putString("name",name);
   data.putString("folder",folder);
   data.putString("folder_token",folderToken);
+  data.putLong("created_at",createdAt);
   return data;
  }
 
  static CenterMark restore(Bundle state){
   return new CenterMark(Kind.valueOf(state.getString("kind")),state.getString("name"),
-    state.getString("folder"),state.getString("folder_token"));
+    state.getString("folder"),state.getString("folder_token"),state.getLong("created_at",System.currentTimeMillis()));
  }
 
  static String bearing(double[] from,double lon,double lat,int mode){

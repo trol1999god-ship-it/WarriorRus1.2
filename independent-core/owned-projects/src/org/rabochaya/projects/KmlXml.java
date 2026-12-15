@@ -12,13 +12,16 @@ public final class KmlXml {
  private static final int MAX_XML=4*1024*1024;
  private KmlXml(){}
  static void stampCreation(Element feature){
+  stampCreation(feature,System.currentTimeMillis());
+ }
+ static void stampCreation(Element feature,long createdAt){
   Document document=feature.getOwnerDocument();
   String namespace=feature.getNamespaceURI(),prefix=feature.getPrefix()==null?"":feature.getPrefix()+":";
   Element metadata=document.createElementNS(namespace,prefix+"ExtendedData");
   Element data=document.createElementNS(namespace,prefix+"Data");
   Element value=document.createElementNS(namespace,prefix+"value");
   data.setAttribute("name","createdAt");
-  String time=new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ssZ",Locale.US).format(new Date());
+  String time=new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ssZ",Locale.US).format(new Date(createdAt));
   value.setTextContent(time.substring(0,time.length()-2)+":"+time.substring(time.length()-2));
   data.appendChild(value);
   metadata.appendChild(data);

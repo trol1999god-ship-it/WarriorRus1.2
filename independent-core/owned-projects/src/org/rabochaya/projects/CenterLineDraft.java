@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Typeface;
+import android.graphics.drawable.Drawable;
 import android.os.Bundle;
 import android.view.Gravity;
 import android.widget.Button;
@@ -11,13 +12,17 @@ import android.widget.ImageButton;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 
-/** Points fixed explicitly at the reticle, with a live preview to the next position. */
+/** Map editor for points fixed explicitly at the reticle. */
 final class CenterLineDraft extends LinearLayout {
  interface Elevation { double at(double lon,double lat); }
  private static final int LIMIT=2000;
  private final ArrayList<double[]> points=new ArrayList<>();
+ private final ArrayList<CenterMark.Waypoint> waypoints=new ArrayList<>();
+ private final boolean pointSet;
+ private final Drawable waypointIcon;
  private final Activity activity;
  private final LocalMapView map;
  final CenterMark mark;
@@ -33,12 +38,14 @@ final class CenterLineDraft extends LinearLayout {
  private double sampleLon=Double.NaN,sampleLat=Double.NaN,sampleHeight;
 
  CenterLineDraft(Activity activity,LocalMapView map,CenterMark mark,double[] positions,
-                 Elevation elevation,Runnable confirm){
+                 ArrayList<Bundle> savedWaypoints,Elevation elevation,Runnable addWaypoint,Runnable confirm){
   super(activity);
   this.activity=activity;
   this.map=map;
   this.mark=mark;
   this.elevation=elevation;
+  pointSet=mark.kind==CenterMark.Kind.SET;
+  waypointIcon=pointSet?MapHud.controlIcon(activity,"center_pin"):null;
   density=getResources().getDisplayMetrics().density;
   distanceMode=DisplayUnits.distanceMode(activity);
   bearingMode=DisplayUnits.bearingMode(activity);
@@ -50,7 +57,7 @@ final class CenterLineDraft extends LinearLayout {
   header.setBackgroundColor(0xffcacaca);
   addView(header,new LayoutParams(-1,dp(34)));
   boolean route=mark.kind==CenterMark.Kind.ROUTE;
-  TextView title=label(route?"Управление метками · "+mark.name:mark.name,12);
+  TextView title=label(route||pointSet?"Управление метками · "+mark.name:mark.name,12);
   title.setTypeface(WorkspaceUi.font(activity),Typeface.ITALIC);
   title.setTextColor(0xff263020);
   title.setGravity(Gravity.CENTER_VERTICAL);
@@ -74,21 +81,36 @@ final class CenterLineDraft extends LinearLayout {
   LinearLayout commands=new LinearLayout(activity);
   commands.setPadding(dp(3),0,dp(3),dp(3));
   addView(commands,new LayoutParams(-1,-2));
-  add=button(commands,route?"ПУТЕВАЯ ТОЧКА":"ПОЗИЦИЯ",()->{
-   double[] view=map.viewport();
-   double lon=MapMath.lon(view[0]),lat=MapMath.lat(view[1]);
-   append(lon,lat,height(lon,lat));
-   refresh();
-  });
+  add=button(commands,route||pointSet?"ПУТЕВАЯ ТОЧКА":"ПОЗИЦИЯ",pointSet?addWaypoint:this::appendMapPosition);
   remove=button(commands,"УДАЛИТЬ",()->{
-   points.remove(points.size()-1);
-   distance=0;
-   for(int i=1;i<points.size();i++)distance+=length(points.get(i-1),points.get(i));
+   if(pointSet)waypoints.remove(waypoints.size()-1);
+   else{
+    points.remove(points.size()-1);
+    distance=0;
+    for(int i=1;i<points.size();i++)distance+=length(points.get(i-1),points.get(i));
+   }
    refresh();
   });
   for(int i=0;i<positions.length;i+=3)append(positions[i],positions[i+1],positions[i+2]);
+  if(savedWaypoints!=null)for(Bundle waypoint:savedWaypoints)waypoints.add(CenterMark.Waypoint.restore(waypoint));
   refresh();
  }
+
+ private void appendMapPosition(){
+  double[] view=map.viewport();
+  double lon=MapMath.lon(view[0]),lat=MapMath.lat(view[1]);
+  append(lon,lat,height(lon,lat));
+  refresh();
+ }
+
+ void addWaypoint(CenterMark.Waypoint waypoint){
+  if(waypoints.size()>=LIMIT)return;
+  waypoints.add(waypoint);
+  refresh();
+ }
+
+ List<CenterMark.Waypoint> waypoints(){return new ArrayList<>(waypoints);}
+ boolean emptySet(){return pointSet&&waypoints.isEmpty();}
 
  private double height(double lon,double lat){
   if(mark.kind!=CenterMark.Kind.SLOPE)return 0;
@@ -106,10 +128,11 @@ final class CenterLineDraft extends LinearLayout {
  }
 
  private void refresh(){
-  summary.setText(points.size()+" точ.    "+formatDistance(distance));
-  add.setEnabled(!saving&&points.size()<LIMIT);
-  remove.setEnabled(!saving&&!points.isEmpty());
-  save.setEnabled(!saving&&points.size()>=2);
+  int count=pointSet?waypoints.size():points.size();
+  summary.setText(count+" точ."+(pointSet?"":"    "+formatDistance(distance)));
+  add.setEnabled(!saving&&count<LIMIT);
+  remove.setEnabled(!saving&&count!=0);
+  save.setEnabled(!saving&&(pointSet||count>=2));
   map.invalidate();
  }
 
@@ -129,6 +152,11 @@ final class CenterLineDraft extends LinearLayout {
  Bundle state(){
   Bundle data=mark.state();
   data.putDoubleArray("positions",positions());
+  if(pointSet){
+   ArrayList<Bundle> named=new ArrayList<>();
+   for(CenterMark.Waypoint waypoint:waypoints)named.add(waypoint.state());
+   data.putParcelableArrayList("waypoints",named);
+  }
   return data;
  }
 
@@ -139,6 +167,18 @@ final class CenterLineDraft extends LinearLayout {
  }
 
  void draw(Canvas canvas,double cx,double cy,double world,int width,int height){
+  if(pointSet){
+   int iconSize=dp(18);
+   for(CenterMark.Waypoint waypoint:waypoints){
+    double[] point=waypoint.position;
+    int x=(int)Math.round(width/2.0+MapMath.delta(MapMath.x(point[0]),cx)*world);
+    int y=(int)Math.round(height/2.0+(MapMath.y(point[1])-cy)*world);
+    waypointIcon.setBounds(x-iconSize/2,y-iconSize,x-iconSize/2+iconSize,y);
+    waypointIcon.draw(canvas);
+    drawLabel(canvas,waypoint.name,x,y-iconSize-dp(2));
+   }
+   return;
+  }
   if(points.isEmpty())return;
   float x=0,y=0;
   double dx=0;

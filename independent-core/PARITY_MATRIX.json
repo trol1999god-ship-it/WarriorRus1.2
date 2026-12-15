@@ -77,6 +77,13 @@
         "Точная геометрия, правила расчёта и перезапуск после сохранения",
         "Поиск координат и другие режимы поиска"
       ],
+      "waypoint_set": {
+        "reference_evidence": "RECORDING_035806_MENU_AND_VERIFIED_APK_HANDLER_TRACE",
+        "reference_frame_pair": "OPEN",
+        "scenario": "maptargetmenu",
+        "implementation": "Форма набора, пустой начальный редактор, отдельные имена и даты точек, удаление последней, сохранение непустого набора группой KML",
+        "open": ["Пара кадров формы и панели", "Выбор и редактирование точек в панели", "Нативный формат .set"]
+      },
       "qa_commit": "39af92ab1129e7844ab27c3c651164d7602bbd85",
       "qa_ci": "https://github.com/trol1999god-ship-it/WarriorRus1.2/actions/runs/47886483009",
       "qa_scenarios": [

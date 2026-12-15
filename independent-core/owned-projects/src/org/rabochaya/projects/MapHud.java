@@ -240,6 +240,18 @@ final class MapHud {
      paint.setColor(0xffdabd61);
      outline(canvas,3,18,8,7,15,14,21,5,3,18);
      break;
+    case "mark_set":
+     paint.setStyle(Paint.Style.FILL);
+     paint.setColor(0xffe6ad58);
+     canvas.drawRoundRect(2,7,20,20,2,2,paint);
+     canvas.drawRoundRect(2,5,11,11,1,1,paint);
+     paint.setColor(0xfff6d884);
+     canvas.drawRoundRect(2,10,20,20,2,2,paint);
+     paint.setColor(0xffd5646d);
+     canvas.drawCircle(17,14,5,paint);
+     paint.setColor(0xfff9ddd2);
+     canvas.drawCircle(17,14,1.8f,paint);
+     break;
     case "center_target":
      paint.setStyle(Paint.Style.FILL);
      paint.setColor(0xffe9eef2);

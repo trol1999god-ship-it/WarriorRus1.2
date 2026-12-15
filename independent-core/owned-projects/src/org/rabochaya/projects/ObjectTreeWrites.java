@@ -69,8 +69,8 @@ public final class ObjectTreeWrites {
   }
  }
 
- static KmlProject saveCenterMark(ProjectStore store,long id,CenterMark mark,List<double[]> points,byte[] picture)
-     throws IOException {
+ static KmlProject saveCenterMark(ProjectStore store,long id,CenterMark mark,List<double[]> points,byte[] picture,
+     List<CenterMark.Waypoint> waypoints)throws IOException {
   SQLiteDatabase db=store.getWritableDatabase();
   db.beginTransaction();
   try{
@@ -80,12 +80,21 @@ public final class ObjectTreeWrites {
        &&!ObjectTree.nodeToken(folder).equals(mark.folderToken))){
     throw new IllegalStateException("Папка изменилась. Выберите её заново");
    }
-   Element created=FeatureEdits.create(folder,mark.kind.geometry,mark.name,"",points);
-   if(mark.kind==CenterMark.Kind.ROUTE)ObjectExchange.data(created,ObjectExchange.KIND,"rte");
-   if(mark.kind==CenterMark.Kind.MEASURE)ObjectExchange.data(created,CenterMark.MEASUREMENT,"1");
-   if(mark.kind==CenterMark.Kind.SLOPE)ObjectExchange.data(created,CenterMark.SLOPE,"1");
-   if(mark.kind.color!=0)KmlComponentStyleEdit.initializeLineColor(created,mark.kind.color);
-   if(picture!=null)MediaLinks.add(project,created,"Фототочка.jpg","image/jpeg",picture);
+   if(mark.kind==CenterMark.Kind.SET){
+    if(waypoints.isEmpty())throw new IllegalArgumentException("Набор точек пуст");
+    Element set=ObjectTree.createChildFolder(project.root(),mark.folder,mark.name,mark.createdAt);
+    ObjectExchange.data(set,CenterMark.POINT_SET,"1");
+    for(CenterMark.Waypoint waypoint:waypoints)
+     FeatureEdits.create(set,"Point",waypoint.name,"",Collections.singletonList(waypoint.position),waypoint.createdAt);
+    ObjectTree.rows(project.root());
+   }else{
+    Element created=FeatureEdits.create(folder,mark.kind.geometry,mark.name,"",points);
+    if(mark.kind==CenterMark.Kind.ROUTE)ObjectExchange.data(created,ObjectExchange.KIND,"rte");
+    if(mark.kind==CenterMark.Kind.MEASURE)ObjectExchange.data(created,CenterMark.MEASUREMENT,"1");
+    if(mark.kind==CenterMark.Kind.SLOPE)ObjectExchange.data(created,CenterMark.SLOPE,"1");
+    if(mark.kind.color!=0)KmlComponentStyleEdit.initializeLineColor(created,mark.kind.color);
+    if(picture!=null)MediaLinks.add(project,created,"Фототочка.jpg","image/jpeg",picture);
+   }
    ProjectWrites.savePreservingAssets(store,id,project);
    KmlProject saved=store.load(id);
    db.setTransactionSuccessful();

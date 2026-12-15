@@ -3412,12 +3412,86 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
       &&Math.abs(Double.parseDouble(slopePoints[1].split(",")[2])-337.6)<.1,
      "slope vertices preserve the interpolated endpoint heights of the local DEM");
    centerShortcuts(store,id);
+   centerPointSets(store,id);
   }finally{
    if(activity!=null){Activity owner=activity;runOnMainSync(owner::finish);}
    if(id>0){call(store,"remove",new Class[]{long.class},id);staticCall("LocalMapActivity","cleanupDeletedProject",new Class[]{Context.class,long.class},context,id);}
    call(store,"close",new Class[]{});
   }
  }
+ private void openCenterPointSetForm()throws Exception{
+  android.view.View surface=stableMainMap();
+  tapLocal(surface.getWidth()/2f,surface.getHeight()/2f);
+  click("Новая метка…");
+  clickDescription("Набор точек");
+  waitText("Необязательно");
+ }
+
+ private void centerPointSets(Object store,long id)throws Exception{
+  Object initial=call(store,"load",new Class[]{long.class},id);
+  byte[] before=(byte[])call(initial,"xml",new Class[]{});
+  openCenterPointSetForm();
+  mapEvidence("map-center-point-set-form","after","Набор точек","group name and local destination");
+  click("Отмена");stableMainMap();
+  check(Arrays.equals(before,(byte[])call(call(store,"load",new Class[]{long.class},id),"xml",new Class[]{})),
+    "cancelling the set form leaves the project unchanged");
+
+  openCenterPointSetForm();inputs("QA_POINT_SET");click("OK");
+  waitText("Управление метками · QA_POINT_SET");
+  waitText("0 точ.");
+  setViewport(.502,.498,14);
+  click("ПУТЕВАЯ ТОЧКА");waitText("Необязательно");click("Отмена");waitText("0 точ.");
+  click("ПУТЕВАЯ ТОЧКА");inputs("QA_SET_FIRST");click("OK");waitText("1 точ.");
+  setViewport(.5021,.4982,14);
+  click("ПУТЕВАЯ ТОЧКА");inputs("QA_SET_UNDONE");click("OK");waitText("2 точ.");
+  click("УДАЛИТЬ");waitText("1 точ.");
+  setViewport(.5022,.4983,14);
+  click("ПУТЕВАЯ ТОЧКА");inputs("QA_SET_SECOND");click("OK");waitText("2 точ.");
+  mapEvidence("map-center-point-set-draft","after","ПУТЕВАЯ ТОЧКА","two separately named waypoints at the reticle");
+  double[] viewport=(double[])call(map(),"viewport",new Class[]{});
+  clickDescription("Сохранить и закрыть");android.view.View surface=waitMapFeatureCount(8);
+  check(Arrays.equals(viewport,(double[])call(surface,"viewport",new Class[]{})),
+    "saving the set returns to the same viewport");
+  Object saved=call(store,"load",new Class[]{long.class},id);
+  org.w3c.dom.Element root=(org.w3c.dom.Element)call(saved,"root",new Class[]{});
+  org.w3c.dom.NodeList folders=root.getElementsByTagNameNS("*","Folder");
+  org.w3c.dom.Element set=null;
+  for(int i=0;i<folders.getLength();i++){
+   org.w3c.dom.Element candidate=(org.w3c.dom.Element)folders.item(i);
+   if("QA_POINT_SET".equals(directElement(candidate,"name").getTextContent()))set=candidate;
+  }
+  check(set!=null&&(Boolean)call(saved,"visible",new Class[]{org.w3c.dom.Element.class},set),
+    "named set is stored as a visible group");
+  org.w3c.dom.NodeList groupData=directElement(set,"ExtendedData").getElementsByTagNameNS("*","Data");
+  boolean typed=false;
+  for(int i=0;i<groupData.getLength();i++){
+   org.w3c.dom.Element data=(org.w3c.dom.Element)groupData.item(i);
+   if("rk-waypoint-set".equals(data.getAttribute("name")))typed="1".equals(data.getTextContent());
+  }
+  check(typed,"saved group retains its point set type");
+  org.w3c.dom.NodeList children=set.getElementsByTagNameNS("*","Placemark");
+  check(children.getLength()==2,"the cancelled and deleted waypoints are absent");
+  String[] names={"QA_SET_FIRST","QA_SET_SECOND"};
+  double[][] positions={{.502,.498},{.5022,.4983}};
+  for(int i=0;i<names.length;i++){
+   org.w3c.dom.Element point=(org.w3c.dom.Element)children.item(i);
+   check(names[i].equals(directElement(point,"name").getTextContent()),"waypoint name and order are retained");
+   String[] coordinates=directElement(directElement(point,"Point"),"coordinates").getTextContent().split(",");
+   double lon=(Double)staticCall("MapMath","lon",new Class[]{double.class},positions[i][0]);
+   double lat=(Double)staticCall("MapMath","lat",new Class[]{double.class},positions[i][1]);
+   check(Math.abs(Double.parseDouble(coordinates[0])-lon)<1e-8
+       &&Math.abs(Double.parseDouble(coordinates[1])-lat)<1e-8,"each waypoint keeps its own coordinates");
+   check("createdAt".equals(directElement(directElement(point,"ExtendedData"),"Data").getAttribute("name")),
+     "each saved waypoint carries creation metadata");
+  }
+  mapEvidence("map-center-point-set-saved","after","Сохранить и закрыть","the two points are on the normal map");
+  byte[] after=(byte[])call(saved,"xml",new Class[]{});
+  openCenterPointSetForm();inputs("QA_EMPTY_POINT_SET");click("OK");waitText("0 точ.");
+  sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK);stableMainMap();
+  check(Arrays.equals(after,(byte[])call(call(store,"load",new Class[]{long.class},id),"xml",new Class[]{})),
+    "Back discards an empty point set");
+ }
+
  private void centerShortcuts(Object store,long id)throws Exception{
   android.view.View surface=stableMainMap();
   setViewport(.502,.498,14);

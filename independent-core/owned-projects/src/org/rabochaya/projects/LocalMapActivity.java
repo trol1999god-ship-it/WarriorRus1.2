@@ -180,7 +180,7 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
   if(pendingCenterLine!=null){
    Bundle state=pendingCenterLine;
    pendingCenterLine=null;
-   openCenterLine(CenterMark.restore(state),state.getDoubleArray("positions"));
+   openCenterLine(CenterMark.restore(state),state.getDoubleArray("positions"),state.getParcelableArrayList("waypoints"));
   }
   if(pendingCenterPhoto!=null&&pendingCenterPhoto.getBoolean("ready"))finishCenterPhoto(RESULT_OK);
  }
@@ -208,6 +208,8 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
   menu.command("Путевая точка","Создать путевую точку на карте.","center_new_mark",
     ()->showCenterMarkForm(CenterMark.Kind.POINT,lat,lon));
   menu.subcommand("Фототочка","center_camera",()->captureCenterPhoto(lat,lon));
+  menu.command("Набор точек","Создать набор путевых точек на карте.","mark_set",
+    ()->showCenterMarkForm(CenterMark.Kind.SET,lat,lon));
   menu.command("Маршрут","Проложить маршрут на карте по заданным точкам.","mark_line",
     ()->showCenterMarkForm(CenterMark.Kind.ROUTE,lat,lon));
   menu.command("Путь","Начертить путь на карте.","mark_line",()->startCenterDrawing("LineString",lat,lon));
@@ -257,7 +259,10 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
      new CenterMarkDialog(this).show(kind,rows,(dialog,mark)->{
       if(kind==CenterMark.Kind.ROUTE){
        dialog.dismiss();
-       openCenterLine(mark,new double[]{lon,lat,0});
+       openCenterLine(mark,new double[]{lon,lat,0},null);
+      }else if(kind==CenterMark.Kind.SET){
+       dialog.dismiss();
+       openCenterLine(mark,new double[0],null);
       }else saveCenterMark(mark,Collections.singletonList(new double[]{lon,lat,0}),dialog);
      });
     });
@@ -273,7 +278,7 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
   int number=1;
   while(names.contains(kind.label+" "+number))number++;
   double elevation=kind==CenterMark.Kind.SLOPE?centerElevation(lon,lat):0;
-  openCenterLine(new CenterMark(kind,kind.label+" "+number,"",null),new double[]{lon,lat,elevation});
+  openCenterLine(new CenterMark(kind,kind.label+" "+number,"",null),new double[]{lon,lat,elevation},null);
  }
 
  private double centerElevation(double lon,double lat){
@@ -326,15 +331,34 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
   List<double[]> points=Collections.singletonList(new double[]{capture.getDouble("lon"),capture.getDouble("lat"),0});
   saveCenterMark(mark,points,null,file);
  }
- private void openCenterLine(CenterMark mark,double[] positions){
+ private void openCenterLine(CenterMark mark,double[] positions,ArrayList<Bundle> waypoints){
   if(map==null||!canLeave()||!canMoveMap())return;
   closeMapMarksPanel();
   closeMapLayersPanel();
-  centerLine=new CenterLineDraft(this,map,mark,positions,this::centerElevation,
-    ()->saveCenterMark(centerLine.mark,centerLine.geometry(),null));
+  centerLine=new CenterLineDraft(this,map,mark,positions,waypoints,this::centerElevation,
+    this::showPointSetWaypoint,this::saveCenterDraft);
   map.setCenterLine(centerLine);
   mapDock.setMeasurementOpen(true);
   root.addView(centerLine,new LinearLayout.LayoutParams(-1,-2));
+ }
+
+ private void showPointSetWaypoint(){
+  CenterLineDraft draft=centerLine;
+  double[] viewport=map.viewport();
+  double lon=MapMath.lon(viewport[0]),lat=MapMath.lat(viewport[1]);
+  double elevation=centerElevation(lon,lat);
+  long createdAt=System.currentTimeMillis();
+  new CenterMarkDialog(this).showWaypointName((dialog,mark)->{
+   draft.addWaypoint(new CenterMark.Waypoint(mark.name,
+     new double[]{lon,lat,Double.isNaN(elevation)?0:elevation},createdAt));
+   dialog.dismiss();
+  });
+ }
+
+ private void saveCenterDraft(){
+  if(busy)return;
+  if(centerLine.emptySet())closeCenterLine();
+  else saveCenterMark(centerLine.mark,centerLine.geometry(),null);
  }
 
  private void closeCenterLine(){
@@ -350,6 +374,7 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
 
  private void saveCenterMark(CenterMark mark,List<double[]> points,AlertDialog editor,File photo){
   if(busy)return;
+  List<CenterMark.Waypoint> waypoints=mark.kind==CenterMark.Kind.SET?centerLine.waypoints():Collections.emptyList();
   busy=true;
   if(editor!=null){
    editor.setCancelable(false);
@@ -361,7 +386,7 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
    ProjectStore store=new ProjectStore(this);
    try{
     byte[] picture=photo==null?null:CenterPhotoProvider.readPicture(photo);
-    KmlProject snapshot=ObjectTreeWrites.saveCenterMark(store,projectId,mark,points,picture);
+    KmlProject snapshot=ObjectTreeWrites.saveCenterMark(store,projectId,mark,points,picture,waypoints);
     List<KmlProject.Feature> updated=snapshot.features(true);
     KmlSymbolAssets icons=new KmlSymbolAssets(snapshot.root().getOwnerDocument(),snapshot.entry,snapshot.assets);
     runOnUiThread(()->{
@@ -2283,7 +2308,7 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
   WorkspaceUi.showDialog(this,new AlertDialog.Builder(this).setMessage("Выйти из приложения?")
     .setPositiveButton("Выйти",(dialog,which)->finish()).setNegativeButton("Отмена",null));
  }
- public void onBackPressed(){if(canvasPreferencesOpen()){getFragmentManager().popBackStackImmediate();applyMapScreenOptions(false);return;}if(centerLine!=null){if(!busy)closeCenterLine();return;}if(marksPanelOpen){closeMapMarksPanel();return;}if(layersPanelOpen){if(layersPanel!=null&&layersPanel.cancelOpacity())return;closeMapLayersPanel();return;}if(mapOnly){mapOnly=false;applyMapOnly();return;}if(map!=null&&map.drawingType()!=null)discardDrawing(!drawingFromCenter);else requestMapExit();}
+ public void onBackPressed(){if(canvasPreferencesOpen()){getFragmentManager().popBackStackImmediate();applyMapScreenOptions(false);return;}if(centerLine!=null){if(!busy){if(centerLine.mark.kind==CenterMark.Kind.SET)saveCenterDraft();else closeCenterLine();}return;}if(marksPanelOpen){closeMapMarksPanel();return;}if(layersPanelOpen){if(layersPanel!=null&&layersPanel.cancelOpacity())return;closeMapLayersPanel();return;}if(mapOnly){mapOnly=false;applyMapOnly();return;}if(map!=null&&map.drawingType()!=null)discardDrawing(!drawingFromCenter);else requestMapExit();}
  protected void onSaveInstanceState(Bundle state){
   state.putBoolean("map_input_locked",mapInputLocked);
   state.putBoolean("map_only",mapOnly);

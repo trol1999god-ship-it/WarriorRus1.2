@@ -45,9 +45,16 @@ public final class ObjectTree {
   return "";
  }
  public static void createFolder(Element root,String parent,String expected,String name){
-  checked(root,expected);String title=title(name);Element target=resolve(root,parent);if(!container(target))throw new IllegalArgumentException("Выберите папку");
+  checked(root,expected);
+  createChildFolder(root,parent,name,System.currentTimeMillis());
+ }
+ static Element createChildFolder(Element root,String parent,String name,long createdAt){
+  String title=title(name);Element target=resolve(root,parent);if(!container(target))throw new IllegalArgumentException("Выберите папку");
   // Validate the resulting tree limits before touching the live DOM.
-  Element copy=(Element)root.cloneNode(true),cp=resolve(copy,parent);appendFolder(cp,title);rows(copy);KmlXml.stampCreation(appendFolder(target,title));
+  Element copy=(Element)root.cloneNode(true),cp=resolve(copy,parent);appendFolder(cp,title);rows(copy);
+  Element folder=appendFolder(target,title);
+  KmlXml.stampCreation(folder,createdAt);
+  return folder;
  }
  private static Element appendFolder(Element target,String title){Element folder=element(target,"Folder"),name=element(target,"name");folder.setAttribute("id","rk_"+UUID.randomUUID().toString());name.setTextContent(title);folder.appendChild(name);target.appendChild(folder);return folder;}
  public static void rename(Element root,String key,String expected,String name){checked(root,expected);String title=title(name);if("".equals(key))throw new IllegalArgumentException("Выберите объект");Element e=resolve(root,key),n=child(e,"name");if(n==null){n=element(e,"name");e.insertBefore(n,e.getFirstChild());}n.setTextContent(title);}
