@@ -82,6 +82,14 @@
         "reference_frame_pair": "OPEN",
         "scenario": "maptargetmenu",
         "implementation": "Форма набора, пустой начальный редактор, отдельные имена и даты точек, удаление последней, сохранение непустого набора группой KML",
+        "targeted_qa": {
+          "source_sha": "99cbdcc6e8f39276cbe21954b7f47f091937bffa",
+          "ci": "https://github.com/trol1999god-ship-it/WarriorRus1.2/actions/runs/49461593655",
+          "23": {"window_px": "320×640", "assertions": 166, "artifact": 16841194960},
+          "35": {"window_px": "900×720", "assertions": 166, "artifact": 16841779552},
+          "qa_apk_artifact": 16842942471,
+          "qa_apk_sha256": "b3703775303319c0c3634e96f9d7fc4cc38baf95fae8a0c9c274be6d15e2574c"
+        },
         "open": ["Пара кадров формы и панели", "Выбор и редактирование точек в панели", "Нативный формат .set"]
       },
       "qa_commit": "39af92ab1129e7844ab27c3c651164d7602bbd85",
