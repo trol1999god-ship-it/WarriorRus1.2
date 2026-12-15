@@ -3421,6 +3421,8 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
  }
  private void openCenterPointSetForm()throws Exception{
   android.view.View surface=stableMainMap();
+  // Earlier steps leave a waypoint directly under the reticle.
+  setViewport(.505,.495,14);
   tapLocal(surface.getWidth()/2f,surface.getHeight()/2f);
   click("Новая метка…");
   clickDescription("Набор точек");
