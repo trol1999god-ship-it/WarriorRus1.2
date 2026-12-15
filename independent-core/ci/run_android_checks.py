@@ -171,6 +171,7 @@ for mode in a.modes:
     'map-target-menu','map-target-return','map-center-menu','map-center-new-mark','map-center-point',
     'map-center-tools','map-center-route-form','map-center-route-draft','map-center-measure-preview',
     'map-center-measure-fixed','map-center-measure-saved','map-center-slope-preview',
+    'map-center-shortcuts','map-center-information','map-center-open-with','map-center-fast-waypoint',
     'map-main-entry','map-layer-entry')],
   }
   if mode in actions:

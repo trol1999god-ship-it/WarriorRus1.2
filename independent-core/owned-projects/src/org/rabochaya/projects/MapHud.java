@@ -264,6 +264,49 @@ final class MapHud {
      canvas.drawLine(14.5f,17,19.5f,17,paint);
      canvas.drawLine(17,14.5f,17,19.5f,paint);
      break;
+    case "center_pin":
+     paint.setStyle(Paint.Style.FILL);
+     paint.setColor(0xffdf666e);
+     outline(canvas,4,9,20,9,12,23,4,9);
+     canvas.drawCircle(12,9,8,paint);
+     paint.setColor(0xff55474a);
+     canvas.drawCircle(12,9,3.3f,paint);
+     paint.setStyle(Paint.Style.STROKE);
+     break;
+    case "center_camera":
+     paint.setStyle(Paint.Style.FILL);
+     paint.setColor(0xffe6edf2);
+     canvas.drawRoundRect(2,7,22,20,2,2,paint);
+     canvas.drawRoundRect(7,4,16,10,2,2,paint);
+     paint.setColor(0xff4b769a);
+     canvas.drawCircle(12,13,5,paint);
+     paint.setColor(0xff173554);
+     canvas.drawCircle(12,13,3,paint);
+     paint.setStyle(Paint.Style.STROKE);
+     break;
+    case "center_info":
+     paint.setStyle(Paint.Style.FILL);
+     paint.setColor(0xff3a86ba);
+     canvas.drawCircle(12,12,9,paint);
+     paint.setColor(0xffeaf5ff);
+     canvas.drawCircle(12,7,1.3f,paint);
+     canvas.drawRoundRect(10.8f,10,13.2f,17.8f,1,1,paint);
+     paint.setStyle(Paint.Style.STROKE);
+     break;
+    case "center_open_with":
+    case "center_copy":
+     paint.setStyle(Paint.Style.FILL);
+     paint.setColor(0xffe6edf2);
+     outline(canvas,5,2,14,2,19,7,19,22,5,22,5,2);
+     paint.setStyle(Paint.Style.STROKE);
+     paint.setColor(0xff5e8093);
+     for(int y=9;y<=17;y+=4)canvas.drawLine(8,y,15,y,paint);
+     if("center_open_with".equals(name)){
+      paint.setColor(0xff79ad69);
+      outline(canvas,14,16,22,16,18,12);
+      canvas.drawLine(22,16,18,20,paint);
+     }
+     break;
     case "center_tools":
      paint.setColor(0xffe1e7db);
      canvas.drawCircle(10,13,6,paint);

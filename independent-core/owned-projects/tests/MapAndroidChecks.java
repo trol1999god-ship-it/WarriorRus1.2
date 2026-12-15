@@ -3384,11 +3384,106 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
       &&Math.abs(Double.parseDouble(slopePoints[0].split(",")[2])-316)<.1
       &&Math.abs(Double.parseDouble(slopePoints[1].split(",")[2])-337.6)<.1,
      "slope vertices preserve the interpolated endpoint heights of the local DEM");
+   centerShortcuts(store,id);
   }finally{
    if(activity!=null){Activity owner=activity;runOnMainSync(owner::finish);}
    if(id>0){call(store,"remove",new Class[]{long.class},id);staticCall("LocalMapActivity","cleanupDeletedProject",new Class[]{Context.class,long.class},context,id);}
    call(store,"close",new Class[]{});
   }
+ }
+ private void centerShortcuts(Object store,long id)throws Exception{
+  android.view.View surface=stableMainMap();
+  setViewport(.502,.498,14);
+  double[] viewport=(double[])call(surface,"viewport",new Class[]{});
+  byte[] before=(byte[])call(call(store,"load",new Class[]{long.class},id),"xml",new Class[]{});
+  tapLocal(surface.getWidth()/2f,surface.getHeight()/2f);
+  waitText("Новая метка…");
+  for(String action:new String[]{"Быстрая путевая точка","Фототочка","Информация","Открыть с помощью"}){
+   AccessibilityNodeInfo button=findDescription(getUiAutomation().getRootInActiveWindow(),action);
+   check(button!=null&&button.isClickable(),"independent reticle shortcut "+action);
+  }
+  mapEvidence("map-center-shortcuts","after","Короткое нажатие","four distinct icon hit areas");
+  clickDescription("Информация");waitText("Склонен.");waitText("Высота");
+  mapEvidence("map-center-information","after","Информация","local coordinate and magnetic data");
+  click("Копировать");clickDescription("Geo URI");
+  ClipboardManager clipboard=(ClipboardManager)getTargetContext().getSystemService(Context.CLIPBOARD_SERVICE);
+  String copied=clipboard.getPrimaryClip().getItemAt(0).getText().toString();
+  check(copied.startsWith("geo:")&&copied.endsWith("?z=14"),"copy uses the reticle position and current zoom");
+  click("Закрыть");surface=stableMainMap();
+  check(Arrays.equals(viewport,(double[])call(surface,"viewport",new Class[]{})),"coordinate information preserves viewport");
+
+  tapLocal(surface.getWidth()/2f,surface.getHeight()/2f);
+  clickDescription("Открыть с помощью");waitText("Проложить маршрут");
+  check(!visibleText("OpenStreetMaps"),"site section is initially collapsed");
+  clickDescription("Сайт");waitText("OpenStreetMaps");
+  mapEvidence("map-center-open-with","after","Сайт","explicit application and site choices");
+  sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK);surface=stableMainMap();
+  check(Arrays.equals(before,(byte[])call(call(store,"load",new Class[]{long.class},id),"xml",new Class[]{})),
+    "viewing coordinate menus leaves project bytes unchanged");
+
+  tapLocal(surface.getWidth()/2f,surface.getHeight()/2f);
+  ActivityMonitor cancelPhoto=addMonitor(new IntentFilter(android.provider.MediaStore.ACTION_IMAGE_CAPTURE),
+    new ActivityResult(Activity.RESULT_CANCELED,null),true);
+  try{
+   clickDescription("Фототочка");surface=stableMainMap();
+   check(cancelPhoto.getHits()==1,"photo shortcut requests the system camera");
+   check(Arrays.equals(before,(byte[])call(call(store,"load",new Class[]{long.class},id),"xml",new Class[]{})),
+     "camera cancellation leaves the project unchanged");
+  }finally{removeMonitor(cancelPhoto);}
+
+  tapLocal(surface.getWidth()/2f,surface.getHeight()/2f);
+  clickDescription("Быстрая путевая точка");surface=waitMapFeatureCount(5);
+  check(!visibleText("Необязательно"),"fast waypoint saves immediately without the creation form");
+  check(Arrays.equals(viewport,(double[])call(surface,"viewport",new Class[]{})),
+    "fast waypoint keeps the map at the reticle");
+  Object withFastPoint=call(store,"load",new Class[]{long.class},id);
+  List<?> afterFast=(List<?>)call(withFastPoint,"features",new Class[]{boolean.class},false);
+  boolean atReticle=false;
+  for(Object item:afterFast){
+   org.w3c.dom.Element node=(org.w3c.dom.Element)item.getClass().getField("element").get(item);
+   org.w3c.dom.Element geometry=directElement(node,"Point");
+   if(geometry==null)continue;
+   String[] values=directElement(geometry,"coordinates").getTextContent().split(",");
+   double lon=(Double)staticCall("MapMath","lon",new Class[]{double.class},viewport[0]);
+   double lat=(Double)staticCall("MapMath","lat",new Class[]{double.class},viewport[1]);
+   if(Math.abs(Double.parseDouble(values[0])-lon)<1e-10
+       &&Math.abs(Double.parseDouble(values[1])-lat)<1e-10)atReticle=true;
+  }
+  check(atReticle,"fast waypoint stores both reticle coordinates");
+  mapEvidence("map-center-fast-waypoint","after","Быстрая путевая точка","new waypoint visible on the same map");
+
+  Context context=getTargetContext();
+  String name="center-photo-"+UUID.randomUUID()+".jpg";
+  File removed=new File(context.getCacheDir(),name);
+  check(removed.createNewFile(),"writable private camera output");
+  Uri output=Uri.parse("content://"+context.getPackageName()+".camera/"+name);
+  Bitmap sample=Bitmap.createBitmap(32,32,Bitmap.Config.ARGB_8888);
+  sample.eraseColor(Color.BLUE);
+  try(OutputStream out=context.getContentResolver().openOutputStream(output)){
+   check(out!=null&&sample.compress(Bitmap.CompressFormat.JPEG,90,out),"camera output URI accepts JPEG data");
+  }finally{sample.recycle();}
+  Bundle cameraResult=new Bundle();
+  cameraResult.putString("name",name);
+  cameraResult.putDouble("lon",3);
+  cameraResult.putDouble("lat",4);
+  Field pending=activity.getClass().getDeclaredField("pendingCenterPhoto");pending.setAccessible(true);
+  Method result=activity.getClass().getDeclaredMethod("onActivityResult",int.class,int.class,Intent.class);
+  result.setAccessible(true);
+  runOnMainSync(()->{
+   try{pending.set(activity,cameraResult);result.invoke(activity,4305,Activity.RESULT_OK,null);}
+   catch(ReflectiveOperationException error){throw new RuntimeException(error);}
+  });
+  waitMapFeatureCount(6);
+  Object saved=call(store,"load",new Class[]{long.class},id);
+  List<?> marks=(List<?>)call(saved,"features",new Class[]{boolean.class},false);
+  Object photo=null;
+  for(Object mark:marks)if("Фототочка".equals(mark.getClass().getField("name").get(mark)))photo=mark;
+  check(photo!=null,"successful camera result creates one photo waypoint");
+  org.w3c.dom.Element element=(org.w3c.dom.Element)photo.getClass().getField("element").get(photo);
+  check(directElement(directElement(element,"Point"),"coordinates").getTextContent().equals("3.0,4.0,0.0"),
+    "photo waypoint uses coordinates saved at camera entry");
+  check(assets(saved).size()==1,"photo and waypoint are saved together");
+  check(!removed.exists(),"the temporary output is removed after photo save");
  }
  void mapFavorites()throws Exception{
   Context context=getTargetContext();

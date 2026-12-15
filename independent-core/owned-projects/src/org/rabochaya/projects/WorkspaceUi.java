@@ -166,6 +166,7 @@ public final class WorkspaceUi {
   private final Kind kind;
   private final String icon;
   private final boolean dismissOnAction;
+  private Item[] shortcuts;
   public Item(String title,Runnable action){this(title,action,null,Kind.ACTION,null);}
   private Item(String title,Runnable action,Boolean checked,Kind kind,String icon){
    this(title,action,checked,kind,icon,true);
@@ -180,6 +181,10 @@ public final class WorkspaceUi {
   }
   static Item withIcon(String title,String icon,Runnable action){
    return new Item(title,action,null,Kind.ACTION,icon);
+  }
+  Item withShortcuts(Item... actions){
+   shortcuts=actions;
+   return this;
   }
   static Item heading(String title,String icon,Runnable action){
    return new Item(title,action,null,Kind.HEADING,icon);
@@ -307,7 +312,26 @@ public final class WorkspaceUi {
    }else if(item.kind==Item.Kind.HEADING&&item.action!=null)row=new Button(a);
    else row=new TextView(a);
    styleMenuRow(a,row,item,ink,recorded);
-   group.addView(row,new LinearLayout.LayoutParams(-1,-2));
+   if(centered&&item.shortcuts!=null){
+    LinearLayout split=new LinearLayout(a);
+    split.setGravity(Gravity.CENTER_VERTICAL);
+    split.addView(row,new LinearLayout.LayoutParams(0,-2,1));
+    for(Item shortcut:item.shortcuts){
+     View divider=new View(a);
+     divider.setBackgroundColor(0xff3e4938);
+     split.addView(divider,new LinearLayout.LayoutParams(dp(a,1),dp(a,28)));
+     ImageButton control=new ImageButton(a);
+     control.setImageDrawable(menuIcon(a,shortcut.icon));
+     control.setContentDescription(shortcut.title);
+     control.setScaleType(ImageView.ScaleType.FIT_CENTER);
+     control.setBackgroundResource(android.R.drawable.list_selector_background);
+     int padding=dp(a,10);
+     control.setPadding(padding,padding,padding,padding);
+     control.setOnClickListener(v->{popup.dismiss();shortcut.action.run();});
+     split.addView(control,new LinearLayout.LayoutParams(dp(a,37),dp(a,42)));
+    }
+    group.addView(split,new LinearLayout.LayoutParams(-1,-2));
+   }else group.addView(row,new LinearLayout.LayoutParams(-1,-2));
    if(item.action!=null)row.setOnClickListener(view->{
     if(item.dismissOnAction)popup.dismiss();
     item.action.run();
