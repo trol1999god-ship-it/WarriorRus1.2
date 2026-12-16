@@ -2740,13 +2740,22 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
     new Intent().setData(LifecycleFixtureProvider.LDK)),true);
   try{
    tapExplorer(web,"document.querySelectorAll('article')[1].querySelector('.tools button')");
-   awaitExplorer(web,"panels[1].file==='lifecycle-groups.ldk'");
+   awaitExplorer(web,"panels[1].file==='lifecycle-linked-groups.ldk'");
    check(reader.getHits()==1,"LDK is selectable with the Android document picker");
   }finally{removeMonitor(reader);}
   check("true".equals(explorerJs(web,"panels[1].root.querySelector('Folder Placemark name').textContent==='QA_LDK_INSIDE'"
     +" && panels[1].root.querySelector('Folder > name').textContent==='QA_LDK_GROUP'"
-    +" && Array.from(panels[1].root.children).some(n=>n.localName==='Placemark' && n.textContent.includes('QA_LDK_OUTSIDE'))")),
-    "LDK folder and independent point are kept in the same document");
+    +" && Array.from(panels[1].root.children).filter(n=>n.localName==='Placemark')"
+    +".map(n=>n.querySelector('name').textContent).join('|')==='QA_LDK_OUTSIDE|QA_LDK_LAST'")),
+    "LDK keeps the folder and linked index points in archive order");
+  ActivityMonitor corrupted=addMonitor(open,new ActivityResult(Activity.RESULT_OK,
+    new Intent().setData(LifecycleFixtureProvider.BROKEN_LDK)),true);
+  try{
+   tapExplorer(web,"document.querySelectorAll('article')[1].querySelector('.tools button')");
+   awaitExplorer(web,"document.querySelector('.status').textContent.includes('Повторяющийся или слишком большой индекс')");
+   check(corrupted.getHits()==1&&"true".equals(explorerJs(web,"panels[1].file==='lifecycle-linked-groups.ldk'")),
+     "damaged LDK index leaves the open document intact");
+  }finally{removeMonitor(corrupted);}
   Uri destination=LifecycleFixtureProvider.KMZ;
   ActivityMonitor writer=addMonitor(save,new ActivityResult(Activity.RESULT_OK,new Intent().setData(destination)),true);
   try{
@@ -2758,13 +2767,18 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
    Object roundtrip=codec.getMethod("read",InputStream.class,boolean.class).invoke(null,input,true);
    org.w3c.dom.Element root=(org.w3c.dom.Element)codec.getMethod("root").invoke(roundtrip);
    check(root.getElementsByTagNameNS("*","Folder").getLength()==1
-     &&root.getElementsByTagNameNS("*","Placemark").getLength()==2,
+     &&root.getElementsByTagNameNS("*","Placemark").getLength()==3,
      "KMZ retains the imported LDK hierarchy");
    String contents=root.getTextContent();
    check(contents.contains("1.0,2.0,123.45")&&contents.contains("3.0,4.0,123.45")
-     &&contents.contains("2024-01-01T00:00:00.000Z"),"KMZ retains LDK coordinates, altitude and date");
+     &&contents.contains("5.0,6.0,123.45")&&contents.contains("2024-01-01T00:00:00.000Z"),
+     "KMZ retains LDK coordinates, altitude and date across linked blocks");
+   org.w3c.dom.NodeList colors=root.getElementsByTagNameNS("*","IconStyle");
+   check(colors.getLength()==3&&colors.item(0).getTextContent().equals("ff00ffff")
+     &&colors.item(1).getTextContent().equals("80604020")&&colors.item(2).getTextContent().equals("ff563412"),
+     "KMZ preserves named, translucent and opaque LDK point colors in KML channel order");
   }
-  mapEvidence("kml-explorer-ldk","after","Открыть… → KMZ","synthetic LDK folder and independent point saved together");
+  mapEvidence("kml-explorer-ldk","after","Открыть… → KMZ","synthetic LDK folder and linked index points saved together");
  }
 
  private void checkExplorerPanes(android.webkit.WebView web,Activity host)throws Exception{

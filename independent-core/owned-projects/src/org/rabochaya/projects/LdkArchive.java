@@ -21,12 +21,14 @@ import org.w3c.dom.Element;
 /** Converts the observed LDK v1 archive and modern landmark records to the local KML model. */
 final class LdkArchive {
  private static final int MAGIC=0x4c444b3a,NODE=0x00015555,LIST=0x00025555,TABLE=0x00045555;
- private static final int DATA=0x00105555,MAX_ENTRIES=10000,MAX_POSITIONS=100000;
+ private static final int DATA=0x00105555,DATA_CONTINUATION=0x00205555;
+ private static final int MAX_ENTRIES=10000,MAX_POSITIONS=100000;
  private static final String GX="http://www.google.com/kml/ext/2.2";
  private final byte[] archive;
  private final Set<Integer> offsets=new HashSet<>();
  private final SimpleDateFormat time=new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'",Locale.ROOT);
  private int locations;
+ private int recordBytes;
 
  private LdkArchive(byte[] archive){
   this.archive=archive;
@@ -61,46 +63,84 @@ final class LdkArchive {
   in.getInt();
   long metadata=in.getLong();
   in.getLong();
-  int indexType=in.getInt(),children,files,spare;
-  if(indexType==LIST){
-   int total=count(in,MAX_ENTRIES);
-   children=count(in,total);
-   files=count(in,total-children);
-   spare=total-children-files;
-   require(in.getLong()==0,"Продолжение списка LDK не поддерживается");
-  }else{
-   require(indexType==TABLE,"Неизвестный индекс LDK");
-   children=count(in,MAX_ENTRIES);
-   files=count(in,MAX_ENTRIES-children);
-   spare=0;
-  }
   if(depth>0){
-   Map<String,String> group=metadata==0?new LinkedHashMap<>():metadata(record(address(metadata)));
+   Map<String,String> group=new LinkedHashMap<>();
+   if(metadata!=0){
+    ByteBuffer data=record(address(metadata));
+    group=properties(data,data.getInt());
+    require(!data.hasRemaining(),"Некорректные свойства папки LDK");
+   }
    parent=ObjectExchange.add(parent,"Folder",null);
    named(parent,group,"Папка");
   }
-  for(int index=0;index<children;index++){
-   int child=address(in.getLong());
-   in.getInt();
-   node(child,parent,depth+1);
+  List<Integer> children=new ArrayList<>(), files=new ArrayList<>();
+  int indexType=in.getInt();
+  if(indexType==TABLE){
+   int childCount=count(in,MAX_ENTRIES);
+   int fileCount=count(in,MAX_ENTRIES-childCount);
+   entries(in,children,childCount);
+   fileEntries(in,files,fileCount);
+  }else{
+   require(indexType==LIST,"Неизвестный индекс LDK");
+   while(true){
+    int total=count(in,MAX_ENTRIES);
+    int childCount=count(in,total);
+    int fileCount=count(in,total-childCount);
+    require(childCount+fileCount<=MAX_ENTRIES-children.size()-files.size(),"Слишком большой индекс");
+    long next=in.getLong();
+    entries(in,children,childCount);
+    skip(in,(total-childCount-fileCount)*12);
+    fileEntries(in,files,fileCount);
+    if(next==0)break;
+    int offset=address(next);
+    visit(offset);
+    in=at(offset);
+    require(in.getInt()==LIST,"Некорректное продолжение индекса");
+   }
   }
-  skip(in,spare*12);
-  for(int index=0;index<files;index++){
-   int entry=address(in.getLong());
+  for(int child:children)node(child,parent,depth+1);
+  for(int file:files)landmark(record(file),parent);
+ }
+
+ private void entries(ByteBuffer in,List<Integer> entries,int count)throws IOException{
+  for(int index=0;index<count;index++){
+   entries.add(address(in.getLong()));
    in.getInt();
-   visit(entry);
-   landmark(record(entry),parent);
   }
  }
 
+ private void fileEntries(ByteBuffer in,List<Integer> files,int count)throws IOException{
+  int start=files.size();
+  entries(in,files,count);
+  // Both index layouts store data entries starting at the end of the block.
+  java.util.Collections.reverse(files.subList(start,files.size()));
+ }
+
  private ByteBuffer record(int offset)throws IOException{
+  visit(offset);
   ByteBuffer in=slice(offset,32);
   require(in.getInt()==DATA,"Некорректная запись LDK");
   in.getInt();
   long used=in.getLong(),capacity=in.getLong(),next=in.getLong();
-  require(used>0&&used<=capacity&&capacity<=archive.length-offset-32,"Неверная длина записи");
-  require(next==0,"Связанные блоки LDK пока не поддерживаются");
-  return slice(offset+32,(int)used);
+  require(used>0&&used<=archive.length-recordBytes,"Неверная длина записи");
+  recordBytes+=(int)used;
+  require(capacity>0&&capacity<=archive.length-offset-32,"Неверный размер блока записи");
+  if(used<=capacity)return slice(offset+32,(int)used);
+
+  ByteBuffer result=ByteBuffer.allocate((int)used);
+  result.put(slice(offset+32,(int)capacity));
+  while(result.hasRemaining()){
+   int continuation=address(next);
+   visit(continuation);
+   ByteBuffer block=slice(continuation,20);
+   require(block.getInt()==DATA_CONTINUATION,"Некорректное продолжение записи");
+   long size=block.getLong();
+   next=block.getLong();
+   require(size>0&&size<=archive.length-continuation-20,"Неверный размер продолжения записи");
+   result.put(slice(continuation+20,(int)Math.min(size,result.remaining())));
+  }
+  result.flip();
+  return result;
  }
 
  private void landmark(ByteBuffer in,Element parent)throws IOException{
@@ -115,19 +155,20 @@ final class LdkArchive {
 
   if(type==0x65){
    Element point=feature(parent,user,technical,"Путевая точка");
-   point(point,location(in));
+   point(point,location(in),user.get("color"));
   }else if(type==0x66){
    Element set=ObjectExchange.add(parent,"Folder",null);
    named(set,user,"Набор точек");
    ObjectExchange.data(set,"rk-waypoint-set","1");
    technical(set,technical);
-   for(Waypoint item:waypoints(in))point(feature(set,item.metadata,null,"Путевая точка"),item.location);
+   for(Waypoint item:waypoints(in))point(feature(set,item.metadata,null,"Путевая точка"),item.location,item.metadata.get("color"));
   }else if(type==0x67){
    List<Waypoint> waypoints=waypoints(in);
    require(waypoints.size()>=2,"В маршруте меньше двух точек");
    List<Location> route=new ArrayList<>(waypoints.size());
    for(Waypoint item:waypoints)route.add(item.location);
    Element feature=feature(parent,user,technical,"Маршрут");
+   style(feature,"LineStyle",user.get("color"),3);
    ObjectExchange.data(feature,ObjectExchange.KIND,"rte");
    for(int index=0;index<waypoints.size();index++)
     for(Map.Entry<String,String> entry:waypoints.get(index).metadata.entrySet())
@@ -143,6 +184,7 @@ final class LdkArchive {
     ObjectExchange.add(target,"name",name(user,"Трек"));
    }
    Element track=feature(target,user,technical,"Трек");
+   style(track,"LineStyle",user.get("color"),5);
    Element multi=ObjectExchange.add(track,"MultiGeometry",null);
    for(int index=0;index<segments;index++){
     Map<String,String> metadata=metadata(in);
@@ -152,12 +194,13 @@ final class LdkArchive {
     require(!points.isEmpty(),"В треке есть пустой сегмент");
     trackSegment(multi,points);
    }
-   for(Waypoint item:attached)point(feature(target,item.metadata,null,"Путевая точка"),item.location);
+   for(Waypoint item:attached)point(feature(target,item.metadata,null,"Путевая точка"),item.location,item.metadata.get("color"));
   }else{
    require(in.getInt()==1&&in.getInt()==-1,"Вложенные или составные контуры LDK пока не поддерживаются");
    List<Location> contour=positions(in);
    require(contour.size()>=3&&in.getInt()==0,"Неподдерживаемая граница области LDK");
    Element area=feature(parent,user,technical,"Область");
+   style(area,"PolyStyle",user.get("color"),3);
    Element polygon=ObjectExchange.add(area,"Polygon",null);
    geometry(ObjectExchange.add(polygon,"outerBoundaryIs",null),"LinearRing",contour,true);
   }
@@ -166,6 +209,14 @@ final class LdkArchive {
 
  private static Map<String,String> metadata(ByteBuffer in)throws IOException{
   int fields=in.getInt();
+  Map<String,String> result=properties(in,fields);
+  if(fields>=0)in.getInt();
+  int extensions=in.getInt();
+  require(extensions==-1||extensions==0,"Расширенные свойства LDK пока не поддерживаются");
+  return result;
+ }
+
+ private static Map<String,String> properties(ByteBuffer in,int fields)throws IOException{
   require(fields>=-1&&fields<=500,"Неверное количество свойств");
   Map<String,String> result=new LinkedHashMap<>();
   for(int index=0;index<fields;index++){
@@ -182,9 +233,6 @@ final class LdkArchive {
    }
    require(result.put(key,value)==null,"Дублирующееся свойство LDK");
   }
-  if(fields>=0)in.getInt();
-  int extensions=in.getInt();
-  require(extensions==-1||extensions==0,"Расширенные свойства LDK пока не поддерживаются");
   return result;
  }
 
@@ -282,9 +330,76 @@ final class LdkArchive {
    ObjectExchange.data(parent,"ldk.header."+entry.getKey(),entry.getValue());
  }
 
- private void point(Element element,Location location){
+ private void point(Element element,Location location,String color){
+  style(element,"IconStyle",color,0);
   if(location.dated())ObjectExchange.data(element,"createdAt",time.format(new Date(location.date)));
   geometry(element,"Point",java.util.Collections.singletonList(location),false);
+ }
+
+ private static void style(Element feature,String component,String storedColor,int width){
+  String color=kmlColor(storedColor);
+  if(color==null)return;
+  Element style=ObjectExchange.add(feature,"Style",null);
+  feature.insertBefore(style,ObjectExchange.child(feature,"ExtendedData"));
+  if("PolyStyle".equals(component)){
+   Element outline=ObjectExchange.add(style,"LineStyle",null);
+   ObjectExchange.add(outline,"color","ff"+color.substring(2));
+   ObjectExchange.add(outline,"width",Integer.toString(width));
+  }
+  Element part=ObjectExchange.add(style,component,null);
+  ObjectExchange.add(part,"color",color);
+  if("LineStyle".equals(component))ObjectExchange.add(part,"width",Integer.toString(width));
+ }
+
+ private static String kmlColor(String value){
+  if(value==null)return null;
+  String argb;
+  if(value.matches("#[a-fA-F0-9]{6}"))argb="ff"+value.substring(1);
+  else if(value.matches("#[a-fA-F0-9]{8}"))argb=value.substring(1);
+  else{
+   String rgb=namedColor(value.toLowerCase(Locale.ROOT));
+   if(rgb==null)return null;
+   argb="ff"+rgb;
+  }
+  return (argb.substring(0,2)+argb.substring(6,8)+argb.substring(4,6)+argb.substring(2,4))
+    .toLowerCase(Locale.ROOT);
+ }
+
+ private static String namedColor(String name){
+  switch(name){
+   case "black":return "000000";
+   case "blue":return "0064ff";
+   case "brown":return "a52a2a";
+   case "cyan":return "00ffff";
+   case "darkblue":return "0000a0";
+   case "darkcyan":return "008b8b";
+   case "darkgray":case "darkgrey":return "444444";
+   case "darkgreen":return "006400";
+   case "darkmagenta":return "8b008b";
+   case "darkred":return "8b0000";
+   case "darkyellow":case "gold":return "ffd700";
+   case "fuchsia":case "magenta":return "ff00ff";
+   case "gray":case "grey":return "888888";
+   case "green":return "008000";
+   case "lightblue":return "add8e6";
+   case "lightcyan":return "e0ffff";
+   case "lightgray":case "lightgrey":return "cccccc";
+   case "lightgreen":return "90ee90";
+   case "lightyellow":return "ffffe0";
+   case "lime":return "00ff00";
+   case "limegreen":return "32cd32";
+   case "maroon":return "800000";
+   case "navy":return "000080";
+   case "olive":return "808000";
+   case "orange":return "ffa500";
+   case "purple":return "800080";
+   case "red":return "ee1010";
+   case "silver":return "c0c0c0";
+   case "teal":return "008080";
+   case "white":return "ffffff";
+   case "yellow":return "ffff00";
+   default:return null;
+  }
  }
 
  private void trackSegment(Element multi,List<Location> points){
