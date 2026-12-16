@@ -6,6 +6,7 @@ public final class MapCatalogActivity extends Activity {
  public static final String RESULT_ACTION="catalog_action";public static final int ACTION_SETTINGS=1,ACTION_EXPORT=2;
  static final String AVAILABLE_MAPS="available_maps";
  static final String RASTER_BOUNDS="raster_bounds";
+ static final String INSTALLED_LAYER="installed_layer";
  private static final String[] SECTIONS={"Онлайн-карты","Высота над уровнем моря","Память устройства"};
  private static final int PICK_MAP=4511,PICK_OZI=4512,OPEN_DEM=4513;
  private long project;
@@ -28,7 +29,7 @@ public final class MapCatalogActivity extends Activity {
   previews=new CatalogPreviews(getAssets());
   project=getIntent().getLongExtra("project",-1);
   layerPick=getIntent().getBooleanExtra("layer_pick",false);
-  availableMaps=!layerPick&&getIntent().getBooleanExtra(AVAILABLE_MAPS,false);
+  availableMaps=layerPick||getIntent().getBooleanExtra(AVAILABLE_MAPS,false);
   prefs=getSharedPreferences("catalog-ui",0);
   restoreY=saved==null?0:saved.getInt("scroll",0);
   section=saved==null||!availableMaps?0:saved.getInt("section",0);
@@ -49,10 +50,10 @@ public final class MapCatalogActivity extends Activity {
   root.addView(header,new LinearLayout.LayoutParams(-1,dp(66)));
   menuButton=icon("☰","Меню онлайн-карт",this::menu);
   header.addView(menuButton,new LinearLayout.LayoutParams(dp(48),-1));
-  TextView title=label(availableMaps?"Доступные карты":layerPick?"Добавить слой":"Онлайн-карты",22,Color.WHITE);
+  TextView title=label(layerPick?"Добавить слой":availableMaps?"Доступные карты":"Онлайн-карты",22,Color.WHITE);
   title.setPadding(dp(9),0,0,0);
   header.addView(title,new LinearLayout.LayoutParams(0,-2,1));
-  TextView close=icon("×",availableMaps?"Закрыть доступные карты":"Закрыть онлайн-карты",this::finish);
+  TextView close=icon("×",availableMaps&&!layerPick?"Закрыть доступные карты":"Закрыть онлайн-карты",this::finish);
   close.setTextColor(0xffd27165);
   header.addView(close,new LinearLayout.LayoutParams(dp(44),-1));
   actionsButton=icon("⋮","Действия каталога",this::menu);
@@ -115,6 +116,7 @@ public final class MapCatalogActivity extends Activity {
    row.setCompoundDrawablePadding(dp(5));
    row.setOnClickListener(v->{if(!importing&&(demCatalog==null||!demCatalog.busy()))showSection(destination);});
    tree.addView(row,new LinearLayout.LayoutParams(-1,-2));
+   if(layerPick&&index==1)row.setVisibility(View.GONE);
   }
   View divider=new View(this);
   divider.setBackgroundColor(0xffb3c5d6);
@@ -247,7 +249,8 @@ public final class MapCatalogActivity extends Activity {
    chooser.setView(scheme);
   }
   chooser.setPositiveButton("Добавить как слой",(d,w)->importMap(before,map,name,image,imageName,legacy.isChecked(),true,scheme.getSelectedItemPosition()==1));
-  chooser.setNeutralButton("Открыть отдельно",(d,w)->importMap(before,map,name,image,imageName,legacy.isChecked(),false,scheme.getSelectedItemPosition()==1));
+  if(!layerPick)chooser.setNeutralButton("Открыть отдельно",
+    (d,w)->importMap(before,map,name,image,imageName,legacy.isChecked(),false,scheme.getSelectedItemPosition()==1));
   WorkspaceUi.showDialog(this,chooser);
  }
  private void importMap(MapCompositionSettings.Snapshot before,Uri map,String name,Uri image,String imageName,boolean legacy,boolean overlay,boolean alternateRows){
@@ -256,20 +259,20 @@ public final class MapCatalogActivity extends Activity {
   showSection(2);
   worker.execute(()->{
    String error=null;
-   double[] bounds=null;
+   DeviceMapImport.Installed installed=null;
    try{
-    bounds=DeviceMapImport.install(this,project,before,map,name,image,imageName,
+    installed=DeviceMapImport.install(this,project,before,map,name,image,imageName,
       legacy?OziCalibration.Encoding.WINDOWS1251:OziCalibration.Encoding.UTF8,overlay,alternateRows,()->{
        if(disposed)throw new IOException("Импорт отменён");
       });
    }catch(Exception failure){error=failure.getMessage()==null?"Не удалось открыть выбранную карту":failure.getMessage();}
    final String failure=error;
-   final double[] importedBounds=bounds;
+   final DeviceMapImport.Installed result=installed;
    runOnUiThread(()->{
     if(disposed)return;
     importing=false;
     if(failure!=null){memoryError(failure);return;}
-    setResult(RESULT_OK,new Intent().putExtra(RASTER_BOUNDS,importedBounds));
+    setResult(RESULT_OK,new Intent().putExtra(RASTER_BOUNDS,result.bounds).putExtra(INSTALLED_LAYER,result.layerId));
     finish();
    });
   });
@@ -296,7 +299,52 @@ public final class MapCatalogActivity extends Activity {
  private void layerFont(View view){if(view instanceof TextView)((TextView)view).setTypeface(WorkspaceUi.font(this));if(view instanceof ViewGroup)for(int i=0;i<((ViewGroup)view).getChildCount();i++)layerFont(((ViewGroup)view).getChildAt(i));}
  private void layerDialog(AlertDialog dialog){dialog.setOnShowListener(v->{layerFont(dialog.getWindow().getDecorView());dialog.getWindow().getDecorView().post(()->layerFont(dialog.getWindow().getDecorView()));});dialog.show();}
  private void layerActions(MapCatalog.Entry e){layerDialog(new AlertDialog.Builder(this).setTitle(e.source.name).setItems(new String[]{"Добавить как слой","Сведения об источнике"},(d,w)->{if(w==0)choose(e);else layerDialog(new AlertDialog.Builder(this).setTitle(e.source.name).setMessage(e.source.attribution+(e.source.cacheOnly()?"\nПоставщик завершил онлайн-доступ. Доступен сохранённый кеш.":"")+"\nМасштабы: "+e.source.minZoom+"–"+e.source.maxZoom+"\nСлоёв: "+e.source.leafs().length).setPositiveButton("Закрыть",null).create());}).setNegativeButton("Отмена",null).create());}
- private void actions(MapCatalog.Entry e){if(layerPick){layerActions(e);return;}new AlertDialog.Builder(this).setTitle(e.source.name).setItems(new String[]{"Открыть карту","Кеш и загрузка","Экспорт кеша MBTiles","Сведения об источнике","Очистить кэш"},(d,w)->{if(w==0)choose(e);else if(w==1)returnAction(e,ACTION_SETTINGS);else if(w==2)returnAction(e,ACTION_EXPORT);else if(w==3)new AlertDialog.Builder(this).setTitle(e.source.name).setMessage(e.source.attribution+(e.source.cacheOnly()?"\nПоставщик завершил онлайн-доступ. Доступен сохранённый кеш.":"")+"\nМасштабы: "+e.source.minZoom+"–"+e.source.maxZoom+"\nСлоёв: "+e.source.leafs().length).setPositiveButton("Закрыть",null).show();else confirmClear(e);}).setNegativeButton("Закрыть",null).show();}
+ private void actions(MapCatalog.Entry e){
+  if(layerPick){layerActions(e);return;}
+  if(availableMaps){
+   String[] names={"Показать","Добавить как слой","Детали","Очистить кэш","Кеш и загрузка","Экспорт кеша MBTiles"};
+   layerDialog(new AlertDialog.Builder(this).setTitle(e.source.name).setItems(names,(dialog,choice)->{
+    switch(choice){
+     case 0:choose(e);break;
+     case 1:addOnlineLayer(e);break;
+     case 2:sourceDetails(e,"Детали");break;
+     case 3:confirmClear(e);break;
+     case 4:returnAction(e,ACTION_SETTINGS);break;
+     case 5:returnAction(e,ACTION_EXPORT);break;
+    }
+   }).setNegativeButton("Отмена",null).create());
+   return;
+  }
+  String[] names={"Открыть карту","Кеш и загрузка","Экспорт кеша MBTiles","Сведения об источнике","Очистить кэш"};
+  new AlertDialog.Builder(this).setTitle(e.source.name).setItems(names,(dialog,choice)->{
+   switch(choice){
+    case 0:choose(e);break;
+    case 1:returnAction(e,ACTION_SETTINGS);break;
+    case 2:returnAction(e,ACTION_EXPORT);break;
+    case 3:sourceDetails(e,e.source.name);break;
+    case 4:confirmClear(e);break;
+   }
+  }).setNegativeButton("Закрыть",null).show();
+ }
+ private void sourceDetails(MapCatalog.Entry entry,String title){
+  layerDialog(new AlertDialog.Builder(this).setTitle(title).setMessage(entry.source.attribution
+    +(entry.source.cacheOnly()?"\nПоставщик завершил онлайн-доступ. Доступен сохранённый кеш.":"")
+    +"\nМасштабы: "+entry.source.minZoom+"–"+entry.source.maxZoom+"\nСлоёв: "+entry.source.leafs().length)
+    .setPositiveButton("Закрыть",null).create());
+ }
+ private void addOnlineLayer(MapCatalog.Entry entry){
+  try{
+   MapCompositionSettings.Snapshot before=MapCompositionSettings.load(this,project);
+   MapComposition.Layer layer=MapComposition.Layer.catalog(entry.key);
+   MapComposition next=MapCompositionSettings.displayed(this,before).add(layer);
+   MapCompositionSettings.save(this,project,before,next,true);
+   setResult(RESULT_OK,new Intent().putExtra(INSTALLED_LAYER,layer.id));
+   finish();
+  }catch(IOException|IllegalArgumentException failure){
+   WorkspaceUi.showDialog(this,new AlertDialog.Builder(this).setMessage(failure.getMessage())
+     .setPositiveButton("Закрыть",null));
+  }
+ }
  private void confirmClear(MapCatalog.Entry e){new AlertDialog.Builder(this).setTitle("Очистить кэш?").setMessage("Удалить все сохранённые данные этой карты?\n\n«"+e.source.name+"». Общие слои используются и другими наборами. Объекты, вложения и импортированные карты сохранятся.").setPositiveButton("Очистить",(d,w)->{state.setText("Очистка кеша…");worker.execute(()->{String error=null;try{for(TileSource leaf:e.source.leafs()){if(disposed)return;try(OnlineTiles tiles=new OnlineTiles(this,leaf)){tiles.clear();}}}catch(Exception failure){error=failure.getMessage();}final String message=error;runOnUiThread(()->{if(disposed)return;if(message!=null)new AlertDialog.Builder(this).setMessage("Не удалось очистить кеш: "+message).setPositiveButton("Закрыть",null).show();scan();});});}).setNegativeButton("Отмена",null).show();}
  private void scan(){final int revision=++generation;loading=true;worker.execute(()->{Map<String,long[]> values=new HashMap<>(),leaves=new HashMap<>();for(MapCatalog.Entry e:MapCatalog.entries()){if(disposed)return;long[] total=new long[2];boolean valid=true;for(TileSource leaf:e.source.leafs()){long[] n;if(leaves.containsKey(leaf.id))n=leaves.get(leaf.id);else{n=readStats(leaf);leaves.put(leaf.id,n);}if(n==null){valid=false;break;}total[0]+=n[0];total[1]+=n[1];}values.put(e.key,valid?total:null);}runOnUiThread(()->{if(disposed||revision!=generation)return;cache.clear();cache.putAll(values);loading=false;render();});});}
  private long[] readStats(TileSource source){File file;try{file=new File(TileCacheDirectory.directory(this),source.id+".mbtiles");}catch(IOException unavailable){return new long[]{0,0};}if(!file.exists())return new long[]{0,0};try(SQLiteDatabase db=SQLiteDatabase.openDatabase(file.getAbsolutePath(),null,SQLiteDatabase.OPEN_READONLY);Cursor c=db.rawQuery("SELECT count(*),coalesce(sum(length(tile_data)),0) FROM tiles",null)){if(c.moveToFirst())return new long[]{c.getLong(0),c.getLong(1)};}catch(Exception ignored){}return null;}

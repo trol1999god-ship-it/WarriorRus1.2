@@ -18,7 +18,8 @@ public final class KmlComponentStyleEdit {
  private static String[] order(Element parent){if(tag(parent,"Style"))return new String[]{"IconStyle","LabelStyle","LineStyle","PolyStyle","BalloonStyle","ListStyle","StyleSimpleExtensionGroup","StyleObjectExtensionGroup"};String[] tail=tag(parent,"IconStyle")?new String[]{"scale","heading","Icon","hotSpot","IconStyleSimpleExtensionGroup","IconStyleObjectExtensionGroup"}:tag(parent,"LineStyle")?new String[]{"width","LineStyleSimpleExtensionGroup","LineStyleObjectExtensionGroup"}:tag(parent,"PolyStyle")?new String[]{"fill","outline","PolyStyleSimpleExtensionGroup","PolyStyleObjectExtensionGroup"}:tag(parent,"LabelStyle")?new String[]{"scale","LabelStyleSimpleExtensionGroup","LabelStyleObjectExtensionGroup"}:new String[0];String[] result=new String[4+tail.length];result[0]="color";result[1]="colorMode";result[2]="AbstractColorStyleSimpleExtensionGroup";result[3]="AbstractColorStyleObjectExtensionGroup";System.arraycopy(tail,0,result,4,tail.length);return result;}
  private static Element add(Element parent,String name){Element e=parent.getOwnerDocument().createElementNS(parent.getNamespaceURI(),name);String[] order=order(parent);int wanted=-1;for(int i=0;i<order.length;i++)if(order[i].equals(name))wanted=i;Node before=null;if(wanted>=0)for(Node n=parent.getFirstChild();n!=null;n=n.getNextSibling()){boolean later=false;for(int i=wanted+1;i<order.length;i++)if(tag(n,order[i])){later=true;break;}if(later){before=n;break;}}parent.insertBefore(e,before);return e;}
  private static void remove(Element parent,String name){for(Node n=parent.getFirstChild();n!=null;){Node next=n.getNextSibling();if(tag(n,name))parent.removeChild(n);n=next;}}
- public static void apply(Element root,String key,String token,String op,String raw){String v=value(op,raw),part=part(op),leaf=leaf(op);Element e=target(root,key,token),last=null;for(Node n=e.getFirstChild();n!=null;n=n.getNextSibling())if(tag(n,"Style")){last=(Element)n;for(Node p=n.getFirstChild();p!=null;p=p.getNextSibling())if(tag(p,part)){remove((Element)p,leaf);if(!flag(op)&&!metric(op))remove((Element)p,"colorMode");}}
+ public static void apply(Element root,String key,String token,String op,String raw){apply(target(root,key,token),op,raw);}
+ static void apply(Element e,String op,String raw){String v=value(op,raw),part=part(op),leaf=leaf(op);Element last=null;for(Node n=e.getFirstChild();n!=null;n=n.getNextSibling())if(tag(n,"Style")&&!((Element)n).hasAttribute("id")){last=(Element)n;for(Node p=n.getFirstChild();p!=null;p=p.getNextSibling())if(tag(p,part)){remove((Element)p,leaf);if(!flag(op)&&!metric(op))remove((Element)p,"colorMode");}}
   if(v.isEmpty())return;
   if(last==null)last=addInlineStyle(e);
   Element p=child(last,part);if(p==null)p=add(last,part);add(p,leaf).setTextContent(v);if(!flag(op)&&!metric(op))add(p,"colorMode").setTextContent("normal");
@@ -26,9 +27,11 @@ public final class KmlComponentStyleEdit {
 
  static void initializeLineColor(Element feature,int argb){
   Element line=add(addInlineStyle(feature),"LineStyle");
-  add(line,"color").setTextContent(String.format(Locale.US,"%02x%02x%02x%02x",
-    argb>>>24,argb&255,(argb>>>8)&255,(argb>>>16)&255));
+  add(line,"color").setTextContent(encodeColor(argb));
  }
+
+ static String encodeColor(int argb){return String.format(Locale.US,"%02x%02x%02x%02x",
+    argb>>>24,argb&255,(argb>>>8)&255,(argb>>>16)&255);}
 
  private static Element addInlineStyle(Element feature) {
   Element style=feature.getOwnerDocument().createElementNS(feature.getNamespaceURI(),"Style");Node before=null;for(Node n=feature.getFirstChild();n!=null;n=n.getNextSibling())if(tag(n,"Region")||tag(n,"Metadata")||tag(n,"ExtendedData")||tag(n,"AbstractFeatureSimpleExtensionGroup")||tag(n,"AbstractFeatureObjectExtensionGroup")||tag(n,"Point")||tag(n,"LineString")||tag(n,"LinearRing")||tag(n,"Polygon")||tag(n,"MultiGeometry")||tag(n,"Model")||tag(n,"PlacemarkSimpleExtensionGroup")||tag(n,"PlacemarkObjectExtensionGroup")){before=n;break;}feature.insertBefore(style,before);

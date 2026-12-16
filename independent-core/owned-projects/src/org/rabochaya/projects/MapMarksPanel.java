@@ -39,6 +39,9 @@ final class MapMarksPanel extends LinearLayout {
   void hideAll();
   void center(KmlProject.Feature feature);
   void details(KmlProject.Feature feature);
+  void properties(KmlProject.Feature feature);
+  void color(KmlProject.Feature feature);
+  void points(KmlProject.Feature feature);
   String distance(KmlProject.Feature feature);
   void clear();
  }
@@ -101,6 +104,10 @@ final class MapMarksPanel extends LinearLayout {
   adapter=new Rows();
   list.setAdapter(adapter);
   list.setOnItemClickListener((parent,view,position,id)->featureMenu(rows.get(position)));
+  list.setOnItemLongClickListener((parent,view,position,id)->{
+   featureMenu(rows.get(position));
+   return true;
+  });
   compactHeight=dp(Math.min(3,rows.size())*52);
   addView(list,new LayoutParams(-1,compactHeight));
  }
@@ -243,6 +250,11 @@ final class MapMarksPanel extends LinearLayout {
   menuAction(items,dialog,"Детали","layer_details",()->actions.details(feature));
   boolean hidden=actions.hidden(feature);
   menuAction(items,dialog,hidden?"Показать":"Скрыть",hidden?"eye":"eye_off",()->toggle(feature));
+  section(items,"ИЗМЕНИТЬ");
+  menuAction(items,dialog,"Изменить цвет","mark_color",()->actions.color(feature));
+  menuAction(items,dialog,"Изменить свойства","layer_details",()->actions.properties(feature));
+  if(WorkspaceUi.canEditManagerPoints(feature.element))
+   menuAction(items,dialog,"Изменить точки","mark_line",()->actions.points(feature));
   showMenu(dialog);
  }
 
@@ -324,6 +336,7 @@ final class MapMarksPanel extends LinearLayout {
    name.setMaxLines(2);
    name.setEllipsize(android.text.TextUtils.TruncateAt.END);
    name.setOnClickListener(view->featureMenu(feature));
+   name.setOnLongClickListener(view->{featureMenu(feature);return true;});
    body.addView(name,new LayoutParams(-1,-2));
    distance=label("",11,INK);
    distance.setGravity(Gravity.RIGHT);

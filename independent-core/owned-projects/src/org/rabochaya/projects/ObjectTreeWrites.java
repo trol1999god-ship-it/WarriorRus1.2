@@ -128,6 +128,13 @@ public final class ObjectTreeWrites {
   changeGeometryFeature(store,projectId,featureId,feature->GeometryEdits.ungroupPoints(feature,expected));
  }
 
+ static void colorMapFeature(ProjectStore store,long projectId,Element original,String operation,Integer color)throws IOException {
+  changeGeometryFeature(store,projectId,original.getAttribute("id"),feature->{
+   if(!feature.isEqualNode(original))throw new IllegalStateException("Объект изменился. Откройте его заново");
+   KmlComponentStyleEdit.apply(feature,operation,color==null?"":KmlComponentStyleEdit.encodeColor(color));
+  });
+ }
+
  private interface GeometryChange {
   void apply(Element feature);
  }

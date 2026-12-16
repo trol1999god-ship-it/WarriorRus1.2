@@ -3094,6 +3094,7 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
    check(Arrays.equals(camera,(double[])call(map(),"viewport",new Class[]{})),"the sequence preserves map position and zoom");
    check(Arrays.equals(original,(byte[])call(call(store,"load",new Class[]{long.class},id),"xml",new Class[]{})),"display commands leave local KML unchanged");
    mapEvidence("onscreen-marks-return","after","Убрать все","map returns at the same camera with no displayed marks");
+   verifyOnScreenMarkEditing(owner,id,store,original);
   }finally{
    if(activity!=null){Activity owner=activity;runOnMainSync(owner::finish);}
    if(id>0){
@@ -3102,6 +3103,54 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
    }
    call(store,"close",new Class[]{});
   }
+ }
+
+ private void verifyOnScreenMarkEditing(Activity previous,long id,Object store,byte[] original)throws Exception{
+  runOnMainSync(previous::finish);
+  Activity owner=new MapLayersChecks(this).main(id);
+  clickDescription("Метки");click("Метки на экране");
+  check(waitText("QA_MAP_POINT").performAction(AccessibilityNodeInfo.ACTION_LONG_CLICK),
+    "holding a mark name opens the mark actions");
+  waitText("Изменить цвет");
+  click("Изменить свойства");
+  waitText("Изменить свойства");
+  check(!visibleText("WGS 84: широта долгота"),"properties open with coordinates collapsed");
+  mapEvidence("onscreen-mark-properties","after","Изменить свойства","point name, coordinate disclosure and property actions");
+  clickDescription("Координаты метки");
+  inputs("QA_CANCELLED_POINT","21 31 88","draft description");
+  click("Отмена");
+  check(Arrays.equals(original,(byte[])call(call(store,"load",new Class[]{long.class},id),"xml",new Class[]{})),
+    "cancelling mark properties keeps the exact KML");
+  click("QA_MAP_POINT");click("Изменить цвет");
+  clickDescription("Красный");
+  mapEvidence("onscreen-mark-color","after","Изменить цвет","reference color controls with a selected swatch");
+  click("Отмена");
+  check(Arrays.equals(original,(byte[])call(call(store,"load",new Class[]{long.class},id),"xml",new Class[]{})),
+    "cancelling the color picker keeps the exact KML");
+  click("QA_MAP_POINT");click("Изменить цвет");clickDescription("Красный");click("OK");
+  waitText("3 элем.");
+  byte[] colored=(byte[])call(call(store,"load",new Class[]{long.class},id),"xml",new Class[]{});
+  check(new String(colored,"UTF-8").contains("ff0000ff"),"the chosen red is written to KML");
+  click("QA_MAP_POINT");click("Изменить свойства");clickDescription("Координаты метки");
+  inputs("QA_EDITED_POINT","21 31 88","edited description");
+  click("OK");
+  waitText("QA_EDITED_POINT");
+  byte[] edited=(byte[])call(call(store,"load",new Class[]{long.class},id),"xml",new Class[]{});
+  String xml=new String(edited,"UTF-8");
+  check(xml.contains("31.0,21.0,88.0")&&xml.contains("edited description")&&xml.contains("ff0000ff"),
+    "name, coordinates and description persist alongside the saved color");
+  click("QA_MAP_ROUTE");
+  ActivityMonitor geometry=addMonitor("org.rabochaya.projects.GeometryEditorActivity",null,false);
+  try{
+   click("Изменить точки");
+   check(waitForMonitorWithTimeout(geometry,15000)!=null,"the route action opens the vertex editor");
+  }finally{removeMonitor(geometry);}
+  waitText("Координаты и контуры");
+  sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK);
+  activity=owner;
+  waitText("QA_EDITED_POINT");
+  check(Arrays.equals(edited,(byte[])call(call(store,"load",new Class[]{long.class},id),"xml",new Class[]{})),
+    "returning from the vertex editor without a change keeps the saved data");
  }
 
  private void waitFullMarksMap(android.view.View viewport)throws Exception{
@@ -4463,7 +4512,7 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
   click("Создать");click("Маршрут");inputs("QA_CREATED_ROUTE","QA_ROUTE_NOTE","0 -60\n0 60");click("Сохранить");waitMapFeatureCount(6);
   click("Создать");click("Область");inputs("QA_CREATED_AREA","QA_AREA_NOTE","-10 -10\n-10 10\n10 10");click("Сохранить");waitMapFeatureCount(7);
   final Object f=feature("QA_CREATED_ONE");runOnMainSync(new Runnable(){public void run(){try{call(activity,"picked",new Class[]{f.getClass()},f);}catch(Exception e){throw new RuntimeException(e);}}});
-  check(waitText("QA_SAVED_NOTE")!=null,"created point description available");click("Изменить");inputs("QA_EDITED_ONE","QA_EDITED_NOTE","22 32 84");click("Сохранить");waitMapFeatureCount(7);
+  check(waitText("QA_SAVED_NOTE")!=null,"created point description available");click("Изменить свойства");clickDescription("Координаты метки");inputs("QA_EDITED_ONE","22 32 84","QA_EDITED_NOTE");click("OK");waitMapFeatureCount(7);
   Object edited=feature("QA_EDITED_ONE");List shapes=(List)edited.getClass().getField("shapes").get(edited);Object geometry=shapes.get(0);List rings=(List)geometry.getClass().getField("rings").get(geometry);double[] c=(double[])((List)rings.get(0)).get(0);check(c[0]==32&&c[1]==22&&c[2]==84,"edited point coordinates persisted in KML order");
   Object document=projectDocument();ByteArrayOutputStream out=new ByteArrayOutputStream();call(document,"kmz",new Class[]{OutputStream.class},out);Object parsed=codec.getMethod("read",InputStream.class,boolean.class).invoke(null,new ByteArrayInputStream(out.toByteArray()),true);check(((List)call(parsed,"features",new Class[]{boolean.class},false)).size()==7,"edited project KMZ roundtrip retains all seven objects");
   // Exercise actual midpoint hit selection, far from route endpoints and outside other areas.
@@ -4749,7 +4798,21 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
    layers.pixel(Color.BLUE);
    clickDescription("Показать слой · device-map.mbtiles");
    layers.pixel(Color.MAGENTA);
+   clickDescription("Непрозрачность · device-map.mbtiles");
+   waitText("Непрозрачность · device-map.mbtiles");
+   android.widget.SeekBar opacity=layers.seek((android.view.View)editorField("layersPanel"));
+   runOnMainSync(()->opacity.setProgress(50));
+   layers.pixel(Color.rgb(128,0,255));
+   clickDescription("Применить непрозрачность");
+   waitText("50 % непрозрачн.");
+   layers.pixel(Color.rgb(128,0,255));
    mapEvidence("catalog-device-overlay","after","device-map.mbtiles","local layer and online map are separate");
+   clickDescription("Непрозрачность · device-map.mbtiles");
+   waitText("Непрозрачность · device-map.mbtiles");
+   android.widget.SeekBar restore=layers.seek((android.view.View)editorField("layersPanel"));
+   runOnMainSync(()->restore.setProgress(100));
+   clickDescription("Применить непрозрачность");
+   waitText("Карты на экране");
    clickDescription("Закрыть панель карт");
 
    openDeviceMapCatalogue();
@@ -4791,6 +4854,27 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
    double[] closeup=(double[])call(map(),"viewport",new Class[]{});
    double lon=(Double)staticCall("MapMath","lon",new Class[]{double.class},closeup[0]);
    check(lon>2&&lon<2.04,"separate opening fits the actual GeoTIFF extent");
+   openDeviceMapCatalogue();
+   clickDescription("Действия: ESRI — спутник");
+   mapEvidence("catalog-add-online-overlay","after","Добавить как слой","the main catalogue offers adding an online map to the stack");
+   click("Добавить как слой");stableMainMap(owner,15000);
+   List withOnline=(List)layers.f(layers.f(layers.stored(owner),"composition"),"layers");
+   check(withOnline.size()==6&&"ESRI_WORLD_IMAGERY".equals(layers.f(withOnline.get(5),"key"))
+     &&Boolean.TRUE.equals(layers.f(withOnline.get(4),"visible")),"adding an online source retains the visible local map");
+   Activity manager=layers.manager();
+   ActivityMonitor layerCatalog=addMonitor("org.rabochaya.projects.MapCatalogActivity",null,false);
+   try{
+    click("Добавить слой");click("Из каталога");
+    activity=waitForMonitorWithTimeout(layerCatalog,15000);
+    check(activity!=null,"the layer manager opens the catalogue for device maps");
+   }finally{removeMonitor(layerCatalog);}
+   click("Память устройства");
+   pickDeviceMap("Выбрать файл карты",new Intent().setData(LifecycleFixtureProvider.TILES));
+   check(!visibleText("Открыть отдельно"),"the layer picker only adds to the current composition");
+   click("Добавить как слой");
+   activity=manager;
+   waitText("device-map.mbtiles");
+   assertDeviceMapLayer(layers,owner,6,"device-map.mbtiles");
    check(Arrays.equals(original,(byte[])call(call(store,"load",new Class[]{long.class},owner),"xml",new Class[]{})),
      "catalogue import and reopening leave project objects unchanged");
    check(requests.get()==calls,"local catalogue branches and imports make no tile requests with network off");

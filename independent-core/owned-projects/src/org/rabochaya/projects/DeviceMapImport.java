@@ -18,6 +18,12 @@ final class DeviceMapImport {
 
  private DeviceMapImport(){}
 
+ static final class Installed {
+  final String layerId;
+  final double[] bounds;
+  Installed(String layerId,double[] bounds){this.layerId=layerId;this.bounds=bounds;}
+ }
+
  static String name(Context context,Uri uri)throws IOException{
   if(uri==null||!"content".equals(uri.getScheme()))throw new IOException("Выберите локальный документ");
   try(Cursor row=context.getContentResolver().query(uri,new String[]{OpenableColumns.DISPLAY_NAME},null,null,null)){
@@ -35,7 +41,7 @@ final class DeviceMapImport {
   return name.toLowerCase(Locale.ROOT).matches(".*\\.(sqlitedb|sqlite3?|db3|db)");
  }
 
- static double[] install(Context context,long project,MapCompositionSettings.Snapshot previous,
+ static Installed install(Context context,long project,MapCompositionSettings.Snapshot previous,
                      Uri map,String mapName,Uri image,String imageName,OziCalibration.Encoding encoding,
                      boolean overlay,boolean alternateRows,Cancellation cancellation)throws IOException{
   MapComposition.Layer layer=MapComposition.Layer.imported(mapName.substring(0,Math.min(mapName.length(),100)));
@@ -69,7 +75,7 @@ final class DeviceMapImport {
    double[] bounds;
    try(OfflineTiles verified=new OfflineTiles(output)){bounds=overlay?null:verified.bounds();}
    publish(context,project,previous,next,layer,output,cancellation);
-   return bounds;
+   return new Installed(layer.id,bounds);
   }finally{
    if(companion!=null)companion.delete();
    if(output!=null&&output!=source)output.delete();

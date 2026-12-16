@@ -47,6 +47,8 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
    Bundle state=new Bundle();
    state.putLong("project",project);state.putString("id",id);state.putString("type",type);state.putString("token",token);
    state.putString("name",title);state.putString("note",description);state.putString("coords",positions);
+   state.putBoolean("note_open",note.isShown());
+   state.putBoolean("coords_open",coords!=null&&coords.isShown());
    return state;
   }
  }
@@ -1257,6 +1259,9 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
    }
    public void center(KmlProject.Feature feature){if(canMoveMap())map.focus(feature);}
    public void details(KmlProject.Feature feature){picked(feature);}
+   public void properties(KmlProject.Feature feature){editObject(feature,null);}
+   public void color(KmlProject.Feature feature){changeMarkColor(feature);}
+   public void points(KmlProject.Feature feature){editMarkPoints(feature);}
    public String distance(KmlProject.Feature feature){
     if(feature.shapes.size()!=1)return "";
     KmlProject.Geometry shape=feature.shapes.get(0);
@@ -2307,7 +2312,7 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
   scroll.addView(content);
   String id=feature.element.getAttribute("id");
   AlertDialog card=new AlertDialog.Builder(this).setTitle(feature.name).setView(scroll)
-    .setPositiveButton("Закрыть",null).setNeutralButton("Изменить",(dialog,which)->editObject(feature,null))
+    .setPositiveButton("Закрыть",null).setNeutralButton("Изменить свойства",(dialog,which)->editObject(feature,null))
     .setNegativeButton("Вложения",(dialog,which)->{
      if(!canLeave())return;
      refreshOnResume=true;
@@ -2316,10 +2321,41 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
   content.addView(WorkspaceUi.button(this,"Координаты и контуры",()->{
    if(!canLeave())return;
    card.dismiss();
-   refreshOnResume=true;
-   GeometryEditorActivity.open(this,projectId,id);
+   editMarkPoints(feature);
+  }));
+  content.addView(WorkspaceUi.button(this,"Изменить цвет",()->{
+   if(!canLeave())return;
+   card.dismiss();
+   changeMarkColor(feature);
   }));
   WorkspaceUi.showDialog(this,card);
+ }
+ private void editMarkPoints(KmlProject.Feature feature){
+  if(!canLeave())return;
+  refreshOnResume=true;
+  GeometryEditorActivity.open(this,projectId,feature.element.getAttribute("id"));
+ }
+ private void changeMarkColor(KmlProject.Feature feature){
+  if(busy||!canLeave()||feature.shapes.isEmpty())return;
+  boolean point="Point".equals(feature.shapes.get(0).type);
+  String operation=point?"component-icon":"component-line";
+  KmlComponentStyle style=new KmlComponentStyle.Resolver(feature.element.getOwnerDocument()).resolve(feature.element);
+  Integer selected=point?style.icon:style.line;
+  int index=Math.max(0,Math.min(MARKER_COLORS.length-1,getPreferences(0).getInt("map_marker_color",0)));
+  int fallback=MARKER_COLORS[index];
+  new MarkColorDialog(this,selected==null?fallback:selected,fallback).show(color->{
+   if(busy)return;
+   busy=true;
+   worker.execute(()->{
+    ProjectStore store=new ProjectStore(this);
+    try{
+     ObjectTreeWrites.colorMapFeature(store,projectId,feature.element,operation,color);
+     runOnUiThread(()->{if(!disposed)load();});
+    }catch(Exception failure){
+     runOnUiThread(()->{if(!disposed){busy=false;error(failure.getMessage());}});
+    }finally{store.close();}
+   });
+  });
  }
  private void newObject(){if(!canLeave())return;new AlertDialog.Builder(this).setTitle("Создать объект").setItems(new String[]{"Метка","Маршрут","Область","Нарисовать маршрут","Нарисовать область"},(d,w)->{if(w<3)editObject(null,new String[]{"Point","LineString","Polygon"}[w]);else startDrawing(w==3?"LineString":"Polygon");}).setNegativeButton("Отмена",null).show();}
  private void startDrawing(String type){if(map==null||centerLine!=null||!canMoveMap())return;closeMapMarksPanel();map.beginDrawing(type);if(drawingRow!=null)root.removeView(drawingRow);drawingRow=new LinearLayout(this);root.addView(drawingRow,1);button(drawingRow,"В центре",()->map.addDrawingCenter());button(drawingRow,"Шаг назад",()->map.undoDrawing());button(drawingRow,"Записать",()->{try{FeatureEdits.coordinates(drawingCoordinates(),map.drawingType());editObject(null,map.drawingType());}catch(IllegalArgumentException invalid){error(invalid.getMessage());}});button(drawingRow,"Отмена",()->discardDrawing(false));}
@@ -2348,9 +2384,39 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
   else if(pendingEdit!=null)state.putBundle("map_edit",pendingEdit);
   if(map!=null&&map.drawingType()!=null){state.putString("drawing_type",map.drawingType());state.putBoolean("drawing_from_center",drawingFromCenter);state.putSerializable("drawing_points",new ArrayList<double[]>(map.drawingPoints()));}super.onSaveInstanceState(state);}
 
- private EditText field(LinearLayout form,String hint,String value,boolean multiline){
-  TextView caption=new TextView(this);caption.setText(hint);caption.setTypeface(WorkspaceUi.font(this));caption.setTextColor(WorkspaceUi.TEXT);form.addView(caption);
-  EditText input=new EditText(this);input.setText(value);input.setTextColor(0xff202020);input.setHintTextColor(0xff606060);input.setBackgroundColor(0xffffffff);input.setSingleLine(!multiline);input.setInputType(android.text.InputType.TYPE_CLASS_TEXT|(multiline?android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE:0));input.setTypeface(WorkspaceUi.font(this));form.addView(input,new LinearLayout.LayoutParams(-1,-2));return input;
+ private EditText field(LinearLayout form,String hint,String value,boolean multiline,boolean properties){
+  TextView caption=new TextView(this);caption.setText(hint);caption.setTypeface(WorkspaceUi.font(this));
+  caption.setTextColor(properties?0xffedf1e8:WorkspaceUi.TEXT);form.addView(caption);
+  EditText input=new EditText(this);
+  input.setText(value);
+  input.setTextColor(properties?0xffedf1e8:0xff202020);
+  input.setHintTextColor(properties?0xffc7d0bc:0xff606060);
+  if(properties)input.setBackgroundTintList(android.content.res.ColorStateList.valueOf(0xffc7bc64));
+  else input.setBackgroundColor(0xffffffff);
+  input.setSingleLine(!multiline);
+  input.setInputType(android.text.InputType.TYPE_CLASS_TEXT|(multiline?android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE:0));
+  input.setTypeface(WorkspaceUi.font(this));
+  form.addView(input,new LinearLayout.LayoutParams(-1,-2));
+  return input;
+ }
+ private LinearLayout editFields(){
+  LinearLayout fields=new LinearLayout(this);
+  fields.setOrientation(LinearLayout.VERTICAL);
+  return fields;
+ }
+ private TextView markPropertyAction(String title,String glyph,Runnable action){
+  TextView row=label(title,14);
+  int inset=WorkspaceUi.dp(this,8),size=WorkspaceUi.dp(this,18);
+  row.setGravity(Gravity.CENTER_VERTICAL);
+  row.setPadding(inset,0,inset,0);
+  row.setMinHeight(WorkspaceUi.dp(this,42));
+  row.setBackground(WorkspaceUi.panel(this,0xff3a482d,0xff48563d,2));
+  android.graphics.drawable.Drawable icon=MapHud.controlIcon(this,glyph);
+  icon.setBounds(0,0,size,size);
+  row.setCompoundDrawables(icon,null,null,null);
+  row.setCompoundDrawablePadding(inset);
+  row.setOnClickListener(v->action.run());
+  return row;
  }
  private void restoreEditForm(){
   Bundle state=pendingEdit;
@@ -2372,30 +2438,70 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
  private void editObject(KmlProject.Feature feature,String createType){editObject(feature,createType,null);}
  private void editObject(final KmlProject.Feature feature,final String createType,Bundle state){
   if(busy||map==null)return;
+  boolean properties=feature!=null;
   final boolean point=feature!=null&&feature.shapes.size()==1&&"Point".equals(feature.shapes.get(0).type)&&KmlProject.child(feature.element,"Point")!=null;
-  LinearLayout form=new LinearLayout(this);form.setOrientation(LinearLayout.VERTICAL);form.setPadding(18,12,18,12);form.setBackgroundColor(0xffedf5fb);
-  final EditText name=field(form,"Название",state!=null?state.getString("name",""):feature==null?"":feature.name,false);
-  final EditText note=field(form,"Описание",state!=null?state.getString("note",""):feature==null?"":MediaLinks.note(feature.element),true);
+  LinearLayout form=editFields();
+  int horizontal=WorkspaceUi.dp(this,properties?20:18),vertical=WorkspaceUi.dp(this,12);
+  form.setPadding(horizontal,vertical,horizontal,vertical);
+  if(!properties)form.setBackgroundColor(0xffedf5fb);
+  final EditText name=field(form,properties?"Имя":"Название",
+    state!=null?state.getString("name",""):feature==null?"":feature.name,false,properties);
+  LinearLayout noteFields=editFields();
+  final EditText note=field(noteFields,"Описание",state!=null?state.getString("note",""):feature==null?"":MediaLinks.note(feature.element),true,properties);
+  if(!properties)form.addView(noteFields);
   String initial="";
-  if(point){double[] c=feature.shapes.get(0).rings.get(0).get(0);initial=c[1]+" "+c[0]+" "+c[2];}
+  if(point){
+   double[] c=feature.shapes.get(0).rings.get(0).get(0);
+   initial=c[1]+" "+c[0]+(c.length>2?" "+c[2]:"");
+  }
   else if("Point".equals(createType)){double[] v=map.viewport();initial=String.format(Locale.US,"%.8f %.8f",MapMath.lat(v[1]),MapMath.lon(v[0]));}
   if(feature==null&&"Point".equals(createType)&&creationPoint!=null){initial=String.format(Locale.US,"%.8f %.8f",creationPoint[1],creationPoint[0]);creationPoint=null;}
   if(feature==null&&map.drawingType()!=null&&map.drawingType().equals(createType))initial=drawingCoordinates();
+  final String originalCoordinates=initial;
   if(state!=null)initial=state.getString("coords","");
-  final EditText coords=point||feature==null?field(form,"WGS 84: широта долгота [высота], одна вершина в строке",initial,true):null;
+  LinearLayout coordinateFields=editFields();
+  final EditText coords=point||feature==null?field(coordinateFields,
+    "WGS 84: широта долгота [высота], одна вершина в строке",initial,true,properties):null;
   if(coords!=null)coords.setMinLines(feature==null&&!"Point".equals(createType)?4:2);
+  if(point){
+   double[] coordinate=feature.shapes.get(0).rings.get(0).get(0);
+   TextView position=markPropertyAction(CoordinateSettings.display(this,coordinate[1],coordinate[0],CoordinateSettings.primary(this)),
+     "mark_center",()->coordinateFields.setVisibility(coordinateFields.getVisibility()==View.VISIBLE?View.GONE:View.VISIBLE));
+   position.setContentDescription("Координаты метки");
+   form.addView(position);
+   coordinateFields.setVisibility(state!=null&&state.getBoolean("coords_open")?View.VISIBLE:View.GONE);
+  }
+  if(coords!=null)form.addView(coordinateFields);
+  if(properties){
+   form.addView(noteFields);
+   noteFields.setVisibility(state!=null?state.getBoolean("note_open")?View.VISIBLE:View.GONE:
+     note.length()>0?View.VISIBLE:View.GONE);
+   form.addView(markPropertyAction("Ещё…","layer_handle",()->{
+    AlertDialog more=WorkspaceUi.recordedSettingsDialog(this,WorkspaceUi.recordedSettingsBuilder(this)
+      .setTitle("Ещё…").setItems(new String[]{"Описание"},(dialog,choice)->{
+       noteFields.setVisibility(View.VISIBLE);
+       note.requestFocus();
+      }).setNegativeButton("Отмена",null));
+    WorkspaceUi.showDialog(this,more);
+   }));
+  }
   ScrollView scroll=new ScrollView(this);scroll.addView(form);
-  final AlertDialog dialog=new AlertDialog.Builder(this).setTitle(feature==null?"Новый объект":"Изменить объект").setView(scroll).setPositiveButton("Сохранить",null).setNegativeButton("Отмена",null).create();
+  AlertDialog.Builder builder=(properties?WorkspaceUi.recordedSettingsBuilder(this):new AlertDialog.Builder(this))
+    .setTitle(properties?"Изменить свойства":"Новый объект").setView(scroll)
+    .setPositiveButton(properties?"OK":"Сохранить",null).setNegativeButton("Отмена",null);
+  final AlertDialog dialog=properties?WorkspaceUi.recordedSettingsDialog(this,builder):builder.create();
   activeEdit=new EditForm(dialog,feature==null?null:feature.element.getAttribute("id"),createType,
     feature==null?null:ObjectTree.nodeToken(feature.element),name,note,coords);
   dialog.setOnDismissListener(d->{if(activeEdit!=null&&activeEdit.dialog==dialog)activeEdit=null;});
-  dialog.setOnShowListener(d->dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
+  WorkspaceUi.showDialog(this,dialog);
+  dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
    if(busy)return;
    final String title=name.getText().toString().trim(),description=note.getText().toString();
    if(title.isEmpty()||title.length()>1000){name.setError("Название: от 1 до 1000 символов");return;}
    if(description.length()>100000){note.setError("Описание: до 100 000 символов");return;}
    final List<double[]> points;
-   try{points=coords==null?null:FeatureEdits.coordinates(coords.getText().toString(),feature==null?createType:"Point");}
+   try{points=coords==null||point&&originalCoordinates.contentEquals(coords.getText())?null:
+      FeatureEdits.coordinates(coords.getText().toString(),feature==null?createType:"Point");}
    catch(IllegalArgumentException invalid){coords.setError(invalid.getMessage());return;}
    busy=true;setMapFeedback("Сохранение объекта…");
    dialog.setCancelable(false);
@@ -2415,7 +2521,7 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
     name.setError("Не удалось сохранить: "+failure.getMessage());
     error("Не удалось сохранить: "+failure.getMessage());
    }});}finally{store.close();}});
-  }));dialog.show();
+  });
  }
  @Override public void tileError(String message){
   tileIssue=message;
