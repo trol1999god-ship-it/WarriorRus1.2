@@ -3368,8 +3368,62 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
    click("Задать цель");waitText("До цели от центра");
    check(prefs.contains(targetKey)&&Double.longBitsToDouble(prefs.getLong(targetKey,-1))==0,
        "choosing the target action uses the center coordinates");
-   click("До цели от центра");click("Убрать цель");stableMainMap();
-   check(!prefs.contains(targetKey),"existing remove-target action returns to the original state");
+   waitText("Азимут до цели: —");
+   String initialDistance=waitText("До цели от центра").getText().toString().split("\n")[0];
+   long drag=android.os.SystemClock.uptimeMillis();
+   float startX=position[0]+surface.getWidth()*.45f,endX=position[0]+surface.getWidth()*.75f;
+   float dragY=position[1]+surface.getHeight()*.6f;
+   sendPointerSync(android.view.MotionEvent.obtain(drag,drag,0,startX,dragY,0));
+   sendPointerSync(android.view.MotionEvent.obtain(drag,drag+80,2,endX,dragY,0));
+   sendPointerSync(android.view.MotionEvent.obtain(drag,drag+120,1,endX,dragY,0));
+   waitText("Азимут до цели: 90.0°");
+   double[] shifted=(double[])call(surface,"viewport",new Class[]{});
+   check(shifted[0]<before[0]&&shifted[1]==before[1]&&prefs.getLong(targetKey,-1)==0
+       &&!waitText("До цели от центра").getText().toString().startsWith(initialDistance),
+     "swipe moves the center west and updates distance and east bearing without moving the target");
+   double shiftedLon=(Double)staticCall("MapMath","lon",new Class[]{double.class},shifted[0]);
+   Object overlap=codec.getMethod("parse",byte[].class).invoke(null,(Object)
+     ("<kml xmlns='http://www.opengis.net/kml/2.2'><Document><Placemark><name>QA_OVERLAP</name>"
+       +"<Point><coordinates>"+shiftedLon+",0</coordinates></Point></Placemark></Document></kml>").getBytes("UTF-8"));
+   List<?> overlaid=(List<?>)call(overlap,"features",new Class[]{boolean.class},false);
+   Method showFeatures=surface.getClass().getDeclaredMethod("showFeatures",List.class);showFeatures.setAccessible(true);
+   runOnMainSync(()->{
+    try{showFeatures.invoke(surface,overlaid);}
+    catch(Exception failure){throw new AssertionError(failure);}
+   });
+   tapLocal(surface.getWidth()/2f,surface.getHeight()/2f);
+   waitText("Убрать цель");waitText("Новая метка…");
+   check(findDescription(getUiAutomation().getRootInActiveWindow(),"Центрировать")!=null
+       &&findDescription(getUiAutomation().getRootInActiveWindow(),"Задать цель")!=null,
+     "active target keeps the reticle menu accessible above a marker with both target shortcuts");
+   mapEvidence("map-active-target-menu","after","Короткое нажатие","remove target, center, retarget and new mark");
+   sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK);
+   check(stableMainMap()==surface&&prefs.contains(targetKey)
+       &&Arrays.equals(shifted,(double[])call(surface,"viewport",new Class[]{})),
+     "dismissing the reticle menu keeps the active target and viewport");
+   tapLocal(surface.getWidth()/2f,surface.getHeight()/2f);clickDescription("Центрировать");
+   waitText("Азимут до цели: —");
+   check(Arrays.equals(before,(double[])call(surface,"viewport",new Class[]{})),"centering returns to the target at the same zoom");
+   setViewport(shifted[0],shifted[1],shifted[2]);
+   tapLocal(surface.getWidth()/2f,surface.getHeight()/2f);clickDescription("Задать цель");
+   waitText("Азимут до цели: —");
+   String targetLonKey="target_"+id+"_lon";
+   check(Math.abs(Double.longBitsToDouble(prefs.getLong(targetLonKey,0))-shiftedLon)<1e-8,
+     "active target can be moved to the current center from its shortcut");
+   tapLocal(surface.getWidth()/2f,surface.getHeight()/2f);
+   waitText("Убрать цель");
+   check(findDescription(getUiAutomation().getRootInActiveWindow(),"Центрировать")==null,
+     "center shortcut is absent when the target is already at the reticle");
+   click("Убрать цель");stableMainMap();
+   Field drawnTarget=surface.getClass().getDeclaredField("localTarget");drawnTarget.setAccessible(true);
+   check(!prefs.contains(targetKey)&&!prefs.contains(targetLonKey)&&drawnTarget.get(surface)==null
+       &&!visibleText("До цели от центра")&&Arrays.equals(shifted,(double[])call(surface,"viewport",new Class[]{})),
+     "remove target clears the line and status and preserves the viewport");
+   runOnMainSync(()->{
+    try{showFeatures.invoke(surface,Collections.emptyList());}
+    catch(Exception failure){throw new AssertionError(failure);}
+   });
+   setViewport(before[0],before[1],before[2]);
 
    clickDescription("Меню");waitText("Скрыть кнопки меню");
    android.widget.PopupWindow mainPopup=(android.widget.PopupWindow)popupField.get(owner);

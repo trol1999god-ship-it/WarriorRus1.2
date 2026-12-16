@@ -191,8 +191,7 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
   double lat=MapMath.lat(viewport[1]),lon=MapMath.lon(viewport[0]);
   CenterLocationActions location=new CenterLocationActions(this,lat,lon,viewport[2]);
   if(popup!=null)popup.dismiss();
-  popup=WorkspaceUi.centerMenu(this,map,
-      WorkspaceUi.Item.withIcon("Задать цель","center_target",()->setTarget(lat,lon)),
+  popup=WorkspaceUi.centerMenu(this,map,centerTargetAction(lat,lon),
       WorkspaceUi.Item.withIcon("Новая метка…","center_new_mark",()->centerMarks(lat,lon))
         .withShortcuts(
           WorkspaceUi.Item.withIcon("Быстрая путевая точка","center_pin",()->quickCenterPoint(lat,lon)),
@@ -201,6 +200,16 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
         .withShortcuts(
           WorkspaceUi.Item.withIcon("Информация","center_info",()->location.information(centerElevation(lon,lat))),
           WorkspaceUi.Item.withIcon("Открыть с помощью","center_open_with",location::openWith)));
+ }
+
+ private WorkspaceUi.Item centerTargetAction(double lat,double lon){
+  WorkspaceUi.Item set=WorkspaceUi.Item.withIcon("Задать цель","center_target",()->setTarget(lat,lon));
+  double[] target=localTarget;
+  if(target==null)return set;
+  WorkspaceUi.Item remove=WorkspaceUi.Item.withIcon("Убрать цель","close",this::clearTarget);
+  if(DemProfile.metres(lon,lat,target[0],target[1])<.01)return remove;
+  return remove.withShortcuts(WorkspaceUi.Item.withIcon("Центрировать","mark_center",
+    ()->map.restore(MapMath.x(target[0]),MapMath.y(target[1]),map.viewport()[2])),set);
  }
 
  private void centerMarks(double lat,double lon){
@@ -1491,6 +1500,11 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
   applyTarget();
  }
 
+ private void clearTarget(){
+  getPreferences(0).edit().remove(targetKey()+"_lat").remove(targetKey()+"_lon").apply();
+  applyTarget();
+ }
+
  private void targetMenu(){
   SharedPreferences prefs=getPreferences(0);
   List<WorkspaceUi.Item> options=new ArrayList<>();
@@ -1499,10 +1513,7 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
   options.add(WorkspaceUi.Item.toggle("Линия до цели",prefs.getBoolean("show_target_line",true),
       ()->toggleTargetOption("show_target_line",true)));
   options.add(item("Цвет цели",this::targetColor));
-  if(localTarget!=null)options.add(item("Убрать цель",()->{
-   prefs.edit().remove(targetKey()+"_lat").remove(targetKey()+"_lon").apply();
-   applyTarget();
-  }));
+  if(localTarget!=null)options.add(item("Убрать цель",this::clearTarget));
   menu("Цель на карте",options.toArray(new WorkspaceUi.Item[0]));
  }
 
@@ -1548,8 +1559,11 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
   int mode=DisplayUnits.distanceMode(this);
   double local=centerElevation(localTarget[0],localTarget[1]);
   double height=Double.isNaN(local)?onlineElevation(localTarget[1],localTarget[0]):local;
-  String text="До цели от центра: "+DisplayUnits.distance(
-      DemProfile.metres(lon,lat,localTarget[0],localTarget[1]),mode)
+  double distance=DemProfile.metres(lon,lat,localTarget[0],localTarget[1]);
+  String azimuth=distance<.01?"—":CenterMark.bearing(new double[]{lon,lat},localTarget[0],localTarget[1],
+    DisplayUnits.bearingMode(this));
+  String text="До цели от центра: "+DisplayUnits.distance(distance,mode)
+    +"\nАзимут до цели: "+azimuth
     +"\nВысота цели: "+(Double.isNaN(height)?"—":DisplayUnits.elevation(height,mode)
       +(Double.isNaN(local)?" · Mapzen":" · HGT"));
   if(!text.contentEquals(targetStatus.getText()))targetStatus.setText(text);

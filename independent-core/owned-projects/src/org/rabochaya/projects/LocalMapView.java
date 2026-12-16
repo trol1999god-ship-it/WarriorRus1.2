@@ -1088,7 +1088,10 @@ public final class LocalMapView extends View {
 
  private void pickMapPoint(float x,float y){
   if(centerLine!=null)return;
-  double radius=32*getResources().getDisplayMetrics().density,best=radius;
+  float density=getResources().getDisplayMetrics().density;
+  boolean atReticle=Math.hypot(x-getWidth()/2f,y-getHeight()/2f)<=(CENTER_MARKER_RADIUS_DP+1.5f)*density;
+  if(localTarget!=null&&atReticle){listener.centerTapped();return;}
+  double radius=32*density,best=radius;
   int bestPriority=-1;
   KmlProject.Feature picked=null;
   for(KmlProject.Feature feature:features)for(KmlProject.Geometry geometry:feature.shapes){
@@ -1099,9 +1102,7 @@ public final class LocalMapView extends View {
    }
   }
   if(picked!=null)listener.picked(picked);
-  else if(Math.hypot(x-getWidth()/2f,y-getHeight()/2f)
-      <=(CENTER_MARKER_RADIUS_DP+1.5f)*getResources().getDisplayMetrics().density)
-   listener.centerTapped();
+  else if(atReticle)listener.centerTapped();
  }
 
  private boolean handleMapTouch(MotionEvent event){
