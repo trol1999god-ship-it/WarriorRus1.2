@@ -1466,8 +1466,10 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
     twistEvent(surface,now,3,1,x+60,y,x,y);
    });
    check(((double[])call(surface,"viewport",new Class[]{}))[2]==8,"double tap on different points zooms out");
-   clickDescription("Ориентирование");click("Перспективный вид карты");
    String pitchKey="view_"+id+"_pitch";
+   runOnMainSync(()->threeFingerSwipe(surface,0,90));
+   check(prefs.getFloat(pitchKey,0)<.01,"the perspective option still disables tilt gestures");
+   clickDescription("Ориентирование");click("Перспективный вид карты");
    runOnMainSync(()->{
     float x=surface.getWidth()/2f,y=surface.getHeight()/2f;
     long now=android.os.SystemClock.uptimeMillis();
@@ -1491,9 +1493,6 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
    mapEvidence("map-three-finger-tilt","after","Свайп тремя пальцами вниз","map tilted at the same centre and zoom");
    runOnMainSync(()->threeFingerSwipe(surface,0,-90));
    check(prefs.getFloat(pitchKey,0)<.01,"an upward three-finger swipe restores a top-down view");
-   clickDescription("Ориентирование");click("Перспективный вид карты");
-   runOnMainSync(()->threeFingerSwipe(surface,0,90));
-   check(prefs.getFloat(pitchKey,0)<.01,"the perspective option still disables tilt gestures");
   }finally{
    if(activity!=null){Activity owner=activity;runOnMainSync(owner::finish);}
    if(id>0){call(store,"remove",new Class[]{long.class},id);staticCall("LocalMapActivity","cleanupDeletedProject",new Class[]{Context.class,long.class},context,id);}
