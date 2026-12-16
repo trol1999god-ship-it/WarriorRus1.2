@@ -2525,6 +2525,7 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
     feature==null?null:ObjectTree.nodeToken(feature.element),name,note,coords);
   dialog.setOnDismissListener(d->{if(activeEdit!=null&&activeEdit.dialog==dialog)activeEdit=null;});
   WorkspaceUi.showDialog(this,dialog);
+  if(properties)WorkspaceUi.fitRecordedDialogOnWideMap(this,dialog);
   dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
    if(busy)return;
    final String title=name.getText().toString().trim(),description=note.getText().toString();

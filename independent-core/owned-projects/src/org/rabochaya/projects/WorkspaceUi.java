@@ -129,6 +129,14 @@ public final class WorkspaceUi {
   return dialog;
  }
 
+ static void fitRecordedDialogOnWideMap(Activity activity,AlertDialog dialog){
+  View decor=activity.getWindow().getDecorView();
+  if(decor.getWidth()>decor.getHeight()){
+   int width=decor.getWidth()*2/3+dp(activity,32);
+   dialog.getWindow().setLayout(width,ViewGroup.LayoutParams.WRAP_CONTENT);
+  }
+ }
+
  static void systemBars(Activity activity) {
   activity.getWindow().setStatusBarColor(MapHud.BAR);
   activity.getWindow().setNavigationBarColor(MapHud.BAR);

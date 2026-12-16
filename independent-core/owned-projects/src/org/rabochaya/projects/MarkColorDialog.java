@@ -53,7 +53,11 @@ final class MarkColorDialog {
   LinearLayout.LayoutParams strip=new LinearLayout.LayoutParams(dp(24),-1);
   strip.leftMargin=dp(6);
   spectrum.addView(hue,strip);
-  fields.addView(spectrum,new LinearLayout.LayoutParams(-1,dp(100)));
+  View window=owner.getWindow().getDecorView();
+  int spectrumHeight=dp(100);
+  if(window.getWidth()>window.getHeight())
+   spectrumHeight=Math.max(spectrumHeight,Math.min(window.getHeight()/4,(window.getWidth()*2/3-dp(70))/3));
+  fields.addView(spectrum,new LinearLayout.LayoutParams(-1,spectrumHeight));
 
   LinearLayout samples=new LinearLayout(owner);
   View before=new View(owner);
@@ -73,6 +77,7 @@ final class MarkColorDialog {
   for(int index=0;index<SWATCHES.length;index++){
    if(index%columns==0){
     row=new LinearLayout(owner);
+    row.setWeightSum(columns);
     fields.addView(row,new LinearLayout.LayoutParams(-1,dp(30)));
    }
    int color=SWATCHES[index];
@@ -120,6 +125,8 @@ final class MarkColorDialog {
      if(reset||chosen!=original)confirm.accept(reset?null:chosen);
     }));
   WorkspaceUi.showDialog(owner,dialog);
+  WorkspaceUi.fitRecordedDialogOnWideMap(owner,dialog);
+  dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setTextColor(0xffebeee3);
   dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v->{
    reset=true;
    Color.colorToHSV(fallback,hsv);

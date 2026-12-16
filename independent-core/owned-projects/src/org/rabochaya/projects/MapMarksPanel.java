@@ -167,11 +167,7 @@ final class MapMarksPanel extends LinearLayout {
 
  private void showMenu(AlertDialog dialog){
   WorkspaceUi.showDialog(owner,dialog);
-  View decor=owner.getWindow().getDecorView();
-  if(decor.getWidth()>decor.getHeight()){
-   int width=decor.getWidth()*2/3+dp(32);
-   dialog.getWindow().setLayout(width,ViewGroup.LayoutParams.WRAP_CONTENT);
-  }
+  WorkspaceUi.fitRecordedDialogOnWideMap(owner,dialog);
   android.widget.Button cancel=dialog.getButton(AlertDialog.BUTTON_NEGATIVE);
   cancel.setCompoundDrawables(menuIcon("close",16),null,null,null);
   cancel.setCompoundDrawablePadding(dp(4));

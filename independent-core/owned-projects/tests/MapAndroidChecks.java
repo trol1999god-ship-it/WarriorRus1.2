@@ -3122,6 +3122,12 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
   check(Arrays.equals(original,(byte[])call(call(store,"load",new Class[]{long.class},id),"xml",new Class[]{})),
     "cancelling mark properties keeps the exact KML");
   click("QA_MAP_POINT");click("Изменить цвет");
+  android.view.View decor=owner.getWindow().getDecorView();
+  if(decor.getWidth()>decor.getHeight()){
+   waitForIdleSync();
+   check(activeDialogRoot().getWidth()<=decor.getWidth()*3/4,
+     "the color picker has the same compact width as the wide mark menu");
+  }
   clickDescription("Красный");
   mapEvidence("onscreen-mark-color","after","Изменить цвет","reference color controls with a selected swatch");
   click("Отмена");
