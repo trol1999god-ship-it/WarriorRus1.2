@@ -1433,7 +1433,7 @@
       "priority": "P0",
       "status": "MISMATCH",
       "fixing_commit": "b235f2d8f61455fdd81e4803d6b4f06cb83d862b",
-      "retest": "Целевой launcher для 528b793. API 23 — 196 проверок, API 35 — 196 проверок. CI #397 для f4c2de0: maptargetmenu, по 31 проверке на API 23 и 35.",
+      "retest": "Целевой launcher для 528b793. API 23 — 196 проверок, API 35 — 196 проверок. CI #426 для 68e4b8b: maptargetmenu, по 184 проверки на API 23 и 35, включая жест сдвига, повторное касание, азимут и снятие цели.",
       "qa_verification": {
         "status": "DYNAMIC_VERIFIED",
         "scope": "Форматы координат и их восстановление, линейка и обе кнопки зума.",
