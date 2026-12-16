@@ -20,8 +20,7 @@ final class MapDock extends LinearLayout {
  private ImageButton menuButton;
  private final SharedPreferences preferences;
  private final int touch, edge, bottom, toolsWidth;
- private View layerPanel;
- private boolean expanded,layerToolsExpanded,measurementOpen;
+ private boolean expanded,measurementOpen;
 
  MapDock(Activity activity, FrameLayout scene, View mapNotes, View zoom, Runnable compassMenu,
      WorkspaceUi.Item... actions) {
@@ -53,7 +52,7 @@ final class MapDock extends LinearLayout {
   }
   addView(scroll, new LayoutParams(-1, -1));
 
-  toggle = MapHud.button(activity, "expand", "Свернуть / развернуть инструменты", this::toggleTools);
+  toggle = MapHud.button(activity, "expand", "Свернуть / развернуть инструменты", ()->setExpanded(!expanded));
   MapHud.insetButton(activity, toggle, 3, 13);
 
   FrameLayout.LayoutParams dock = new FrameLayout.LayoutParams(touch, touch, Gravity.LEFT | Gravity.BOTTOM);
@@ -62,10 +61,11 @@ final class MapDock extends LinearLayout {
   scene.addView(toggle, new FrameLayout.LayoutParams(touch, touch, Gravity.LEFT | Gravity.BOTTOM));
   scroll.setVisibility(expanded ? VISIBLE : GONE);
   scene.addOnLayoutChangeListener((view, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
-   if (right - left != oldRight - oldLeft) layoutControls();
+   // The scene and its children are already measured in this layout pass.
+   if (right - left != oldRight - oldLeft) post(this::layoutControls);
   });
   zoom.addOnLayoutChangeListener((view, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
-   if (right - left != oldRight - oldLeft) layoutControls();
+   if (right - left != oldRight - oldLeft) post(this::layoutControls);
   });
  }
 
@@ -74,22 +74,7 @@ final class MapDock extends LinearLayout {
  }
 
  void hideButtons(){
-  if(measurementOpen)return;
-  if(layerPanel==null)setExpanded(false);
-  else{
-   layerToolsExpanded=false;
-   layoutControls();
-  }
- }
-
- private boolean showTools(){return layerPanel==null?expanded:layerToolsExpanded;}
-
- private void toggleTools(){
-  if(layerPanel==null)setExpanded(!expanded);
-  else{
-   layerToolsExpanded=!layerToolsExpanded;
-   layoutControls();
-  }
+  if(!measurementOpen)setExpanded(false);
  }
 
  private void setExpanded(boolean value){
@@ -105,14 +90,7 @@ final class MapDock extends LinearLayout {
  }
 
  private boolean hasSeparateToggle(int available) {
-  return showTools() && available < toolsWidth + touch;
- }
-
- void setLayerPanel(View panel){
-  if(panel==layerPanel)return;
-  layerPanel=panel;
-  if(panel==null)layerToolsExpanded=false;
-  layoutControls();
+  return expanded && available < toolsWidth + touch;
  }
 
  void setMeasurementOpen(boolean value){
@@ -129,7 +107,7 @@ final class MapDock extends LinearLayout {
  void layoutControls() {
   int available = availableWidth(scene.getWidth());
   // The disclosure button can move up a row before it displaces any primary action.
-  boolean reveal = !measurementOpen&&showTools();
+  boolean reveal = !measurementOpen&&expanded;
   boolean separate = reveal && hasSeparateToggle(available);
   int strip = reveal ? Math.min(toolsWidth, available - (separate ? 0 : touch)) : touch;
   scroll.setVisibility(reveal||measurementOpen ? VISIBLE : GONE);

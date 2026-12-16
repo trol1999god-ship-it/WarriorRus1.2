@@ -587,14 +587,8 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
    }
   }
   if(status!=null)status.setVisibility(!mapOnly&&status.length()>0?View.VISIBLE:View.GONE);
-  if(layersPanel!=null){
-   layersPanel.setVisibility(mapOnly?View.GONE:View.VISIBLE);
-   mapDock.setLayerPanel(mapOnly?null:layersPanel);
-  }
-  if(marksPanel!=null){
-   marksPanel.setVisibility(mapOnly?View.GONE:View.VISIBLE);
-   mapDock.setLayerPanel(mapOnly?null:marksPanel);
-  }
+  if(layersPanel!=null)layersPanel.setVisibility(mapOnly?View.GONE:View.VISIBLE);
+  if(marksPanel!=null)marksPanel.setVisibility(mapOnly?View.GONE:View.VISIBLE);
   applyMapScreenOptions(false);
   mapScene.invalidate();
  }
@@ -1169,7 +1163,6 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
   root.addView(panel,new LinearLayout.LayoutParams(-1,-2));
   layoutMapPanels();
   panel.setVisibility(mapOnly?View.GONE:View.VISIBLE);
-  mapDock.setLayerPanel(mapOnly?null:panel);
  }
 
  private void closeMapLayersPanel(){
@@ -1179,7 +1172,6 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
   root.removeView(layersPanel);
   layersPanel=null;
   layoutMapPanels();
-  mapDock.setLayerPanel(null);
  }
 
  private void layoutMapPanels(){
@@ -1284,7 +1276,6 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
   root.addView(marksPanel,new LinearLayout.LayoutParams(-1,-2));
   layoutMapPanels();
   marksPanel.setVisibility(mapOnly?View.GONE:View.VISIBLE);
-  mapDock.setLayerPanel(mapOnly?null:marksPanel);
  }
 
  private void closeMapMarksPanel(){
@@ -1293,7 +1284,6 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
   root.removeView(marksPanel);
   marksPanel=null;
   layoutMapPanels();
-  mapDock.setLayerPanel(null);
  }
  private void trackMovementTime(){
   if(!canLeave())return;
@@ -1564,8 +1554,7 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
     DisplayUnits.bearingMode(this));
   String text="До цели от центра: "+DisplayUnits.distance(distance,mode)
     +"\nАзимут до цели: "+azimuth
-    +"\nВысота цели: "+(Double.isNaN(height)?"—":DisplayUnits.elevation(height,mode)
-      +(Double.isNaN(local)?" · Mapzen":" · HGT"));
+    +"\nВысота цели: "+(Double.isNaN(height)?"—":DisplayUnits.elevation(height,mode));
   if(!text.contentEquals(targetStatus.getText()))targetStatus.setText(text);
  }
 
@@ -2240,8 +2229,8 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
   double local=centerElevation(lon,lat);
   double height=Double.isNaN(local)?onlineElevation(lat,lon):local;
   if(Double.isNaN(height))text+=dem==null?"\nВысота: —":"\nDEM: нет данных";
-  else if(Double.isNaN(local))text+="\nВысота: "+DisplayUnits.elevation(height,DisplayUnits.distanceMode(this))+" · Mapzen";
-  else text+="\nDEM: "+DisplayUnits.elevation(height,DisplayUnits.distanceMode(this))+" · HGT";
+  else text+=(Double.isNaN(local)?"\nВысота: ":"\nDEM: ")
+    +DisplayUnits.elevation(height,DisplayUnits.distanceMode(this));
   if (text.contentEquals(panel.getText())) return;
   panel.setText(text);
   // The initial viewport is calculated during layout, after the panel was measured.

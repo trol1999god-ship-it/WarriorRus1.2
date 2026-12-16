@@ -2419,6 +2419,7 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
 
  void mapScreenOptions()throws Exception{
   Context context=getTargetContext();
+  installTileFixture();
   Object store=storeClass.getConstructor(Context.class).newInstance(context);
   long previous=context.getSharedPreferences("workspace-session",0).getLong("last_project",-1);
   long id=-1;
@@ -2443,11 +2444,24 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
    check(!activity.isFinishing(),"cancel exits the confirmation and keeps the map open");
    check(!visibleText("Обзорная карта")&&!visibleText("видимых объектов"),"idle overview no longer exposes map title or count");
    mapEvidence("map-screen-settings-return","after","Отмена","same map after settings and cancelled exit");
+   checkMapDockWhileBrowsing(prefs);
    online.edit().putBoolean("network",false).commit();
+   setViewport(.5,.5,6);
+   Field terrainSource=owned("TerrainHeights").getDeclaredField("SOURCE");
+   terrainSource.setAccessible(true);
+   Object terrainCache=onlineCache(terrainSource.get(null));
+   try{
+    Bitmap tile=onlineTile(terrainCache,12,2048,2048,true);
+    check(tile!=null,"synthetic elevation is available for offline display");
+    tile.recycle();
+   }finally{call(terrainCache,"close",new Class[]{});}
    staticCall("OnlineMapSettings","save",new Class[]{Context.class,owned("TileSource"),long.class},
      context,source("map-credit",true),id);
    activity=recreateForStateCheck(activity);
    stableMainMap();waitText("QA synthetic tiles");
+   AccessibilityNodeInfo readout=waitText("Высота: 470.5 м");
+   check(readout.getText().toString().endsWith("\nВысота: 470.5 м"),
+     "the elevation line shows only its value and unit after reading the cached terrain");
    Field notesField=activity.getClass().getDeclaredField("mapNotes");
    notesField.setAccessible(true);
    android.widget.LinearLayout notes=(android.widget.LinearLayout)notesField.get(activity);
@@ -2455,7 +2469,7 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
    check(credit.getBackground()==null&&credit.getTextSize()<=10*context.getResources().getDisplayMetrics().scaledDensity
      &&android.graphics.Color.alpha(credit.getCurrentTextColor())<255,"provider text is small, transparent and unboxed");
    check(!visibleText("QA_TILE_SOURCE")&&!visibleText("только кеш"),"name and mode are omitted from the map");
-   mapEvidence("map-raster-attribution","after","QA synthetic tiles","only the required source credit remains");
+   mapEvidence("map-raster-attribution","after","QA synthetic tiles","the terrain readout omits the provider label and the map retains its required credit");
   }finally{
    if(prefs!=null){
     if(hadConfirm)prefs.edit().putBoolean("map_confirm_exit",oldConfirm).commit();
@@ -2469,6 +2483,28 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
    restoreMapOnlinePreferences(online,oldOnline);
    call(store,"close",new Class[]{});
    context.getSharedPreferences("workspace-session",0).edit().putLong("last_project",previous).commit();
+  }
+ }
+ void checkMapDockWhileBrowsing(SharedPreferences prefs)throws Exception{
+  String toggle="Свернуть / развернуть инструменты";
+  for(String[] panel:new String[][]{{"Карты","Карты на экране"},{"Метки","Метки на экране"}}){
+   clickDescription(panel[0]);
+   click(panel[1]);
+   waitText(panel[1]);
+   AccessibilityNodeInfo action=findDescription(getUiAutomation().getRootInActiveWindow(),panel[0]);
+   check(action!=null&&action.isVisibleToUser()&&prefs.getBoolean("show_tools",true),
+     "opening "+panel[1]+" leaves the map tools expanded");
+   if("Метки".equals(panel[0])){
+    mapEvidence("map-dock-expanded-with-marks","after",panel[1],"primary tools stay visible beside the panel");
+    clickDescription(toggle);
+    check(!prefs.getBoolean("show_tools",true),"explicit collapse saves the dock state while the panel is open");
+    sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK);
+    check(findDescription(getUiAutomation().getRootInActiveWindow(),"Карты")==null,
+      "closing the panel preserves the explicit collapse");
+    clickDescription(toggle);
+   }else sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK);
+   stableMainMap();
+   check(prefs.getBoolean("show_tools",true),"the tools are expanded after returning to the map");
   }
  }
  void checkMapScreenOptions(Intent intent,SharedPreferences panels)throws Exception{
