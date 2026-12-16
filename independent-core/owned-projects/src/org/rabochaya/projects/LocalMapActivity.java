@@ -1262,6 +1262,13 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
    public void properties(KmlProject.Feature feature){editObject(feature,null);}
    public void color(KmlProject.Feature feature){changeMarkColor(feature);}
    public void points(KmlProject.Feature feature){editMarkPoints(feature);}
+   public void removeFromMap(KmlProject.Feature feature){
+    marksPresentation.removed.add(markId(feature));
+    marksPresentation.hidden.remove(markId(feature));
+    map.showFeatures(visibleMapFeatures());
+    showMapMarksPanel();
+   }
+   public void delete(KmlProject.Feature feature){confirmMarkDeletion(feature);}
    public String distance(KmlProject.Feature feature){
     if(feature.shapes.size()!=1)return "";
     KmlProject.Geometry shape=feature.shapes.get(0);
@@ -2334,6 +2341,30 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
   if(!canLeave())return;
   refreshOnResume=true;
   GeometryEditorActivity.open(this,projectId,feature.element.getAttribute("id"));
+ }
+ private void confirmMarkDeletion(KmlProject.Feature feature){
+  if(busy||!canLeave())return;
+  AlertDialog confirm=WorkspaceUi.recordedSettingsDialog(this,WorkspaceUi.recordedSettingsBuilder(this)
+    .setTitle("Удалить «"+feature.name+"»").setIcon(MapHud.controlIcon(this,"mark_delete"))
+    .setMessage("Вы уверены?").setNegativeButton("Нет",null).setPositiveButton("Да",(dialog,choice)->{
+     if(busy)return;
+     busy=true;
+     worker.execute(()->{
+      ProjectStore store=new ProjectStore(this);
+      try{
+       ObjectTreeWrites.deleteMapFeature(store,projectId,feature.element);
+       runOnUiThread(()->{
+        if(disposed)return;
+        marksPresentation.removed.remove(markId(feature));
+        marksPresentation.hidden.remove(markId(feature));
+        load();
+       });
+      }catch(Exception failure){
+       runOnUiThread(()->{if(!disposed){busy=false;error(failure.getMessage());}});
+      }finally{store.close();}
+     });
+    }));
+  WorkspaceUi.showDialog(this,confirm);
  }
  private void changeMarkColor(KmlProject.Feature feature){
   if(busy||!canLeave()||feature.shapes.isEmpty())return;

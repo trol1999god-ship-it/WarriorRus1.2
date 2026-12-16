@@ -11,6 +11,7 @@ import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.net.Uri;
+import android.view.accessibility.AccessibilityNodeInfo;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
@@ -353,6 +354,11 @@ final class MarkerLifecycleChecks {
    test.mapEvidence("marker-reopen","after","Повторное открытие","same values and payload hashes");
    test.click("Закрыть");
    test.clickDescription("Меню");
+   test.click("Опции");
+   for(int index=0;index<8&&!test.visibleText("Проекты и файлы KML/KMZ");index++){
+    if(!test.scrollNode(test.getUiAutomation().getRootInActiveWindow(),AccessibilityNodeInfo.ACTION_SCROLL_FORWARD))break;
+    Thread.sleep(250);
+   }
    child("ProjectsActivity","Проекты и файлы KML/KMZ",false);
    test.click(PROJECT);
    test.waitText(NAME);

@@ -135,6 +135,13 @@ public final class ObjectTreeWrites {
   });
  }
 
+ static void deleteMapFeature(ProjectStore store,long projectId,Element original)throws IOException {
+  changeGeometryFeature(store,projectId,original.getAttribute("id"),feature->{
+   if(!feature.isEqualNode(original))throw new IllegalStateException("Объект изменился. Откройте его заново");
+   feature.getParentNode().removeChild(feature);
+  });
+ }
+
  private interface GeometryChange {
   void apply(Element feature);
  }

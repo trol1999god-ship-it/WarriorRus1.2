@@ -42,6 +42,8 @@ final class MapMarksPanel extends LinearLayout {
   void properties(KmlProject.Feature feature);
   void color(KmlProject.Feature feature);
   void points(KmlProject.Feature feature);
+  void removeFromMap(KmlProject.Feature feature);
+  void delete(KmlProject.Feature feature);
   String distance(KmlProject.Feature feature);
   void clear();
  }
@@ -248,6 +250,7 @@ final class MapMarksPanel extends LinearLayout {
    adapter.notifyDataSetChanged();
   });
   menuAction(items,dialog,"Детали","layer_details",()->actions.details(feature));
+  menuAction(items,dialog,"Убрать","close",()->actions.removeFromMap(feature));
   boolean hidden=actions.hidden(feature);
   menuAction(items,dialog,hidden?"Показать":"Скрыть",hidden?"eye":"eye_off",()->toggle(feature));
   section(items,"ИЗМЕНИТЬ");
@@ -255,6 +258,7 @@ final class MapMarksPanel extends LinearLayout {
   menuAction(items,dialog,"Изменить свойства","layer_details",()->actions.properties(feature));
   if(WorkspaceUi.canEditManagerPoints(feature.element))
    menuAction(items,dialog,"Изменить точки","mark_line",()->actions.points(feature));
+  menuAction(items,dialog,"Удалить","mark_delete",()->actions.delete(feature));
   showMenu(dialog);
  }
 

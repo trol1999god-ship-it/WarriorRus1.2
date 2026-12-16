@@ -3151,6 +3151,19 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
   waitText("QA_EDITED_POINT");
   check(Arrays.equals(edited,(byte[])call(call(store,"load",new Class[]{long.class},id),"xml",new Class[]{})),
     "returning from the vertex editor without a change keeps the saved data");
+  click("QA_EDITED_POINT");click("Убрать");waitText("2 элем.");
+  check(!visibleText("QA_EDITED_POINT")&&Arrays.equals(edited,(byte[])call(
+    call(store,"load",new Class[]{long.class},id),"xml",new Class[]{})),
+    "removing a mark from the screen keeps it in the local project");
+  click("QA_MAP_ROUTE");click("Удалить");waitText("Вы уверены?");
+  mapEvidence("onscreen-mark-delete","after","Удалить","explicit confirmation for deleting a project object");
+  click("Нет");waitText("2 элем.");
+  check(Arrays.equals(edited,(byte[])call(call(store,"load",new Class[]{long.class},id),"xml",new Class[]{})),
+    "cancelling deletion keeps all local objects");
+  click("QA_MAP_ROUTE");click("Удалить");click("Да");waitText("1 элем.");
+  String remaining=new String((byte[])call(call(store,"load",new Class[]{long.class},id),"xml",new Class[]{}),"UTF-8");
+  check(!remaining.contains("QA_MAP_ROUTE")&&remaining.contains("QA_EDITED_POINT")&&remaining.contains("QA_MAP_AREA"),
+    "deletion affects only the confirmed object");
  }
 
  private void waitFullMarksMap(android.view.View viewport)throws Exception{

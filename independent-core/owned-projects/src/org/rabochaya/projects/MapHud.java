@@ -118,6 +118,17 @@ final class MapHud {
      canvas.drawCircle(12,17,2,paint);
      paint.setStyle(Paint.Style.STROKE);
      break;
+    case "mark_delete":
+     paint.setStyle(Paint.Style.FILL);
+     paint.setColor(0xffcc6962);
+     outline(canvas,6,7,18,7,16,21,8,21,6,7);
+     canvas.drawRect(5,4,19,7,paint);
+     canvas.drawRect(10,2,14,4,paint);
+     paint.setStyle(Paint.Style.STROKE);
+     paint.setColor(0xfff1a8a2);
+     canvas.drawLine(10,10,10,18,paint);
+     canvas.drawLine(14,10,14,18,paint);
+     break;
     case "eye":
     case "eye_off":
      path.reset();
