@@ -28,6 +28,7 @@ public final class LocalMapView extends View {
   cancelPendingTap();
   touchInProgress=false;
   twisting=false;
+  threeFingerGesture=false;
   applyBearing();
   long now = android.os.SystemClock.uptimeMillis();
   MotionEvent cancel = MotionEvent.obtain(now, now, MotionEvent.ACTION_CANCEL, 0, 0, 0);
@@ -851,7 +852,7 @@ public final class LocalMapView extends View {
  private float bearing, pendingBearing;
  private boolean touchInProgress, manualRotationEnabled, compassRotationEnabled;
  private float manualBearing;
- private boolean twisting;
+ private boolean twisting,twistStarted;
  private int twistFirst=-1,twistSecond=-1;
  private boolean pinchZoomEnabled=true,snapZoom,zoomShortcuts;
  private float lastTwistX,lastTwistY;
@@ -879,12 +880,14 @@ public final class LocalMapView extends View {
   }
  }
 
- private double twistAngle,twistSpan,twistZoom,twistBearing,anchorX,anchorY;
+ private double twistAngle,twistSpan,twistZoom,twistBearing,targetTwistBearing,anchorX,anchorY;
  private final Matrix projection=new Matrix(), inverseProjection=new Matrix();
  private float pitch,manualPitch,projectionBearing=Float.NaN,projectionPitch=Float.NaN;
  private boolean pitchEnabled;
- private int projectionWidth=-1,projectionHeight=-1,projectedWidth,projectedHeight,gestureKind;
+ private int projectionWidth=-1,projectionHeight=-1,projectedWidth,projectedHeight;
+ private boolean threeFingerGesture,pitchSwipeTracking,pitchSwipeStarted;
  private float gesturePitch,gestureMidX,gestureMidY;
+ private final float[] pitchStartX=new float[3],pitchStartY=new float[3];
  private final float[] transformedPoint=new float[2];
 
  void setPitchEnabled(boolean enabled){pitchEnabled=enabled;pitch=enabled?manualPitch:0;invalidate();}
@@ -951,6 +954,22 @@ public final class LocalMapView extends View {
   if(action==MotionEvent.ACTION_DOWN){
    touchInProgress=true;
    twisting=false;
+   threeFingerGesture=false;
+  }
+  if(threeFingerGesture)return handlePitchSwipe(event,action);
+  if(action==MotionEvent.ACTION_POINTER_DOWN&&event.getPointerCount()==3){
+   finishTwistAngle();
+   twisting=false;
+   cancelMapGesture(event);
+   threeFingerGesture=true;
+   pitchSwipeTracking=pitchEnabled;
+   pitchSwipeStarted=false;
+   gesturePitch=pitch;
+   for(int i=0;i<3;i++){
+    pitchStartX[i]=event.getX(i);
+    pitchStartY[i]=event.getY(i);
+   }
+   return true;
   }
   if(twisting)return handleTwist(event,action);
   if(action==MotionEvent.ACTION_POINTER_DOWN&&event.getPointerCount()==2&&(pitchEnabled||manualRotationEnabled&&!compassRotationEnabled)){
@@ -975,25 +994,30 @@ public final class LocalMapView extends View {
   double dx=event.getX(1)-event.getX(0),dy=event.getY(1)-event.getY(0);
   twistSpan=Math.hypot(dx,dy);
   if(twistSpan<1)return false;
-  cancelPendingTap();
   twistFirst=event.getPointerId(0);
   twistSecond=event.getPointerId(1);
   twistAngle=Math.atan2(dy,dx);
-  twistBearing=bearing;
+  targetTwistBearing=twistBearing=bearing;
   twistZoom=zoom;
-  gestureKind=0;gesturePitch=pitch;twistScaled=false;
-  gestureMidX=(event.getX(0)+event.getX(1))/2;
-  gestureMidY=(event.getY(0)+event.getY(1))/2;
+  twistStarted=false;
+  twistScaled=false;
+  lastTwistX=gestureMidX=(event.getX(0)+event.getX(1))/2;
+  lastTwistY=gestureMidY=(event.getY(0)+event.getY(1))/2;
   syncProjection();
   transformPoint(gestureMidX,gestureMidY,inverseProjection);
   anchorX=cx+(transformedPoint[0]-getWidth()/2.0)/world();
   anchorY=cy+(transformedPoint[1]-getHeight()/2.0)/world();
+  cancelMapGesture(event);
+  twisting=true;
+  return true;
+ }
+
+ private void cancelMapGesture(MotionEvent event){
+  cancelPendingTap();
   MotionEvent cancel=MotionEvent.obtain(event);
   cancel.setAction(MotionEvent.ACTION_CANCEL);
   try{contextGesture.onTouchEvent(cancel);scale.onTouchEvent(cancel);}
   finally{cancel.recycle();}
-  twisting=true;
-  return true;
  }
 
  private boolean handleTwist(MotionEvent event,int action){
@@ -1007,37 +1031,31 @@ public final class LocalMapView extends View {
     float x=(event.getX(first)+event.getX(second))/2,y=(event.getY(first)+event.getY(second))/2;
     float deltaX=x-gestureMidX,deltaY=y-gestureMidY;
     double scaleDelta=Math.log(span/twistSpan);
-    if(gestureKind==0){
+    if(!twistStarted){
      float slop=android.view.ViewConfiguration.get(getContext()).getScaledTouchSlop();
-     if(Math.hypot(deltaX,deltaY)<slop&&Math.abs(turn)<.10&&Math.abs(scaleDelta)<.08)return true;
-     gestureKind=pitchEnabled&&Math.abs(deltaY)>1.5*Math.abs(deltaX)
-         &&Math.abs(turn)<.16&&Math.abs(scaleDelta)<.12?1:2;
-    }
-    if(gestureKind==1){
-     pitch=manualPitch=(float)MapMath.clamp(gesturePitch-deltaY*80/Math.max(1,getHeight()),0,50);
-     invalidate();
-     return true;
+     double rotation=manualRotationEnabled&&!compassRotationEnabled?Math.abs(turn):0;
+     if(Math.hypot(deltaX,deltaY)<slop&&rotation<.025&&Math.abs(scaleDelta)<.08)return true;
+     twistStarted=true;
     }
     if(manualRotationEnabled&&!compassRotationEnabled){
-     double degrees=twistBearing-Math.toDegrees(turn);
-     manualBearing=(float)(degrees-360*Math.floor(degrees/360));
-     pendingBearing=bearing=manualBearing;
+     targetTwistBearing=twistBearing-Math.toDegrees(turn);
+     double delta=targetTwistBearing-bearing;
+     delta-=360*Math.floor((delta+180)/360);
+     // Smooth small changes while keeping the map within 1.25° of the fingers.
+     applyTwistAngle(bearing+delta-MapMath.clamp(delta*.35,-1.25,1.25));
     }
     if(pinchZoomEnabled){
      twistScaled|=Math.abs(scaleDelta)>.001;
      zoom=MapMath.clamp(twistZoom+scaleDelta/Math.log(2),0,23);
     }
     lastTwistX=x;lastTwistY=y;
-    syncProjection();
-    transformPoint(x,y,inverseProjection);
-    cx=MapMath.wrap(anchorX-(transformedPoint[0]-getWidth()/2.0)/world());
-    cy=MapMath.clamp(anchorY-(transformedPoint[1]-getHeight()/2.0)/world(),0,1);
-    changed();
+    placeTwistAnchor();
    }
   }else if(action==MotionEvent.ACTION_POINTER_UP){
    int lifted=event.getPointerId(event.getActionIndex());
    if(lifted==twistFirst||lifted==twistSecond){twistFirst=-1;twistSecond=-1;}
   }else if(action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_CANCEL){
+   finishTwistAngle();
    twisting=false;
    if(action==MotionEvent.ACTION_UP&&twistScaled&&snapZoom){
     syncProjection();
@@ -1047,6 +1065,55 @@ public final class LocalMapView extends View {
    touchInProgress=false;
    applyBearing();
    settle();
+  }
+  return true;
+ }
+
+ private void applyTwistAngle(double degrees){
+  manualBearing=(float)(degrees-360*Math.floor(degrees/360));
+  pendingBearing=bearing=manualBearing;
+ }
+
+ private void placeTwistAnchor(){
+  syncProjection();
+  transformPoint(lastTwistX,lastTwistY,inverseProjection);
+  cx=MapMath.wrap(anchorX-(transformedPoint[0]-getWidth()/2.0)/world());
+  cy=MapMath.clamp(anchorY-(transformedPoint[1]-getHeight()/2.0)/world(),0,1);
+  changed();
+ }
+
+ private void finishTwistAngle(){
+  if(twisting&&twistStarted&&manualRotationEnabled&&!compassRotationEnabled){
+   applyTwistAngle(targetTwistBearing);
+   placeTwistAnchor();
+  }
+ }
+
+ private boolean handlePitchSwipe(MotionEvent event,int action){
+  if(action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_CANCEL){
+   threeFingerGesture=false;
+   touchInProgress=false;
+   applyBearing();
+   settle();
+  }else if(action==MotionEvent.ACTION_POINTER_UP||action==MotionEvent.ACTION_POINTER_DOWN){
+   pitchSwipeTracking=false;
+  }else if(action==MotionEvent.ACTION_MOVE&&event.getPointerCount()==3&&pitchSwipeTracking&&pitchEnabled){
+   float vertical=0, min=Float.POSITIVE_INFINITY,max=Float.NEGATIVE_INFINITY,horizontal=0;
+   for(int i=0;i<3;i++){
+    float dy=event.getY(i)-pitchStartY[i];
+    vertical+=dy/3;
+    min=Math.min(min,dy);
+    max=Math.max(max,dy);
+    horizontal=Math.max(horizontal,Math.abs(event.getX(i)-pitchStartX[i]));
+   }
+   if(!pitchSwipeStarted){
+    float slop=ViewConfiguration.get(getContext()).getScaledTouchSlop();
+    boolean together=vertical>0?min>0:max<0;
+    if(!together||Math.abs(vertical)<slop||horizontal>Math.abs(vertical)*.67f)return true;
+    pitchSwipeStarted=true;
+   }
+   pitch=manualPitch=(float)MapMath.clamp(gesturePitch+vertical*80/Math.max(1,getHeight()),0,50);
+   invalidate();
   }
   return true;
  }

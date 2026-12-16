@@ -1374,12 +1374,17 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
    clickDescription("Ориентирование");click("Поворот карты жестом");
    setViewport(.5,.5,8);
    android.view.View surface=(android.view.View)map();
+   Field bearing=surface.getClass().getDeclaredField("bearing");bearing.setAccessible(true);
    runOnMainSync(()->{
     float x=surface.getWidth()/2f,y=surface.getHeight()/2f;
     long now=android.os.SystemClock.uptimeMillis();
     twistEvent(surface,now,0,0,x-50,y,x+50,y);
     twistEvent(surface,now,1,5|(1<<8),x-50,y,x+50,y);
     twistEvent(surface,now,2,2,x,y-50,x,y+50);
+    try{
+     float during=bearing.getFloat(surface);
+     check(during>270&&during<272,"rotation is smoothed with limited lag while the fingers move");
+    }catch(IllegalAccessException error){throw new AssertionError(error);}
     twistEvent(surface,now,3,6|(1<<8),x,y-50,x,y+50);
     twistEvent(surface,now,4,1,x,y-50,x,y+50);
    });
@@ -1398,8 +1403,6 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
    Thread.sleep(android.view.ViewConfiguration.getLongPressTimeout()+200);
    sendPointerSync(android.view.MotionEvent.obtain(press,android.os.SystemClock.uptimeMillis(),1,compassX,compassY,0));
    waitText("Поворот карты жестом");
-   Field bearing=surface.getClass().getDeclaredField("bearing");
-   bearing.setAccessible(true);
    check(Math.abs(bearing.getFloat(surface)-270)<.01,"holding the compass opens orientation and preserves the visible angle");
    mapEvidence("compass-button-menu","after","Ориентирование","long press preserves the manual bearing");
    sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK);
@@ -1464,17 +1467,33 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
    });
    check(((double[])call(surface,"viewport",new Class[]{}))[2]==8,"double tap on different points zooms out");
    clickDescription("Ориентирование");click("Перспективный вид карты");
+   String pitchKey="view_"+id+"_pitch";
    runOnMainSync(()->{
     float x=surface.getWidth()/2f,y=surface.getHeight()/2f;
     long now=android.os.SystemClock.uptimeMillis();
     twistEvent(surface,now,0,0,x-50,y,x+50,y);
     twistEvent(surface,now,1,5|(1<<8),x-50,y,x+50,y);
-    twistEvent(surface,now,2,2,x-50,y-100,x+50,y-100);
-    twistEvent(surface,now,3,6|(1<<8),x-50,y-100,x+50,y-100);
-    twistEvent(surface,now,4,1,x-50,y-100,x+50,y-100);
+    twistEvent(surface,now,2,2,x-50,y+100,x+50,y+100);
+    check(prefs.getFloat(pitchKey,0)==0,"vertical movement of two fingers keeps the map flat");
+    twistEvent(surface,now,3,2,x,y+50,x,y+150);
+    twistEvent(surface,now,4,6|(1<<8),x,y+50,x,y+150);
+    twistEvent(surface,now,5,1,x,y+50,x,y+150);
    });
-   check(prefs.getFloat("view_"+id+"_pitch",0)>0,"parallel vertical gesture persists perspective angle");
-   check(((double[])call(surface,"viewport",new Class[]{}))[2]==8,"perspective gesture preserves zoom");
+   check(prefs.getFloat(pitchKey,0)==0&&Math.abs(bearing.getFloat(surface)-270)<.01,
+      "a twist with vertical drift still rotates through the correct angle with zero tilt");
+   double[] untilted=(double[])call(surface,"viewport",new Class[]{});
+   runOnMainSync(()->threeFingerSwipe(surface,90,0));
+   check(prefs.getFloat(pitchKey,0)==0,"a horizontal three-finger swipe leaves a flat map unchanged");
+   runOnMainSync(()->threeFingerSwipe(surface,0,90));
+   check(prefs.getFloat(pitchKey,0)>0,"a downward three-finger swipe tilts the map");
+   check(Arrays.equals(untilted,(double[])call(surface,"viewport",new Class[]{}))
+       &&Math.abs(bearing.getFloat(surface)-270)<.01,"tilt preserves the map centre, zoom and rotation");
+   mapEvidence("map-three-finger-tilt","after","Свайп тремя пальцами вниз","map tilted at the same centre and zoom");
+   runOnMainSync(()->threeFingerSwipe(surface,0,-90));
+   check(prefs.getFloat(pitchKey,0)<.01,"an upward three-finger swipe restores a top-down view");
+   clickDescription("Ориентирование");click("Перспективный вид карты");
+   runOnMainSync(()->threeFingerSwipe(surface,0,90));
+   check(prefs.getFloat(pitchKey,0)<.01,"the perspective option still disables tilt gestures");
   }finally{
    if(activity!=null){Activity owner=activity;runOnMainSync(owner::finish);}
    if(id>0){call(store,"remove",new Class[]{long.class},id);staticCall("LocalMapActivity","cleanupDeletedProject",new Class[]{Context.class,long.class},context,id);}
@@ -1485,13 +1504,29 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
    context.getSharedPreferences("workspace-session",0).edit().putLong("last_project",previous).commit();
   }
  }
- void twistEvent(android.view.View view,long now,int index,int action,float ax,float ay,float bx,float by) {
-  android.view.MotionEvent.PointerProperties[] properties={new android.view.MotionEvent.PointerProperties(),new android.view.MotionEvent.PointerProperties()};
-  properties[0].id=0;properties[1].id=1;
-  for(android.view.MotionEvent.PointerProperties pointer:properties)pointer.toolType=android.view.MotionEvent.TOOL_TYPE_FINGER;
-  android.view.MotionEvent.PointerCoords[] coords={new android.view.MotionEvent.PointerCoords(),new android.view.MotionEvent.PointerCoords()};
-  coords[0].x=ax;coords[0].y=ay;coords[1].x=bx;coords[1].y=by;
-  int count=action==0||action==1?1:2;
+ private void threeFingerSwipe(android.view.View surface,float dx,float dy){
+  float x=surface.getWidth()/2f,y=surface.getHeight()/2f;
+  long now=android.os.SystemClock.uptimeMillis();
+  twistEvent(surface,now,0,0,x-45,y);
+  twistEvent(surface,now,1,5|(1<<8),x-45,y,x,y);
+  twistEvent(surface,now,2,5|(2<<8),x-45,y,x,y,x+45,y);
+  twistEvent(surface,now,3,2,x-45+dx,y+dy,x+dx,y+dy,x+45+dx,y+dy);
+  twistEvent(surface,now,4,6|(2<<8),x-45+dx,y+dy,x+dx,y+dy,x+45+dx,y+dy);
+  twistEvent(surface,now,5,6|(1<<8),x-45+dx,y+dy,x+dx,y+dy);
+  twistEvent(surface,now,6,1,x-45+dx,y+dy);
+ }
+ void twistEvent(android.view.View view,long now,int index,int action,float... positions) {
+  int count=action==0||action==1?1:positions.length/2;
+  android.view.MotionEvent.PointerProperties[] properties=new android.view.MotionEvent.PointerProperties[count];
+  android.view.MotionEvent.PointerCoords[] coords=new android.view.MotionEvent.PointerCoords[count];
+  for(int i=0;i<count;i++){
+   properties[i]=new android.view.MotionEvent.PointerProperties();
+   properties[i].id=i;
+   properties[i].toolType=android.view.MotionEvent.TOOL_TYPE_FINGER;
+   coords[i]=new android.view.MotionEvent.PointerCoords();
+   coords[i].x=positions[i*2];
+   coords[i].y=positions[i*2+1];
+  }
   android.view.MotionEvent event=android.view.MotionEvent.obtain(now,now+index*16,action,count,properties,coords,0,0,1,1,0,0,
      android.view.InputDevice.SOURCE_TOUCHSCREEN,0);
   try{view.dispatchTouchEvent(event);}finally{event.recycle();}
