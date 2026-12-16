@@ -1705,7 +1705,8 @@
         "markerlifecyclereopen",
         "clipboardreopen",
         "https://github.com/trol1999god-ship-it/WarriorRus1.2/actions/runs/44917814738",
-        "https://github.com/trol1999god-ship-it/WarriorRus1.2/actions/runs/49507164254"
+        "https://github.com/trol1999god-ship-it/WarriorRus1.2/actions/runs/49507164254",
+        "https://github.com/trol1999god-ship-it/WarriorRus1.2/actions/runs/49725845348"
       ],
       "visual_difference": "Парного снимка нет.",
       "functional_difference": "Открыты запись LDK, сохранение выбранного из панели меток, полная передача стилей и вложений LDK, полный список форматов эталона, импорт во внешние навигаторы и все состояния SAF. На чистом Android 33 v26.1 показал диалог проверки целостности при запуске.",
