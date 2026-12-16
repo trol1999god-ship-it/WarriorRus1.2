@@ -13,6 +13,10 @@ final class CenterMark {
   POINT("Путевая точка","Point","center_new_mark",0),
   SET("Набор точек","Folder","mark_set",0),
   ROUTE("Маршрут","LineString","mark_line",0xff325caa),
+  PATH("Путь","LineString","mark_path",0),
+  AREA("Область","Polygon","mark_area",0),
+  CIRCLE("Круг","Polygon","mark_circle",0),
+  TEXT("Текст","Point","mark_text",0),
   MEASURE("Измерение","LineString","center_measure",0xffdb748a),
   SLOPE("Уклон","LineString","center_slope",0xfff2f2f2);
 

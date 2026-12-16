@@ -387,6 +387,10 @@ public final class LocalMapView extends View {
      double[] coordinate=shape.rings.get(0).get(0);
      double x=area.width/2.0+MapMath.delta(MapMath.x(coordinate[0]),centerX)*area.world;
      double y=area.height/2.0+(MapMath.y(coordinate[1])-centerY)*area.world;
+     if(style.iconHidden){
+      if(x>=0&&x<area.width&&y>=0&&y<area.height)label=new double[]{x,y};
+      continue;
+     }
      SymbolImage symbol=symbolImages.get(feature.element);
      int color=style.icon==null?markerColor:style.icon;
      PrintIcon icon=symbol==null?defaultIcons.get(color):customIcons.get(symbol);
@@ -425,12 +429,13 @@ public final class LocalMapView extends View {
      if(label==null)label=paths.get(0);
     }
    }
-   if(items.isEmpty())continue;
    if(labelsVisible&&label!=null&&!feature.name.isEmpty()&&(style.label==null||(style.label>>>24)!=0)
        &&(style.labelScale==null||style.labelScale>0)){
     double size=14*getResources().getDisplayMetrics().scaledDensity*(style.labelScale==null?1:style.labelScale);
-    items.add(Cdr18Writer.text(feature.name,label[0]+14,label[1]-14,size));
+    int offset=style.iconHidden?0:14;
+    if(!items.isEmpty()||style.iconHidden)items.add(Cdr18Writer.text(feature.name,label[0]+offset,label[1]-offset,size));
    }
+   if(items.isEmpty())continue;
    org.w3c.dom.Element folder=printFolder(feature.element);
    Cdr18Writer.Layer layer=folders.get(folder);
    if(layer==null){
@@ -532,7 +537,7 @@ public final class LocalMapView extends View {
     double[] p=g.rings.get(0).get(0);
     float[] point={(float)(width/2.0+MapMath.delta(MapMath.x(p[0]),centerX)*pixelsPerWorld),
       (float)(height/2.0+(MapMath.y(p[1])-centerY)*pixelsPerWorld)};
-    drawMarker(canvas,f.element,style,point[0],point[1]);
+    if(!style.iconHidden)drawMarker(canvas,f.element,style,point[0],point[1]);
     label=point;
    }
    else {Path path=new Path();path.setFillType(Path.FillType.EVEN_ODD);for(List<double[]> ring:displayedRings(g)){boolean first=true;double previous=0;for(double[] c:ring){double worldX=MapMath.x(c[0]);double px;if(first)px=MapMath.delta(worldX,centerX);else px=previous+MapMath.delta(worldX,MapMath.wrap(centerX+previous));previous=px;float x=(float)(width/2.0+px*pixelsPerWorld),y=(float)(height/2.0+(MapMath.y(c[1])-centerY)*pixelsPerWorld);if(label==null)label=new float[]{x,y};if(first){path.moveTo(x,y);first=false;}else path.lineTo(x,y);}if("Polygon".equals(g.type))path.close();}
@@ -540,11 +545,12 @@ public final class LocalMapView extends View {
    }}
    if(labelsVisible&&label!=null&&labels++<200&&(style.label==null||(style.label>>>24)!=0)&&(style.labelScale==null||style.labelScale>0)){
     int upright=canvas.save();
-    float textX=label[0]+14,textY=label[1]-14;
+    float offset=style.iconHidden?0:14;
+    float textX=label[0]+offset,textY=label[1]-offset;
     if(screen){
      transformPoint(label[0],label[1],projection);
      canvas.concat(inverseProjection);
-     textX=transformedPoint[0]+14;textY=transformedPoint[1]-14;
+     textX=transformedPoint[0]+offset;textY=transformedPoint[1]-offset;
     }
     paint.setTextSize(14*getResources().getDisplayMetrics().scaledDensity*(style.labelScale==null?1:style.labelScale));
     if(style.label==null){

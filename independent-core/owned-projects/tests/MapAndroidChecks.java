@@ -1,5 +1,7 @@
 package org.rabochaya.maptests;
 import android.app.*;import android.content.*;import android.database.sqlite.SQLiteDatabase;import android.graphics.*;import android.net.Uri;import android.os.Bundle;import android.view.accessibility.AccessibilityNodeInfo;import android.widget.TextView;import java.io.*;import java.lang.reflect.*;import java.security.MessageDigest;import java.util.*;
+import android.view.View;
+import org.w3c.dom.Element;
 /** Disposable emulator tests. Reflection targets actual installed production classes. */
 public final class MapAndroidChecks extends Instrumentation {
  Bundle args;int checks;Class<?> codec,storeClass,tilesClass;Activity activity;long project;
@@ -3466,11 +3468,15 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
    String[] geometry={"LineString","Polygon"};
    for(int i=0;i<captions.length;i++){
     tapLocal(surface.getWidth()/2f,surface.getHeight()/2f);
-    click("Новая метка…");clickDescription(captions[i]);waitText("В центре");
+    click("Новая метка…");clickCenterCreationCommand(captions[i]);
+    waitText("Unsorted placemarks");click("OK");waitText("В центре");
     check(geometry[i].equals(call(surface,"drawingType",new Class[]{})),"the selected mark starts the correct draft");
     List<double[]> points=(List<double[]>)call(surface,"drawingPoints",new Class[]{});
+    check(points.isEmpty(),"entering the drawing tool does not fix a vertex before the first action");
+    click("В центре");
+    points=(List<double[]>)call(surface,"drawingPoints",new Class[]{});
     check(points.size()==1&&Arrays.equals(points.get(0),new double[]{0,0,0}),
-      "the first vertex is fixed at the original reticle");
+      "the first vertex comes from the explicit center action");
     sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK);click("Отменить рисунок");
     check(stableMainMap()==surface&&call(surface,"drawingType",new Class[]{})==null,
       "cancelling the draft returns to the same map");
@@ -3652,11 +3658,135 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
      "slope vertices preserve the interpolated endpoint heights of the local DEM");
    centerShortcuts(store,id);
    centerPointSets(store,id);
+   centerAdditionalMarks(store,id);
   }finally{
    if(activity!=null){Activity owner=activity;runOnMainSync(owner::finish);}
    if(id>0){call(store,"remove",new Class[]{long.class},id);staticCall("LocalMapActivity","cleanupDeletedProject",new Class[]{Context.class,long.class},context,id);}
    call(store,"close",new Class[]{});
   }
+ }
+
+ private void clickCenterCreationCommand(String label)throws Exception{
+  for(int step=0;step<5;step++){
+   AccessibilityNodeInfo node=findDescription(getUiAutomation().getRootInActiveWindow(),label);
+   if(node!=null&&node.isVisibleToUser())break;
+   if(!scrollNode(getUiAutomation().getRootInActiveWindow(),AccessibilityNodeInfo.ACTION_SCROLL_FORWARD))break;
+   Thread.sleep(250);
+  }
+  clickDescription(label);
+ }
+
+ private void centerAdditionalMarks(Object store,long id)throws Exception{
+  Object initial=call(store,"load",new Class[]{long.class},id);
+  int count=((List<?>)call(initial,"features",new Class[]{boolean.class},false)).size();
+  byte[] before=(byte[])call(initial,"xml",new Class[]{});
+  setViewport(.65,.5,14);
+  clickDescription("Метки");click("Новая метка");waitText("ЛОКАЛЬНЫЕ МЕТКИ");
+  runOnMainSync(()->{
+   View root=activeDialogRoot();
+   int previous=Integer.MIN_VALUE;
+   for(String label:new String[]{"Путевая точка","Фототочка","Аудиоточка","Набор точек","Маршрут","Путь","Область","Круг","Текст"}){
+    ArrayList<View> rows=new ArrayList<>();
+    root.findViewsWithText(rows,label,View.FIND_VIEWS_WITH_CONTENT_DESCRIPTION);
+    check(rows.size()==1,"creation item has a separate role: "+label);
+    int[] position=new int[2];
+    rows.get(0).getLocationOnScreen(position);
+    check(position[1]>previous,"reference order for "+label);
+    previous=position[1];
+   }
+  });
+  mapEvidence("map-mark-types","after","Новая метка","ordered catalogue of the reference creation actions");
+  clickCenterCreationCommand("Круг");
+  waitText("Расстояние");waitText("100");
+  inputs("0");click("OK");waitText("Расстояние");
+  click("Отмена");
+  check(Arrays.equals(before,(byte[])call(call(store,"load",new Class[]{long.class},id),"xml",new Class[]{})),
+    "invalid and cancelled circles leave the project byte-identical");
+  openCreationAtReticle("Круг");
+  waitText("100");inputs("0.1");
+  clickDescription("Единица расстояния");click("км");
+  clickDescription("Папка меток");click("QA_MARK_FOLDER");
+  mapEvidence("map-mark-circle","after","Круг","distance, explicit unit, and destination");
+  click("OK");waitMapFeatureCount(++count);
+  Object withCircle=call(store,"load",new Class[]{long.class},id);
+  Element circle=centerMarkElement(withCircle,"0.1 км");
+  check("center_qa_folder".equals(((Element)circle.getParentNode()).getAttribute("id")),
+    "circle is saved in the selected folder");
+  Element container=directElement(directElement(circle,"Polygon"),"outerBoundaryIs");
+  String[] ring=directElement(directElement(container,"LinearRing"),"coordinates").getTextContent().split("\\s+");
+  check(ring.length==64&&ring[0].equals(ring[ring.length-1]),"100 m circle has 63 geodesic vertices and a closed KML ring");
+  String[] north=ring[0].split(",");
+  check(Math.abs(Double.parseDouble(north[0])-54)<1e-8
+    &&Math.abs(Double.parseDouble(north[1])-.000904369477)<1e-9,"circle starts 100 m north on WGS 84");
+  setViewport(.66,.5,14);openCreationAtReticle("Круг");
+  waitText("0.1");waitText("км");click("Отмена");
+
+  openCreationAtReticle("Текст");
+  waitText("Координаты центра экрана");
+  click("OK");waitText("Координаты центра экрана");
+  inputs("QA_CENTER_TEXT");
+  mapEvidence("map-mark-text","after","Текст","text and position before local recording");
+  click("OK");waitMapFeatureCount(++count);
+  Object withText=call(store,"load",new Class[]{long.class},id);
+  Element text=centerMarkElement(withText,"QA_CENTER_TEXT");
+  check(directElement(text,"Point")!=null&&"0".equals(directElement(
+    directElement(directElement(text,"Style"),"IconStyle"),"scale").getTextContent()),
+    "text is a georeferenced label with a hidden point glyph");
+
+  String audioAction=android.provider.MediaStore.Audio.Media.RECORD_SOUND_ACTION;
+  setViewport(.67,.5,14);
+  ActivityMonitor cancel=addMonitor(new IntentFilter(audioAction),new ActivityResult(Activity.RESULT_CANCELED,null),true);
+  try{
+   openCreationAtReticle("Аудиоточка");
+   check(cancel.getHits()==1,"audio point starts the system recording action");
+  }finally{removeMonitor(cancel);}
+  waitMapFeatureCount(count);
+  Intent recording=new Intent().setData(LifecycleFixtureProvider.AUDIO).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+  ActivityMonitor record=addMonitor(new IntentFilter(audioAction),new ActivityResult(Activity.RESULT_OK,recording),true);
+  try{
+   openCreationAtReticle("Аудиоточка");
+   check(record.getHits()==1,"returning a recording creates the local audio point");
+  }finally{removeMonitor(record);}
+  waitMapFeatureCount(++count);
+  Object withAudio=call(store,"load",new Class[]{long.class},id);
+  Element audio=centerMarkElement(withAudio,"Аудиоточка");
+  byte[] audioBytes=null;
+  for(Map.Entry<String,byte[]> entry:assets(withAudio).entrySet())if(entry.getKey().endsWith(".wav"))audioBytes=entry.getValue();
+  check(directElement(audio,"Point")!=null&&Arrays.equals(audioBytes,LifecycleFixtureProvider.audioBytes()),
+    "the recorder payload is saved byte for byte with the point");
+  mapEvidence("map-mark-audio","after","Аудиоточка","audio point recorded in the local project");
+
+  for(String kind:new String[]{"Путь","Область"}){
+   boolean area="Область".equals(kind);
+   String name=area?"QA_CENTER_AREA":"QA_CENTER_PATH";
+   setViewport(area?.69:.68,.5,14);
+   openCreationAtReticle(kind);
+   waitText("Unsorted placemarks");inputs(name);
+   clickDescription("Папка меток");click("QA_MARK_FOLDER");click("OK");
+   click("В центре");
+   setViewport(area?.6902:.6802,.4999,14);click("В центре");
+   if(area){setViewport(.6902,.4998,14);click("В центре");}
+   click("Сохранить и закрыть");waitMapFeatureCount(++count);
+   Object withShape=call(store,"load",new Class[]{long.class},id);
+   Element shape=centerMarkElement(withShape,name);
+   check(directElement(shape,area?"Polygon":"LineString")!=null
+     &&"center_qa_folder".equals(((Element)shape.getParentNode()).getAttribute("id")),
+     "named geometry keeps the selected type and folder");
+  }
+ }
+
+ private Element centerMarkElement(Object document,String name)throws Exception{
+  for(Object feature:(List<?>)call(document,"features",new Class[]{boolean.class},false)){
+   if(name.equals(feature.getClass().getField("name").get(feature)))
+    return (Element)feature.getClass().getField("element").get(feature);
+  }
+  throw new AssertionError("Missing saved mark "+name);
+ }
+
+ private void openCreationAtReticle(String kind)throws Exception{
+  View surface=stableMainMap();
+  tapLocal(surface.getWidth()/2f,surface.getHeight()/2f);
+  click("Новая метка…");clickCenterCreationCommand(kind);
  }
  private void viewportAndTerrain()throws Exception{
   activity=null;

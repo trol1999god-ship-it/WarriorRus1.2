@@ -69,7 +69,7 @@ public final class ObjectTreeWrites {
   }
  }
 
- static KmlProject saveCenterMark(ProjectStore store,long id,CenterMark mark,List<double[]> points,byte[] picture,
+ static KmlProject saveCenterMark(ProjectStore store,long id,CenterMark mark,List<double[]> points,CenterMarkMedia media,
      List<CenterMark.Waypoint> waypoints)throws IOException {
   SQLiteDatabase db=store.getWritableDatabase();
   db.beginTransaction();
@@ -90,10 +90,12 @@ public final class ObjectTreeWrites {
    }else{
     Element created=FeatureEdits.create(folder,mark.kind.geometry,mark.name,"",points);
     if(mark.kind==CenterMark.Kind.ROUTE)ObjectExchange.data(created,ObjectExchange.KIND,"rte");
+    if(mark.kind==CenterMark.Kind.PATH)ObjectExchange.data(created,ObjectExchange.KIND,"trk");
     if(mark.kind==CenterMark.Kind.MEASURE)ObjectExchange.data(created,CenterMark.MEASUREMENT,"1");
     if(mark.kind==CenterMark.Kind.SLOPE)ObjectExchange.data(created,CenterMark.SLOPE,"1");
     if(mark.kind.color!=0)KmlComponentStyleEdit.initializeLineColor(created,mark.kind.color);
-    if(picture!=null)MediaLinks.add(project,created,"Фототочка.jpg","image/jpeg",picture);
+    if(mark.kind==CenterMark.Kind.TEXT)KmlComponentStyleEdit.initializeTextMarker(created);
+    if(media!=null)MediaLinks.add(project,created,media.name,media.mime,media.bytes);
    }
    ProjectWrites.savePreservingAssets(store,id,project);
    KmlProject saved=store.load(id);

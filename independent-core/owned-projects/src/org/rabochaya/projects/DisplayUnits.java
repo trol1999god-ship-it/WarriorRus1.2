@@ -64,6 +64,19 @@ final class DisplayUnits {
         double value=feet?metres/FOOT:metres;
         return String.format(Locale.US,"%.1f %s",Math.abs(value)<.05?0:value,feet?"фт":"м");
     }
+    static String[] distanceEntryUnits(int mode){
+        if(mode==2||mode==3)return new String[]{"фт","ми"};
+        if(mode==4)return new String[]{"м","ми"};
+        if(mode==5)return new String[]{"м","мор. ми"};
+        return new String[]{"м","км"};
+    }
+
+    static double distanceEntryMetres(double value,int mode,boolean major){
+        if(mode==2||mode==3)return value*(major?MILE:FOOT);
+        if(!major)return value;
+        if(mode==4)return value*MILE;
+        return value*(mode==5?NAUTICAL_MILE:1000);
+    }
     static String bearing(double degrees,int mode){
         double angle=degrees-360*Math.floor(degrees/360);
         switch(mode){

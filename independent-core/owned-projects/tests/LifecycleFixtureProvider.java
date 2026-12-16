@@ -20,6 +20,7 @@ public final class LifecycleFixtureProvider extends ContentProvider {
  static final Uri SVG = uri("lifecycle.svg");
  static final Uri PACK = uri("lifecycle-pack.zip");
  static final Uri PHOTO = uri("lifecycle-photo.png");
+ static final Uri AUDIO = uri("lifecycle-audio.wav");
  static final String TEXT_CONTENT="Локальная заметка <b>как текст</b>";
  static final Uri TEXT = uri("lifecycle-note.txt");
  static final Uri KML = uri("lifecycle-explorer.kml");
@@ -45,6 +46,7 @@ public final class LifecycleFixtureProvider extends ContentProvider {
   if(SVG.equals(uri))return "image/svg+xml";
   if(PACK.equals(uri))return "application/zip";
   if(PHOTO.equals(uri))return "image/png";
+  if(AUDIO.equals(uri))return "audio/wav";
   if(TEXT.equals(uri))return "text/plain";
   if(KML.equals(uri))return "application/vnd.google-earth.kml+xml";
   if(KMZ.equals(uri))return "application/vnd.google-earth.kmz";
@@ -78,6 +80,8 @@ public final class LifecycleFixtureProvider extends ContentProvider {
      out.write(ldk(BROKEN_LDK.equals(uri)));
     }else if(TEXT.equals(uri)){
      out.write(TEXT_CONTENT.getBytes(StandardCharsets.UTF_8));
+    }else if(AUDIO.equals(uri)){
+     out.write(audioBytes());
     }else{
      Bitmap bitmap=Bitmap.createBitmap(24,24,Bitmap.Config.ARGB_8888);
      try{
@@ -88,6 +92,17 @@ public final class LifecycleFixtureProvider extends ContentProvider {
    }
    return ParcelFileDescriptor.open(file,ParcelFileDescriptor.MODE_READ_ONLY);
   }catch(IOException e){throw new FileNotFoundException(e.getMessage());}
+ }
+
+ static byte[] audioBytes(){
+  int samples=160;
+  java.nio.ByteBuffer wav=java.nio.ByteBuffer.allocate(44+samples).order(java.nio.ByteOrder.LITTLE_ENDIAN);
+  wav.put(new byte[]{'R','I','F','F'}).putInt(36+samples).put(new byte[]{'W','A','V','E'});
+  wav.put(new byte[]{'f','m','t',' '}).putInt(16).putShort((short)1).putShort((short)1);
+  wav.putInt(8000).putInt(8000).putShort((short)1).putShort((short)8);
+  wav.put(new byte[]{'d','a','t','a'}).putInt(samples);
+  for(int index=0;index<samples;index++)wav.put((byte)128);
+  return wav.array();
  }
 
  private static byte[] ldk(boolean cyclic){

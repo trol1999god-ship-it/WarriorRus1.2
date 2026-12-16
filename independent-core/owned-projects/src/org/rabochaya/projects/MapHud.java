@@ -265,6 +265,27 @@ final class MapHud {
      paint.setColor(0xffdabd61);
      outline(canvas,3,18,8,7,15,14,21,5,3,18);
      break;
+    case "mark_path":
+     paint.setColor(0xff92bd64);
+     outline(canvas,3,14,8,14,11,4,14,20,17,11,21,11);
+     break;
+    case "mark_create_area":
+     paint.setStyle(Paint.Style.FILL);
+     paint.setColor(0xff60b18d);
+     outline(canvas,4,16,8,4,17,5,22,17,13,22,4,16);
+     paint.setStyle(Paint.Style.STROKE);
+     break;
+    case "mark_circle":
+     paint.setStyle(Paint.Style.FILL);
+     paint.setColor(0xff3f98ca);
+     canvas.drawCircle(12,12,9,paint);
+     paint.setStyle(Paint.Style.STROKE);
+     break;
+    case "mark_text":
+     paint.setColor(0xffedf1e8);
+     outline(canvas,4,21,12,3,20,21);
+     canvas.drawLine(7,15,17,15,paint);
+     break;
     case "mark_set":
      paint.setStyle(Paint.Style.FILL);
      paint.setColor(0xffe6ad58);
@@ -320,6 +341,14 @@ final class MapHud {
      paint.setColor(0xff173554);
      canvas.drawCircle(12,13,3,paint);
      paint.setStyle(Paint.Style.STROKE);
+     break;
+    case "center_audio":
+     paint.setStyle(Paint.Style.FILL);
+     paint.setColor(0xff549cc7);
+     outline(canvas,3,9,7,9,13,4,13,20,7,15,3,15,3,9);
+     paint.setStyle(Paint.Style.STROKE);
+     paint.setColor(0xffe6c46c);
+     canvas.drawArc(9,6,20,18,-65,130,false,paint);
      break;
     case "center_info":
      paint.setStyle(Paint.Style.FILL);

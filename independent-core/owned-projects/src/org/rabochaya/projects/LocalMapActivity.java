@@ -4,6 +4,7 @@ import android.app.*;import android.content.*;import android.net.Uri;import andr
 public final class LocalMapActivity extends Activity implements LocalMapView.Listener {
  private static final int SNAPSHOT_DPI=300;
  private static final int CAPTURE_CENTER_PHOTO=4305;
+ private static final int CAPTURE_CENTER_AUDIO=4306;
  private static final int IMPORT_MAP=4301,IMPORT_TIFF=4302,IMPORT_OZI=4303,EXPORT_MAP_SNAPSHOT=4304,DEM=4602,CATALOG=4502,LAYERS=4503;private PopupWindow popup;private boolean mapInputLocked,mapOnly;private FrameLayout mapScene;private final IdentityHashMap<View,Integer> chromeAccessibility=new IdentityHashMap<>();private String pendingMapSnapshot;
  private boolean layersPanelOpen;
  private MapLayersPanel layersPanel;
@@ -33,6 +34,8 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
  private TerrainHeights terrainHeights;
  private Bundle pendingCenterLine;
  private Bundle pendingCenterPhoto;
+ private Bundle pendingCenterAudio;
+ private CenterMark drawingMark;
  private boolean drawingFromCenter;
  private static final class EditForm {
   final AlertDialog dialog;final String id,type,token;final EditText name,note,coords;
@@ -57,7 +60,11 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
   root.addOnLayoutChangeListener((view,left,top,right,bottom,oldLeft,oldTop,oldRight,oldBottom)->{
    if(right-left!=oldRight-oldLeft||bottom-top!=oldBottom-oldTop)layoutMapPanels();
   });
-  setContentView(root);WorkspaceUi.systemBars(this);applyMapScreenOptions(false);if(state!=null){pendingMapSnapshot=state.getString("pending_map_snapshot");mapInputLocked=state.getBoolean("map_input_locked");mapOnly=state.getBoolean("map_only");layersPanelOpen=state.getBoolean("map_layers_open");marksPanelOpen=state.getBoolean("map_marks_open");pendingEdit=state.getBundle("map_edit");pendingDrawType=state.getString("drawing_type");drawingFromCenter=state.getBoolean("drawing_from_center");pendingCenterLine=state.getBundle("center_line");pendingCenterPhoto=state.getBundle("center_photo");Object saved=state.getSerializable("drawing_points");if(saved instanceof ArrayList)pendingDrawPoints=(ArrayList<double[]>)saved;}load();}
+  setContentView(root);WorkspaceUi.systemBars(this);applyMapScreenOptions(false);if(state!=null){pendingMapSnapshot=state.getString("pending_map_snapshot");mapInputLocked=state.getBoolean("map_input_locked");mapOnly=state.getBoolean("map_only");layersPanelOpen=state.getBoolean("map_layers_open");marksPanelOpen=state.getBoolean("map_marks_open");pendingEdit=state.getBundle("map_edit");pendingDrawType=state.getString("drawing_type");drawingFromCenter=state.getBoolean("drawing_from_center");pendingCenterLine=state.getBundle("center_line");pendingCenterPhoto=state.getBundle("center_photo");Object saved=state.getSerializable("drawing_points");if(saved instanceof ArrayList)pendingDrawPoints=(ArrayList<double[]>)saved;
+   pendingCenterAudio=state.getBundle("center_audio");
+   Bundle savedDrawing=state.getBundle("center_drawing_mark");
+   if(savedDrawing!=null)drawingMark=CenterMark.restore(savedDrawing);
+  }load();}
  private TextView label(String s,int size){TextView t=new TextView(this);t.setText(s);t.setTypeface(WorkspaceUi.font(this));t.setTextColor(0xffffffff);t.setTextSize(size);t.setPadding(14,10,14,10);return t;}
  private void button(LinearLayout row,String name,final Runnable action){Button b=WorkspaceUi.button(this,name,()->{if(!busy)action.run();});b.setTextSize(12);LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,(int)(50*getResources().getDisplayMetrics().density),1);p.setMargins(2,2,2,2);row.addView(b,p);}
  private File mapFile(){return LocalRasterStore.mapFile(this,projectId,"");}
@@ -186,6 +193,7 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
    openCenterLine(CenterMark.restore(state),state.getDoubleArray("positions"),state.getParcelableArrayList("waypoints"));
   }
   if(pendingCenterPhoto!=null&&pendingCenterPhoto.getBoolean("ready"))finishCenterPhoto(RESULT_OK);
+  saveRecordedAudio();
  }
  @Override public void centerTapped(){
   if(busy||mapOnly||mapInputLocked||map==null||centerLine!=null)return;
@@ -220,12 +228,15 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
   menu.command("Путевая точка","Создать путевую точку на карте.","center_new_mark",
     ()->showCenterMarkForm(CenterMark.Kind.POINT,lat,lon));
   menu.subcommand("Фототочка","center_camera",()->captureCenterPhoto(lat,lon));
+  menu.subcommand("Аудиоточка","center_audio",()->captureCenterAudio(lat,lon));
   menu.command("Набор точек","Создать набор путевых точек на карте.","mark_set",
     ()->showCenterMarkForm(CenterMark.Kind.SET,lat,lon));
   menu.command("Маршрут","Проложить маршрут на карте по заданным точкам.","mark_line",
     ()->showCenterMarkForm(CenterMark.Kind.ROUTE,lat,lon));
-  menu.command("Путь","Начертить путь на карте.","mark_line",()->startCenterDrawing("LineString",lat,lon));
-  menu.command("Область","Начертить область на карте.","mark_area",()->startCenterDrawing("Polygon",lat,lon));
+  menu.command("Путь","Начертить путь на карте.","mark_path",()->showCenterMarkForm(CenterMark.Kind.PATH,lat,lon));
+  menu.command("Область","Начертить область на карте.","mark_create_area",()->showCenterMarkForm(CenterMark.Kind.AREA,lat,lon));
+  menu.command("Круг","Создать круговую область с заданным радиусом.","mark_circle",()->showCenterMarkForm(CenterMark.Kind.CIRCLE,lat,lon));
+  menu.command("Текст","Добавить текст на карту.","mark_text",()->showCenterMarkForm(CenterMark.Kind.TEXT,lat,lon));
   menu.heading("ИНСТРУМЕНТЫ");
   centerToolCommands(menu,lat,lon);
   menu.show();
@@ -250,14 +261,6 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
     ()->startCenterTool(CenterMark.Kind.SLOPE,lat,lon));
  }
 
- private void startCenterDrawing(String type,double lat,double lon){
-  startDrawing(type);
-  if(type.equals(map.drawingType())){
-   drawingFromCenter=true;
-   map.addDrawingPoint(lon,lat);
-  }
- }
-
  private void showCenterMarkForm(CenterMark.Kind kind,double lat,double lon){
   if(busy||!canLeave())return;
   busy=true;
@@ -268,14 +271,27 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
     runOnUiThread(()->{
      if(disposed)return;
      busy=false;
-     new CenterMarkDialog(this).show(kind,rows,(dialog,mark)->{
-      if(kind==CenterMark.Kind.ROUTE){
-       dialog.dismiss();
-       openCenterLine(mark,new double[]{lon,lat,0},null);
-      }else if(kind==CenterMark.Kind.SET){
-       dialog.dismiss();
-       openCenterLine(mark,new double[0],null);
-      }else saveCenterMark(mark,Collections.singletonList(new double[]{lon,lat,0}),dialog);
+     CenterMarkDialog chooser=new CenterMarkDialog(this);
+     if(kind==CenterMark.Kind.CIRCLE){
+      chooser.showCircle(rows,(dialog,mark,radius)->{
+       double[] viewport=map.viewport();
+       saveCenterMark(mark,CenterCircle.ring(MapMath.lon(viewport[0]),MapMath.lat(viewport[1]),radius),dialog);
+      });
+     }else chooser.show(kind,rows,(dialog,mark)->{
+      switch(kind){
+       case ROUTE:dialog.dismiss();openCenterLine(mark,new double[]{lon,lat,0},null);break;
+       case SET:dialog.dismiss();openCenterLine(mark,new double[0],null);break;
+       case PATH:
+       case AREA:
+        if(!canMoveMap())return;
+        dialog.dismiss();
+        closeMapLayersPanel();
+        drawingMark=mark;
+        drawingFromCenter=true;
+        startDrawing(mark.kind.geometry);
+        break;
+       default:saveCenterMark(mark,Collections.singletonList(new double[]{lon,lat,0}),dialog);
+      }
      });
     });
    }catch(Exception failure){
@@ -341,7 +357,42 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
   if(result!=RESULT_OK){file.delete();return;}
   CenterMark mark=new CenterMark(CenterMark.Kind.POINT,"Фототочка","",null);
   List<double[]> points=Collections.singletonList(new double[]{capture.getDouble("lon"),capture.getDouble("lat"),0});
-  saveCenterMark(mark,points,null,file);
+  saveCenterMark(mark,points,null,file,null);
+ }
+
+ private void captureCenterAudio(double lat,double lon){
+  if(busy||pendingCenterAudio!=null||!canLeave())return;
+  pendingCenterAudio=new Bundle();
+  pendingCenterAudio.putDoubleArray("position",new double[]{lon,lat,0});
+  try{
+   startActivityForResult(new Intent(android.provider.MediaStore.Audio.Media.RECORD_SOUND_ACTION),CAPTURE_CENTER_AUDIO);
+  }catch(ActivityNotFoundException|SecurityException failure){
+   pendingCenterAudio=null;
+   error("Не удалось открыть приложение для записи звука");
+  }
+ }
+
+ private void finishCenterAudio(int result,Intent data){
+  if(pendingCenterAudio==null)return;
+  if(result!=RESULT_OK){pendingCenterAudio=null;return;}
+  Uri audio=data==null?null:data.getData();
+  if(audio==null||!"content".equals(audio.getScheme())){
+   pendingCenterAudio=null;
+   error("Запись не получена");
+   return;
+  }
+  pendingCenterAudio.putParcelable("audio",audio);
+  saveRecordedAudio();
+ }
+
+ private void saveRecordedAudio(){
+  if(pendingCenterAudio==null||map==null||busy)return;
+  Uri audio=pendingCenterAudio.getParcelable("audio");
+  if(audio==null)return;
+  double[] position=pendingCenterAudio.getDoubleArray("position");
+  pendingCenterAudio=null;
+  CenterMark mark=new CenterMark(CenterMark.Kind.POINT,"Аудиоточка","",null);
+  saveCenterMark(mark,Collections.singletonList(position),null,null,audio);
  }
  private void openCenterLine(CenterMark mark,double[] positions,ArrayList<Bundle> waypoints){
   if(map==null||!canLeave()||!canMoveMap())return;
@@ -381,10 +432,10 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
  }
 
  private void saveCenterMark(CenterMark mark,List<double[]> points,AlertDialog editor){
-  saveCenterMark(mark,points,editor,null);
+  saveCenterMark(mark,points,editor,null,null);
  }
 
- private void saveCenterMark(CenterMark mark,List<double[]> points,AlertDialog editor,File photo){
+ private void saveCenterMark(CenterMark mark,List<double[]> points,AlertDialog editor,File photo,Uri audio){
   if(busy)return;
   List<CenterMark.Waypoint> waypoints=mark.kind==CenterMark.Kind.SET?centerLine.waypoints():Collections.emptyList();
   busy=true;
@@ -397,14 +448,15 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
   worker.execute(()->{
    ProjectStore store=new ProjectStore(this);
    try{
-    byte[] picture=photo==null?null:CenterPhotoProvider.readPicture(photo);
-    KmlProject snapshot=ObjectTreeWrites.saveCenterMark(store,projectId,mark,points,picture,waypoints);
+    CenterMarkMedia media=photo!=null?CenterMarkMedia.photo(photo):audio!=null?CenterMarkMedia.audio(this,audio):null;
+    KmlProject snapshot=ObjectTreeWrites.saveCenterMark(store,projectId,mark,points,media,waypoints);
     List<KmlProject.Feature> updated=snapshot.features(true);
     KmlSymbolAssets icons=new KmlSymbolAssets(snapshot.root().getOwnerDocument(),snapshot.entry,snapshot.assets);
     runOnUiThread(()->{
      if(disposed)return;
      if(editor!=null)editor.dismiss();
      if(centerLine!=null)closeCenterLine();
+     if(drawingMark==mark){map.cancelDrawing();drawingMark=null;drawingFromCenter=false;}
      busy=false;
      features=updated;
      symbolAssets=icons;
@@ -1216,9 +1268,12 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
   if(visible)refreshCoordinates();
  }
  private void marksMenu(){
-  menu("Метки",item("Все метки",()->manager(false)),item("Новая метка",()->{
-   if(canLeave())editObject(null,"Point");
-  }),item(MapMarksPanel.TITLE,this::showMapMarksPanel),item("Создать",this::newObject),item("Поиск на карте",this::search),
+  menu("Метки",item("Все метки",()->manager(false)),item(MapMarksPanel.TITLE,this::showMapMarksPanel),
+    item("Новая метка",()->{
+     if(!canLeave())return;
+     double[] viewport=map.viewport();
+     centerMarks(MapMath.lat(viewport[1]),MapMath.lon(viewport[0]));
+    }),item("Создать",this::newObject),item("Поиск на карте",this::search),
     item("Время движения по треку",this::trackMovementTime),
     item("Стиль треков",this::trackStyle),item("Все объекты",()->map.fit()));
  }
@@ -2158,7 +2213,7 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
    runOnUiThread(()->{if(!disposed)Toast.makeText(this,"Снимок карты сохранён",Toast.LENGTH_SHORT).show();});
   });
  }
- protected void onActivityResult(int request,int result,Intent intent){super.onActivityResult(request,result,intent);if(request==CAPTURE_CENTER_PHOTO){finishCenterPhoto(result);return;}if(request==EXPORT_MAP_SNAPSHOT){finishMapSnapshot(result,intent);return;}if(request==DEM){if(result==RESULT_OK)show(true);return;}if(request==LAYERS){refreshMapOnResume=false;if(result==RESULT_OK)show(true);return;}if(request==CATALOG){if(result==RESULT_OK){refreshMapOnResume=false;int action=intent==null?0:intent.getIntExtra(MapCatalogActivity.RESULT_ACTION,0);if(action==MapCatalogActivity.ACTION_SETTINGS)onlineSettings();else if(action==MapCatalogActivity.ACTION_EXPORT){refreshMapOnResume=true;startActivity(new Intent(this,CacheExportActivity.class).putExtra("project",projectId));}else{show(true);fitImportedBounds(intent==null?null:intent.getDoubleArrayExtra(MapCatalogActivity.RASTER_BOUNDS));}}return;}if(request==IMPORT_OZI&&result==RESULT_OK&&intent!=null&&!busy){selectedOzi(intent);return;}if(request==IMPORT_TIFF&&result==RESULT_OK&&intent!=null&&intent.getData()!=null&&!busy){final Uri selected=intent.getData();AlertDialog confirm=new AlertDialog.Builder(this).setTitle("Импорт GeoTIFF").setMessage("Локальная копия заменит сохранённый MBTiles этого проекта после успешной проверки. Поддержаны RGB/gray8 strips/tiles: raw или Deflate, EPSG:4326/3857, без DEM. Поворот/скос: raw strips или TIFF tiles. До 512 МиБ/20 000 тайлов. Исходный файл и объекты сохраняются.").setPositiveButton("Импортировать",(d,w)->importMap(selected,true)).setNegativeButton("Отмена",null).create();confirm.setOnShowListener(d->compositionFont(confirm.getWindow().getDecorView()));confirm.show();return;}if(request!=IMPORT_MAP||result!=RESULT_OK||intent==null||intent.getData()==null||busy)return;importMap(intent.getData());}
+ protected void onActivityResult(int request,int result,Intent intent){super.onActivityResult(request,result,intent);if(request==CAPTURE_CENTER_AUDIO){finishCenterAudio(result,intent);return;}if(request==CAPTURE_CENTER_PHOTO){finishCenterPhoto(result);return;}if(request==EXPORT_MAP_SNAPSHOT){finishMapSnapshot(result,intent);return;}if(request==DEM){if(result==RESULT_OK)show(true);return;}if(request==LAYERS){refreshMapOnResume=false;if(result==RESULT_OK)show(true);return;}if(request==CATALOG){if(result==RESULT_OK){refreshMapOnResume=false;int action=intent==null?0:intent.getIntExtra(MapCatalogActivity.RESULT_ACTION,0);if(action==MapCatalogActivity.ACTION_SETTINGS)onlineSettings();else if(action==MapCatalogActivity.ACTION_EXPORT){refreshMapOnResume=true;startActivity(new Intent(this,CacheExportActivity.class).putExtra("project",projectId));}else{show(true);fitImportedBounds(intent==null?null:intent.getDoubleArrayExtra(MapCatalogActivity.RASTER_BOUNDS));}}return;}if(request==IMPORT_OZI&&result==RESULT_OK&&intent!=null&&!busy){selectedOzi(intent);return;}if(request==IMPORT_TIFF&&result==RESULT_OK&&intent!=null&&intent.getData()!=null&&!busy){final Uri selected=intent.getData();AlertDialog confirm=new AlertDialog.Builder(this).setTitle("Импорт GeoTIFF").setMessage("Локальная копия заменит сохранённый MBTiles этого проекта после успешной проверки. Поддержаны RGB/gray8 strips/tiles: raw или Deflate, EPSG:4326/3857, без DEM. Поворот/скос: raw strips или TIFF tiles. До 512 МиБ/20 000 тайлов. Исходный файл и объекты сохраняются.").setPositiveButton("Импортировать",(d,w)->importMap(selected,true)).setNegativeButton("Отмена",null).create();confirm.setOnShowListener(d->compositionFont(confirm.getWindow().getDecorView()));confirm.show();return;}if(request!=IMPORT_MAP||result!=RESULT_OK||intent==null||intent.getData()==null||busy)return;importMap(intent.getData());}
  private void importMap(final Uri uri){importMap(uri,false);}
  private void importMap(final Uri uri,final boolean tiff){
   if(!"content".equals(uri.getScheme())&&!"file".equals(uri.getScheme())){error("Выберите локальный файл");return;}
@@ -2389,10 +2444,27 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
   });
  }
  private void newObject(){if(!canLeave())return;new AlertDialog.Builder(this).setTitle("Создать объект").setItems(new String[]{"Метка","Маршрут","Область","Нарисовать маршрут","Нарисовать область"},(d,w)->{if(w<3)editObject(null,new String[]{"Point","LineString","Polygon"}[w]);else startDrawing(w==3?"LineString":"Polygon");}).setNegativeButton("Отмена",null).show();}
- private void startDrawing(String type){if(map==null||centerLine!=null||!canMoveMap())return;closeMapMarksPanel();map.beginDrawing(type);if(drawingRow!=null)root.removeView(drawingRow);drawingRow=new LinearLayout(this);root.addView(drawingRow,1);button(drawingRow,"В центре",()->map.addDrawingCenter());button(drawingRow,"Шаг назад",()->map.undoDrawing());button(drawingRow,"Записать",()->{try{FeatureEdits.coordinates(drawingCoordinates(),map.drawingType());editObject(null,map.drawingType());}catch(IllegalArgumentException invalid){error(invalid.getMessage());}});button(drawingRow,"Отмена",()->discardDrawing(false));}
+ private void startDrawing(String type){
+  if(map==null||centerLine!=null||!canMoveMap())return;
+  closeMapMarksPanel();
+  map.beginDrawing(type);
+  if(drawingRow!=null)root.removeView(drawingRow);
+  drawingRow=new LinearLayout(this);
+  root.addView(drawingRow,1);
+  button(drawingRow,"В центре",()->map.addDrawingCenter());
+  button(drawingRow,"Шаг назад",()->map.undoDrawing());
+  button(drawingRow,drawingMark==null?"Записать":"Сохранить и закрыть",()->{
+   try{
+    List<double[]> points=FeatureEdits.coordinates(drawingCoordinates(),map.drawingType());
+    if(drawingMark==null)editObject(null,map.drawingType());
+    else saveCenterMark(drawingMark,points,null);
+   }catch(IllegalArgumentException invalid){error(invalid.getMessage());}
+  });
+  button(drawingRow,"Отмена",()->discardDrawing(false));
+ }
  private String drawingCoordinates(){StringBuilder text=new StringBuilder();for(double[] c:map.drawingPoints()){if(text.length()>0)text.append('\n');text.append(c[1]).append(' ').append(c[0]).append(' ').append(c[2]);}return text.toString();}
  public void draftChanged(int count){if(status!=null&&count>=0)setMapFeedback("Рисование: вершин "+count+" · касайтесь карты или добавляйте в центре");}
- private void discardDrawing(boolean leave){new AlertDialog.Builder(this).setMessage("Отменить несохранённый рисунок?").setPositiveButton("Отменить рисунок",(d,w)->{map.cancelDrawing();drawingFromCenter=false;if(drawingRow!=null){root.removeView(drawingRow);drawingRow=null;}setMapFeedback("");if(leave)requestMapExit();}).setNegativeButton("Продолжить рисование",null).show();}
+ private void discardDrawing(boolean leave){new AlertDialog.Builder(this).setMessage("Отменить несохранённый рисунок?").setPositiveButton("Отменить рисунок",(d,w)->{map.cancelDrawing();drawingMark=null;drawingFromCenter=false;if(drawingRow!=null){root.removeView(drawingRow);drawingRow=null;}setMapFeedback("");if(leave)requestMapExit();}).setNegativeButton("Продолжить рисование",null).show();}
  private void requestMapExit() {
   if (!getPreferences(0).getBoolean(MAP_SCREEN_KEYS[3],false)) {
    finish();
@@ -2409,6 +2481,8 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
   state.putBoolean("map_marks_open",marksPanelOpen);
   state.putString("pending_map_snapshot",pendingMapSnapshot);
   if(pendingCenterPhoto!=null)state.putBundle("center_photo",pendingCenterPhoto);
+  if(pendingCenterAudio!=null)state.putBundle("center_audio",pendingCenterAudio);
+  if(drawingMark!=null)state.putBundle("center_drawing_mark",drawingMark.state());
   if(centerLine!=null&&!busy)state.putBundle("center_line",centerLine.state());
   else if(pendingCenterLine!=null)state.putBundle("center_line",pendingCenterLine);
   if(activeEdit!=null&&!busy&&activeEdit.dialog.isShowing())state.putBundle("map_edit",activeEdit.snapshot(projectId));
