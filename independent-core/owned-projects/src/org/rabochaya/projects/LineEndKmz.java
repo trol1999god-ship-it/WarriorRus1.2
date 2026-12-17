@@ -32,6 +32,7 @@ public final class LineEndKmz {
    KmlComponentStyle line=style.resolve(route.element);
    int color=line.line==null?KmlComponentStyle.DEFAULT_COLOR:line.line;
    if((color>>>24)==0||line.width!=null&&line.width<=0)continue;
+   orderRouteHeading(route.element);
    Element parent=(Element)route.element.getParentNode();
    if("kml".equals(ObjectExchange.tag(parent))){
     Element document=ObjectExchange.add(parent,"Document",null);
@@ -125,6 +126,21 @@ public final class LineEndKmz {
   Element iconStyle=style==null?null:ObjectExchange.child(style,"IconStyle");
   Element icon=iconStyle==null?null:ObjectExchange.child(iconStyle,"Icon");
   return icon==null?"":ObjectExchange.text(icon,"href");
+ }
+
+ private static void orderRouteHeading(Element route){
+  // Some saved projects append name or description after their geometry.
+  Element name=ObjectExchange.child(route,"name");
+  if(name!=null&&route.getFirstChild()!=name)route.insertBefore(name,route.getFirstChild());
+  Element description=ObjectExchange.child(route,"description");
+  if(description==null)return;
+  for(Element child:ObjectExchange.children(route,null)){
+   switch(ObjectExchange.tag(child)){
+    case "name": case "visibility": case "open": case "author": case "link": case "address":
+    case "AddressDetails": case "phoneNumber": case "Snippet": case "description": break;
+    default: route.insertBefore(description,child);return;
+   }
+  }
  }
 
  private static List<KmlProject.Feature> decorated(KmlProject project)throws IOException{

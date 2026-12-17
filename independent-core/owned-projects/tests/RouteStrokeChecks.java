@@ -24,6 +24,7 @@ import java.util.zip.ZipInputStream;
 import java.util.zip.ZipOutputStream;
 import javax.xml.parsers.DocumentBuilderFactory;
 import org.w3c.dom.Element;
+import org.w3c.dom.Node;
 import org.w3c.dom.NodeList;
 
 final class RouteStrokeChecks {
@@ -152,6 +153,13 @@ final class RouteStrokeChecks {
   NodeList points=root.getElementsByTagNameNS("*","Point");
   NodeList icons=root.getElementsByTagNameNS("*","href");
   qa.check(points.getLength()==2&&icons.getLength()==2,"exchange uses two standard Point and Icon elements");
+  Node route=root.getElementsByTagNameNS("*","Placemark").item(0);
+  Node description=((Element)route).getElementsByTagNameNS("*","description").item(0);
+  Node style=((Element)route).getElementsByTagNameNS("*","Style").item(0);
+  Node next=description==null?null:description.getNextSibling();
+  while(next!=null&&next.getNodeType()!=Node.ELEMENT_NODE)next=next.getNextSibling();
+  qa.check(style!=null&&next==style,
+    "export places the edited description before the route style and geometry");
   qa.check(root.getElementsByTagNameNS("*","LineString").getLength()==1
     &&root.getElementsByTagNameNS("*","LineString").item(0).getTextContent().equals(coordinates),
     "export leaves one original line with its full coordinates and heights");
