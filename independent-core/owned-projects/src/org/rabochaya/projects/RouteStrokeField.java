@@ -6,10 +6,12 @@ import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.Path;
+import android.graphics.drawable.Drawable;
 import android.os.Bundle;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.ArrayAdapter;
+import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
@@ -60,7 +62,7 @@ final class RouteStrokeField {
   ArrayAdapter<RouteStroke> samples=new ArrayAdapter<RouteStroke>(owner,android.R.layout.simple_list_item_1,RouteStroke.presets()){
    @Override public View getView(int position,View convertView,ViewGroup parent){
     Sample sample=convertView instanceof Sample?(Sample)convertView:new Sample(false);
-    sample.setLayoutParams(new android.widget.AbsListView.LayoutParams(-1,dp(40)));
+    sample.setLayoutParams(new android.widget.AbsListView.LayoutParams(-1,dp(48)));
     sample.setContentDescription("Образец линии "+(position+1));
     sample.style=getItem(position);
     sample.invalidate();
@@ -72,7 +74,12 @@ final class RouteStrokeField {
     .setNegativeButton("Отмена",null));
   WorkspaceUi.showDialog(owner,dialog);
   dialog.getListView().setDivider(null);
-  dialog.getListView().setPadding(dp(20),0,dp(20),0);
+  dialog.getListView().setPadding(dp(24),0,dp(24),0);
+  Button cancel=dialog.getButton(AlertDialog.BUTTON_NEGATIVE);
+  Drawable close=MapHud.controlIcon(owner,"close");
+  close.setBounds(0,0,dp(16),dp(16));
+  cancel.setCompoundDrawables(close,null,null,null);
+  cancel.setCompoundDrawablePadding(dp(4));
   WorkspaceUi.fitRecordedDialogOnWideMap(owner,dialog);
  }
 
