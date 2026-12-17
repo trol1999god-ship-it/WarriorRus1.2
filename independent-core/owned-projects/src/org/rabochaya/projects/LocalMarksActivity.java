@@ -177,8 +177,12 @@ public final class LocalMarksActivity extends Activity {
   Uri uri=intent.getData();
   if(request==PICK_DEVICE||request==PICK_DOWNLOADS){
    try{
-    int flags=intent.getFlags()&(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
-    getContentResolver().takePersistableUriPermission(uri,flags);
+    if((intent.getFlags()&Intent.FLAG_GRANT_READ_URI_PERMISSION)==0)
+     throw new IOException("Система не предоставила доступ к выбранной папке");
+    if((intent.getFlags()&Intent.FLAG_GRANT_WRITE_URI_PERMISSION)!=0)
+     getContentResolver().takePersistableUriPermission(uri,
+       Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+    else getContentResolver().takePersistableUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION);
     getPreferences(0).edit().putString(treeKey(request),uri.toString()).apply();
     openTree(uri);
    }catch(IOException|RuntimeException failure){showError(failure);}
