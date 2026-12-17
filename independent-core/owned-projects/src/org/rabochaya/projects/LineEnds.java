@@ -70,9 +70,9 @@ final class LineEnds {
   return Symbol.read(values.get(start?START:END));
  }
 
- static List<List<double[]>> parts(KmlProject.Feature feature){
+ static List<List<double[]>> parts(List<KmlProject.Geometry> shapes){
   List<List<double[]>> parts=new ArrayList<>();
-  for(KmlProject.Geometry shape:feature.shapes)parts.addAll(shape.rings);
+  for(KmlProject.Geometry shape:shapes)parts.addAll(shape.rings);
   return parts;
  }
 

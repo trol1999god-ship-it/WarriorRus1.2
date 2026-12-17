@@ -987,7 +987,7 @@
     throw v0
 .end method
 
-.method private geometry(Lorg/w3c/dom/Element;Ljava/util/List;)V
+.method geometry(Lorg/w3c/dom/Element;Ljava/util/List;)V
     .locals 7
     .annotation system Ldalvik/annotation/Signature;
         value = {
@@ -1068,7 +1068,7 @@
 
     if-eqz v2, :cond_1
 
-    invoke-direct {p0, v0, p2}, Lorg/rabochaya/projects/KmlProject;->geometry(Lorg/w3c/dom/Element;Ljava/util/List;)V
+    invoke-virtual {p0, v0, p2}, Lorg/rabochaya/projects/KmlProject;->geometry(Lorg/w3c/dom/Element;Ljava/util/List;)V
 
     goto/16 :goto_5
 
@@ -2700,7 +2700,7 @@
 
     iget-object v5, v4, Lorg/rabochaya/projects/KmlProject$Feature;->shapes:Ljava/util/List;
 
-    invoke-direct {p0, v3, v5}, Lorg/rabochaya/projects/KmlProject;->geometry(Lorg/w3c/dom/Element;Ljava/util/List;)V
+    invoke-virtual {p0, v3, v5}, Lorg/rabochaya/projects/KmlProject;->geometry(Lorg/w3c/dom/Element;Ljava/util/List;)V
 
     invoke-direct {p0, v3}, Lorg/rabochaya/projects/KmlProject;->color(Lorg/w3c/dom/Element;)I
 

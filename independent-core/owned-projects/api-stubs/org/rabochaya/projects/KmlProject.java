@@ -16,4 +16,5 @@ public final class KmlProject {
  public static org.w3c.dom.Element child(org.w3c.dom.Element e,String name){throw new AssertionError("ABI stub");}
  public static String text(org.w3c.dom.Element e,String name){throw new AssertionError("ABI stub");}
  public List<Feature> features(boolean visible)throws IOException{throw new AssertionError("ABI stub");}
+ void geometry(org.w3c.dom.Element element,List<Geometry> shapes)throws IOException{throw new AssertionError("ABI stub");}
 }

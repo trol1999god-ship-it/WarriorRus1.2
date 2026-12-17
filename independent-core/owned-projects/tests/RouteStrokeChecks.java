@@ -21,6 +21,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
+import java.util.zip.ZipOutputStream;
 import javax.xml.parsers.DocumentBuilderFactory;
 import org.w3c.dom.Element;
 import org.w3c.dom.NodeList;
@@ -172,6 +173,7 @@ final class RouteStrokeChecks {
   qa.check(restored.contains("rk_line_start")&&restored.contains("rk_line_end")&&qa.assets(imported).size()==1
     &&Arrays.equals(qa.assets(imported).get("local/attachment.bin"),new byte[]{34,56}),
     "reopening keeps endpoint choices and existing attachments and clears generated icons");
+  verifyArchiveAtObjectLimit(entries);
   try(FileOutputStream file=new FileOutputStream(new File(qa.getTargetContext().getExternalFilesDir(null),"qa-decorated-route.kmz"))){
    file.write(archive);
   }
@@ -197,6 +199,28 @@ final class RouteStrokeChecks {
   ByteArrayOutputStream output=new ByteArrayOutputStream();
   qa.call(project,"kmz",new Class[]{java.io.OutputStream.class},output);
   return output.toByteArray();
+ }
+
+ private void verifyArchiveAtObjectLimit(Map<String,byte[]> entries)throws Exception{
+  String document=new String(entries.get("doc.kml"),"UTF-8");
+  int end=document.lastIndexOf("</Document>");
+  StringBuilder combined=new StringBuilder(document.substring(0,end));
+  for(int index=1;index<5000;index++)
+   combined.append("<Placemark id=\"fixture_").append(index)
+     .append("\"><Point><coordinates>10,0</coordinates></Point></Placemark>");
+  combined.append(document.substring(end));
+  ByteArrayOutputStream bytes=new ByteArrayOutputStream();
+  try(ZipOutputStream zip=new ZipOutputStream(bytes)){
+   for(Map.Entry<String,byte[]> entry:entries.entrySet()){
+    zip.putNextEntry(new ZipEntry(entry.getKey()));
+    zip.write("doc.kml".equals(entry.getKey())?combined.toString().getBytes("UTF-8"):entry.getValue());
+    zip.closeEntry();
+   }
+  }
+  Object imported=qa.codec.getMethod("read",java.io.InputStream.class,boolean.class)
+    .invoke(null,new ByteArrayInputStream(bytes.toByteArray()),true);
+  qa.check(((java.util.List)qa.call(imported,"features",new Class[]{boolean.class},false)).size()==5000,
+    "portable markers do not consume the project's supported feature count");
  }
 
  private static Map<String,byte[]> unzip(byte[] data)throws Exception{

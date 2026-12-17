@@ -43,7 +43,7 @@ public final class LineEndKmz {
     id="rk_"+UUID.randomUUID();
     route.element.setAttribute("id",id);
    }
-   List<List<double[]>> parts=LineEnds.parts(route);
+   List<List<double[]>> parts=LineEnds.parts(route.shapes);
    for(boolean start:new boolean[]{true,false}){
     LineEnds.Symbol symbol=LineEnds.read(properties,start);
     if(symbol==LineEnds.Symbol.NONE)continue;
@@ -77,21 +77,30 @@ public final class LineEndKmz {
   boolean generated=false;
   for(String name:project.assets.keySet())if(name.startsWith(directory+DIRECTORY)){generated=true;break;}
   if(!generated)return project;
-  List<KmlProject.Feature> all=project.features(false);
-  Map<String,KmlProject.Feature> routes=new HashMap<>();
-  for(KmlProject.Feature feature:all)
-   if(RouteStroke.appliesTo(feature.shapes))routes.put(feature.element.getAttribute("id"),feature);
+  // Peel off the exchange placemarks before applying the ordinary feature count limit.
+  NodeList all=project.root().getOwnerDocument().getElementsByTagNameNS("*","Placemark");
+  Map<String,Element> routes=new HashMap<>();
+  List<Element> markers=new ArrayList<>();
+  for(int index=0;index<all.getLength();index++){
+   Element element=(Element)all.item(index);
+   Map<String,String> values=ObjectExchange.data(element);
+   if(values.containsKey(MARKER))markers.add(element);
+   if(LineEnds.read(values,true)!=LineEnds.Symbol.NONE||LineEnds.read(values,false)!=LineEnds.Symbol.NONE)
+    routes.put(element.getAttribute("id"),element);
+  }
   Set<String> removableIcons=new HashSet<>();
-  for(KmlProject.Feature feature:all){
-   Element marker=feature.element;
+  for(Element marker:markers){
    String link=ObjectExchange.data(marker).get(MARKER);
    if(link==null||ObjectExchange.child(marker,"name")!=null)continue;
    boolean start=link.startsWith("start:");
    if(!start&&!link.startsWith("end:"))continue;
-   KmlProject.Feature route=routes.get(link.substring(start?6:4));
-   if(route==null||route.element.getParentNode()!=marker.getParentNode()
-      ||LineEnds.read(ObjectExchange.data(route.element),start)==LineEnds.Symbol.NONE)continue;
-   LineEnds.Tip tip=LineEnds.at(LineEnds.parts(route),start);
+   Element route=routes.get(link.substring(start?6:4));
+   if(route==null||route.getParentNode()!=marker.getParentNode()
+      ||LineEnds.read(ObjectExchange.data(route),start)==LineEnds.Symbol.NONE)continue;
+   List<KmlProject.Geometry> shapes=new ArrayList<>();
+   project.geometry(route,shapes);
+   if(!RouteStroke.appliesTo(shapes))continue;
+   LineEnds.Tip tip=LineEnds.at(LineEnds.parts(shapes),start);
    Element point=ObjectExchange.child(marker,"Point");
    if(tip==null||point==null||!tip.kmlCoordinates().equals(ObjectExchange.text(point,"coordinates")))continue;
    String href=iconHref(marker);
