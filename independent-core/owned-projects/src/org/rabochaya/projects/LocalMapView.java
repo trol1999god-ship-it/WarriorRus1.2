@@ -340,14 +340,13 @@ public final class LocalMapView extends View {
   syncProjection();
   canvas.concat(projection);
   int visibleWidth=visibleWidth(),visibleHeight=visibleHeight();
-  float left=(getWidth()-visibleWidth)/2f,top=(getHeight()-visibleHeight)/2f;
   if(!capturingSnapshot)visibleRequests.clear();
-  if(mapReady)drawRasters(canvas,left,top,visibleWidth,visibleHeight);
+  if(mapReady)drawRasters(canvas,new RasterViewport(cx,cy,world(),getWidth(),getHeight(),visibleWidth,visibleHeight,false));
   if(!capturingSnapshot)syncTileRequests();
   if(nightRaster)canvas.drawColor(0x99091826);
   if(capturingSnapshot?snapshotGrid:(geographicGridVisible||secondaryGridVisible||radiusRulerVisible)) {
    int gridCanvas=canvas.save();
-   canvas.translate(left,top);
+    canvas.translate((getWidth()-visibleWidth)/2f,(getHeight()-visibleHeight)/2f);
    drawGrid(canvas,cx,cy,world(),visibleWidth,visibleHeight,capturingSnapshot);
    canvas.restoreToCount(gridCanvas);
   }
@@ -372,6 +371,14 @@ public final class LocalMapView extends View {
   snapshotFeatures=marks;
   snapshotGrid=withGrid;
   try{scene.draw(canvas);}finally{capturingSnapshot=false;}
+ }
+
+ void drawWaypointPreview(Canvas canvas,double[] point,int width,int height){
+  double centerX=MapMath.x(point[0]),centerY=MapMath.y(point[1]),size=world();
+  canvas.drawColor(0xff253020);
+  if(mapReady)drawRasters(canvas,new RasterViewport(centerX,centerY,size,width,height,width,height,true));
+  if(nightRaster)canvas.drawColor(0x99091826);
+  drawFeatures(canvas,centerX,centerY,size,width,height,false);
  }
 
  boolean hasCoordinateGrid(){return geographicGridVisible||secondaryGridVisible;}
@@ -662,29 +669,39 @@ public final class LocalMapView extends View {
   invalidate();
  }
 
- private void drawRasters(Canvas canvas,float left,float top,int width,int height){
+ private static final class RasterViewport {
+  final double x,y,world;
+  final int width,height,visibleWidth,visibleHeight;
+  final boolean preview;
+  RasterViewport(double x,double y,double world,int width,int height,int visibleWidth,int visibleHeight,boolean preview){
+   this.x=x;this.y=y;this.world=world;this.width=width;this.height=height;
+   this.visibleWidth=visibleWidth;this.visibleHeight=visibleHeight;this.preview=preview;
+  }
+ }
+
+ private void drawRasters(Canvas canvas,RasterViewport view){
   RasterLayer[] stack=compositionLayers;
   if(stack==null){
-   drawRaster(canvas,null,opacityPreviewLayer==null?100:opacityPreviewValue,left,top,width,height);
+   drawRaster(canvas,null,opacityPreviewLayer==null?100:opacityPreviewValue,view);
    return;
   }
   for(RasterLayer layer:stack){
    int opacity=layer.model.id.equals(opacityPreviewLayer)?opacityPreviewValue:layer.model.opacity;
-   drawRaster(canvas,layer,opacity,left,top,width,height);
+   drawRaster(canvas,layer,opacity,view);
   }
  }
 
- private void drawRaster(Canvas canvas,RasterLayer group,int opacity,float left,float top,int width,int height){
+ private void drawRaster(Canvas canvas,RasterLayer group,int opacity,RasterViewport view){
   if(opacity==0)return;
-  int saved=opacity<100?canvas.saveLayerAlpha(left,top,left+width,top+height,
+  float left=(view.width-view.visibleWidth)/2f,top=(view.height-view.visibleHeight)/2f;
+  int saved=opacity<100?canvas.saveLayerAlpha(left,top,left+view.visibleWidth,top+view.visibleHeight,
     Math.round(opacity*255f/100f),Canvas.ALL_SAVE_FLAG):-1;
   OnlineTiles[] sources=group==null?online:group.online;
-  if(sources==null)drawTiles(canvas,0,null,group);
-  else for(int i=0;i<sources.length;i++)drawTiles(canvas,i,sources[i].source,group);
+  if(sources==null)drawTiles(canvas,0,null,group,view);
+  else for(int i=0;i<sources.length;i++)drawTiles(canvas,i,sources[i].source,group,view);
   if(saved!=-1)canvas.restoreToCount(saved);
  }
 
- private void drawTiles(Canvas canvas,int layer,TileSource source){drawTiles(canvas,layer,source,null);}
  void setLocalTarget(double[] point,boolean showLine,int color){
   localTarget=point;
   localTargetLine=showLine;
@@ -846,53 +863,61 @@ public final class LocalMapView extends View {
   TileWindow(int left,int right,int top,int bottom){this.left=left;this.right=right;this.top=top;this.bottom=bottom;}
   long size(){return (long)(right-left+1)*Math.max(0,bottom-top+1);}
  }
- private TileWindow tileWindow(int z,boolean elliptical){
+ private TileWindow tileWindow(int z,boolean elliptical,RasterViewport view){
   int count=1<<z;
-  double halfX=visibleWidth()/2.0/world(),halfY=visibleHeight()/2.0/world();
-  double north=MapMath.lat(cy-halfY),south=MapMath.lat(cy+halfY);
-  return new TileWindow((int)Math.floor((cx-halfX)*count),(int)Math.floor((cx+halfX)*count),
+  double halfX=view.visibleWidth/2.0/view.world,halfY=view.visibleHeight/2.0/view.world;
+  double north=MapMath.lat(view.y-halfY),south=MapMath.lat(view.y+halfY);
+  return new TileWindow((int)Math.floor((view.x-halfX)*count),(int)Math.floor((view.x+halfX)*count),
     Math.max(0,(int)Math.floor(TileProjection.y(north,elliptical)*count)),
     Math.min(count-1,(int)Math.floor(TileProjection.y(south,elliptical)*count)));
  }
- private void drawTiles(Canvas canvas,int layer,TileSource source,RasterLayer group){
+ private void drawTiles(Canvas canvas,int layer,TileSource source,RasterLayer group,RasterViewport view){
   OfflineTiles local=group==null?tiles:group.offline;BundledTiles fallback=group==null?bundled:group.bundled;
   boolean elliptical=source!=null&&source.ellipsoid;
   int requested=requestedTileZoom(zoom,tileDetail);
   int z=sourceTileZoom(source,local,fallback,requested);
-  TileWindow window=tileWindow(z,elliptical);
+  TileWindow window=tileWindow(z,elliptical,view);
   if(source==null&&tileDetail>0&&window.size()>32){
    z=sourceTileZoom(source,local,fallback,requestedTileZoom(zoom,0));
-   window=tileWindow(z,elliptical);
+   window=tileWindow(z,elliptical,view);
   }
   if(window.size()>32&&(source==null||z>requested)){paint.setColor(-1);paint.setTextSize(14*getResources().getDisplayMetrics().scaledDensity);canvas.drawText("Увеличьте масштаб для этой карты",16,28,paint);return;}
   OnlineTiles storage=source==null?null:(group==null?online:group.online)[layer];
   boolean network=storage!=null&&useNetwork&&z<=requested&&!source.cacheOnly()
     &&(group==null||group.model.terrainStyle()!=HgtHillshade.Style.COVERAGE);
   int n=1<<z,left=window.left,right=window.right,top=window.top,bottom=window.bottom;
-  double tileSize=world()/n;
+  double tileSize=view.world/n;
   for(int y=Math.max(0,top);y<=Math.min(n-1,bottom);y++)for(int x=left;x<=right;x++){
-   float px=(float)(getWidth()/2.0+(x-cx*n)*tileSize);
+   float px=(float)(view.width/2.0+(x-view.x*n)*tileSize);
    double y0=elliptical?MapMath.y(TileProjection.latitude(y/(double)n,true)):y/(double)n;
    double y1=elliptical?MapMath.y(TileProjection.latitude((y+1d)/n,true)):(y+1d)/n;
-   float py=(float)(getHeight()/2.0+(y0-cy)*world()),bottomY=(float)(getHeight()/2.0+(y1-cy)*world());
-   if(!tileIntersectsScreen(px,py,(float)(px+tileSize),bottomY))continue;
+   float py=(float)(view.height/2.0+(y0-view.y)*view.world),bottomY=(float)(view.height/2.0+(y1-view.y)*view.world);
+   if(!view.preview&&!tileIntersectsScreen(px,py,(float)(px+tileSize),bottomY))continue;
    int tx=((x%n)+n)%n;
    String key=(group==null?"":group.model.id+"/")+layer+"/"+z+"/"+tx+"/"+y;
    RenderTile tile=cache.get(key);
    Bitmap b=tile==null?null:tile.bitmap;
    if(b==null){
-    if(!capturingSnapshot){
+    if(!view.preview&&!capturingSnapshot){
      TileRequest request=new TileRequest(key,z,tx,y,group,storage,network);
      if(!visibleRequests.containsKey(key))visibleRequests.put(key,request);
      if(tileIndicators)drawUnavailableTile(canvas,request.failureKey(),py,bottomY,px,tileSize);
     }
     continue;
    }
-   if(tileIndicators){visibleReady++;if(tile.stored)visibleStored++;}
+   if(!view.preview&&tileIndicators){visibleReady++;if(tile.stored)visibleStored++;}
    paint.setColor(-1);paint.setAlpha(255);paint.setStyle(Paint.Style.FILL);
    if(!elliptical)canvas.drawBitmap(b,null,new RectF(px,py,(float)(px+tileSize+.5),bottomY+.5f),paint);
    else { // Warp horizontal strips from EPSG:3395 to the shared WGS84/Web Mercator scene.
-    int strip=Math.max(1,b.getHeight()/16);for(int row=0;row<b.getHeight();row+=strip){int end=Math.min(b.getHeight(),row+strip);double stripY0=MapMath.y(TileProjection.latitude((y+row/(double)b.getHeight())/n,true)),stripY1=MapMath.y(TileProjection.latitude((y+end/(double)b.getHeight())/n,true));float stripTop=(float)(getHeight()/2.0+(stripY0-cy)*world()),stripBottom=(float)(getHeight()/2.0+(stripY1-cy)*world());canvas.drawBitmap(b,new Rect(0,row,b.getWidth(),end),new RectF(px,stripTop,(float)(px+tileSize+.5),stripBottom+.5f),paint);}
+    int strip=Math.max(1,b.getHeight()/16);
+    for(int row=0;row<b.getHeight();row+=strip){
+     int end=Math.min(b.getHeight(),row+strip);
+     double stripY0=MapMath.y(TileProjection.latitude((y+row/(double)b.getHeight())/n,true));
+     double stripY1=MapMath.y(TileProjection.latitude((y+end/(double)b.getHeight())/n,true));
+     float stripTop=(float)(view.height/2.0+(stripY0-view.y)*view.world);
+     float stripBottom=(float)(view.height/2.0+(stripY1-view.y)*view.world);
+     canvas.drawBitmap(b,new Rect(0,row,b.getWidth(),end),new RectF(px,stripTop,(float)(px+tileSize+.5),stripBottom+.5f),paint);
+    }
    }
   }
  }

@@ -31,7 +31,7 @@ public final class KmlTimeFilter {
   public final int status;private final BigDecimal begin,end;private final boolean endInclusive;
   Date instant(){
    if(status!=VALID||!endInclusive||begin==null||end==null||begin.compareTo(end)!=0)return null;
-   return new Date(begin.movePointRight(3).setScale(0,java.math.RoundingMode.FLOOR).longValueExact());
+   return asDate(begin);
   }
   private Entry(int status,BigDecimal begin,BigDecimal end,boolean inclusive){this.status=status;this.begin=begin;this.end=end;endInclusive=inclusive;}
  }
@@ -52,6 +52,15 @@ public final class KmlTimeFilter {
   }catch(IllegalArgumentException invalid){return unknown();}
  }
  private static Entry unknown(){return new Entry(UNRECOGNIZED,null,null,false);}
+ static Date instant(String text){
+  try{
+   Value value=parse(text);
+   return value.point?asDate(value.begin):null;
+  }catch(IllegalArgumentException invalid){return null;}
+ }
+ private static Date asDate(BigDecimal seconds){
+  return new Date(seconds.movePointRight(3).setScale(0,java.math.RoundingMode.FLOOR).longValueExact());
+ }
  private static String scalar(Element parent,String tag){String value=null;for(Node n=parent.getFirstChild();n!=null;n=n.getNextSibling())if(n instanceof Element&&is((Element)n,tag)){if(value!=null)throw new IllegalArgumentException();for(Node child=n.getFirstChild();child!=null;child=child.getNextSibling())if(child instanceof Element)throw new IllegalArgumentException();value=n.getTextContent();}return value;}
  private static Value day(String text){if(!text.matches("[0-9]{4}-[0-9]{2}-[0-9]{2}"))throw new IllegalArgumentException("Дата: ГГГГ-ММ-ДД, например 2026-10-28");try{return parse(text);}catch(IllegalArgumentException invalid){throw new IllegalArgumentException("Несуществующая дата: "+text);}}
  private static Value parse(String text){

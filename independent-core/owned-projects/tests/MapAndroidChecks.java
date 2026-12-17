@@ -2,6 +2,7 @@ package org.rabochaya.maptests;
 import android.app.*;import android.content.*;import android.database.sqlite.SQLiteDatabase;import android.graphics.*;import android.net.Uri;import android.os.Bundle;import android.view.accessibility.AccessibilityNodeInfo;import android.widget.TextView;import java.io.*;import java.lang.reflect.*;import java.security.MessageDigest;import java.util.*;
 import android.view.View;
 import org.w3c.dom.Element;
+import org.w3c.dom.Node;
 /** Disposable emulator tests. Reflection targets actual installed production classes. */
 public final class MapAndroidChecks extends Instrumentation {
  Bundle args;int checks;Class<?> codec,storeClass,tilesClass;Activity activity;long project;
@@ -69,6 +70,7 @@ public final class MapAndroidChecks extends Instrumentation {
   tapLocal(px,py);
   clickDescription("Открыть карточку · QA_MAP_POINT");
   waitText("МЕСТОПОЛОЖЕНИЕ");
+  check(!visibleText("Дата"),"a point without creation metadata has no invented date");
   clickDescription("Детали");
   check(waitText("QA_PRIVATE_NOTE")!=null,"point card opens the local description");
   click("Закрыть");
@@ -3917,6 +3919,28 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
   waitText("МЕСТОПОЛОЖЕНИЕ");
   check(awaitDescription("Изменить свойства")&&awaitDescription("Детали"),
     "the expanded card has location, properties and details actions");
+  Element point=centerMarkElement(document,"Путевая точка");
+  Element extended=directElement(point,"ExtendedData");
+  String stamp="";
+  for(Node node=extended.getFirstChild();node!=null;node=node.getNextSibling()){
+   if(node instanceof Element&&"createdAt".equals(((Element)node).getAttribute("name")))
+    stamp=directElement((Element)node,"value").getTextContent();
+  }
+  check(stamp.length()>=19,"the test waypoint has its own saved creation timestamp");
+  String date=stamp.substring(8,10)+"."+stamp.substring(5,7)+"."+stamp.substring(0,4)
+    +" "+stamp.substring(11,19);
+  check(waitText("Дата")!=null&&date.contentEquals(waitText(date).getText()),
+    "the card displays the saved creation date and time");
+  AccessibilityNodeInfo preview=findDescription(getUiAutomation().getRootInActiveWindow(),"Предпросмотр карты");
+  check(preview!=null&&preview.isVisibleToUser(),"the card displays the map preview");
+  preview.getBoundsInScreen(bounds);
+  Bitmap image=getUiAutomation().takeScreenshot();
+  check(image!=null,"the preview rendered to the screen");
+  try{
+   int color=image.getPixel(bounds.centerX(),bounds.centerY());
+   check(Color.red(color)>180&&Color.green(color)>120&&Color.blue(color)<150,
+     "the selected waypoint is centered in the preview even when it is off-center on the map");
+  }finally{image.recycle();}
   mapEvidence("map-point-card","after","Открыть карточку","expanded point card");
   sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK);
   check(stableMainMap()==surface&&!visibleText("МЕСТОПОЛОЖЕНИЕ")

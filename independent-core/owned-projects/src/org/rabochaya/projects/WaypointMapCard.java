@@ -19,7 +19,11 @@ import android.widget.LinearLayout;
 import android.widget.PopupWindow;
 import android.widget.ScrollView;
 import android.widget.TextView;
+import java.text.SimpleDateFormat;
+import java.util.Date;
 import java.util.List;
+import java.util.Locale;
+import java.util.TimeZone;
 
 /** Point callout and scrollable details opened from the map. */
 final class WaypointMapCard {
@@ -44,7 +48,7 @@ final class WaypointMapCard {
   bubble.setGravity(Gravity.CENTER_VERTICAL);
   bubble.setBackground(WorkspaceUi.panel(owner,PANEL,PANEL,4));
   bubble.setPadding(dp(9),dp(7),dp(11),dp(7));
-  Drawable pin=icon("center_new_mark",20);
+  Drawable pin=icon("center_pin",20);
   TextView glyph=text("",14,Typeface.NORMAL);
   glyph.setCompoundDrawables(pin,null,null,null);
   bubble.addView(glyph,new LinearLayout.LayoutParams(dp(26),-2));
@@ -115,7 +119,7 @@ final class WaypointMapCard {
   header.setGravity(Gravity.CENTER_VERTICAL);
   header.setPadding(dp(14),dp(10),dp(8),dp(10));
   TextView pin=text("",16,Typeface.NORMAL);
-  pin.setCompoundDrawables(icon("center_new_mark",24),null,null,null);
+  pin.setCompoundDrawables(icon("center_pin",24),null,null,null);
   header.addView(pin,new LinearLayout.LayoutParams(dp(40),-2));
   LinearLayout names=column();
   names.addView(text("Локальные метки",14,Typeface.ITALIC));
@@ -152,6 +156,8 @@ final class WaypointMapCard {
   if(CoordinateSettings.prefs(owner).getBoolean("show_secondary",true))
    addValue(details,"",CoordinateSettings.display(owner,point[1],point[0],CoordinateSettings.secondary(owner)));
   if(!elevation().isEmpty())addValue(details,"Высота",elevation());
+  String date=creationDate();
+  if(!date.isEmpty())addValue(details,"Дата",date);
   body.addView(details,new LinearLayout.LayoutParams(-1,-2));
   section(body,"ПУТЕВАЯ ТОЧКА");
   for(WorkspaceUi.Item action:pointActions)addAction(body,card,action);
@@ -175,20 +181,13 @@ final class WaypointMapCard {
  }
 
  private View mapPreview(){
-  return new View(owner){
+  View preview=new View(owner){
    @Override protected void onDraw(Canvas canvas){
-    if(map.getWidth()==0||map.getHeight()==0||getHeight()==0)return;
-    float[] anchor=map.featureAnchor(point);
-    float width=Math.min(getWidth(),map.getWidth()),height=Math.min(getHeight(),map.getHeight());
-    float left=Math.max(0,Math.min(map.getWidth()-width,anchor[0]-width/2));
-    float top=Math.max(0,Math.min(map.getHeight()-height,anchor[1]-height/2));
-    int saved=canvas.save();
-    canvas.scale(getWidth()/width,getHeight()/height);
-    canvas.translate(-left,-top);
-    map.snapshotScreen(canvas,map,true,false);
-    canvas.restoreToCount(saved);
+    map.drawWaypointPreview(canvas,point,getWidth(),getHeight());
    }
   };
+  preview.setContentDescription("Предпросмотр карты");
+  return preview;
  }
 
  private void addAction(LinearLayout body,Dialog dialog,WorkspaceUi.Item item){
@@ -220,6 +219,19 @@ final class WaypointMapCard {
  private String elevation(){
   if(point.length<3||Double.isNaN(point[2])||Double.isInfinite(point[2]))return "";
   return (point[2]>0?"+":"")+DisplayUnits.elevation(point[2],DisplayUnits.distanceMode(owner));
+ }
+
+ private String creationDate(){
+  if(feature.element==null)return "";
+  String saved=ObjectExchange.data(feature.element).get("createdAt");
+  if(saved==null)return "";
+  saved=saved.trim();
+  Date date=KmlTimeFilter.instant(saved);
+  if(date==null)return "";
+  String suffix=saved.substring(saved.length()-6);
+  SimpleDateFormat format=new SimpleDateFormat("dd.MM.yyyy HH:mm:ss",Locale.ROOT);
+  format.setTimeZone(TimeZone.getTimeZone(suffix.matches("[+-][0-9]{2}:[0-9]{2}")?"GMT"+suffix:"UTC"));
+  return format.format(date);
  }
 
  private Drawable icon(String name,int size){
