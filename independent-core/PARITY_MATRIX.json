@@ -1567,7 +1567,20 @@
             "qa_apk_sha256": "be5e46b4c183c631303a480be7f075110358811a24d6f009159571da129aa2a0"
           }
         },
-        "open": "Источник и масштаб предпросмотра, оформление, раскрытие и положение по жесту, быстрые действия, «Ещё», отправка и экспорт одиночной точки."
+        "actions_followup": {
+          "source_sha": "898399f975fe26f31ac44f59723db0688644f53d",
+          "reference_evidence": "035806 00:07.96, 00:08.3 и обработчики exe, exh, djm, far, cfr",
+          "implemented": "Буфер обмена в заголовке местоположения с координатами выбранной точки, быстрый вход в подтверждение удаления, линии разделов и значок закрытия.",
+          "targeted_qa": {
+            "source_sha": "288c27ba28d2fa4ea9afd3d56f549fee754623c9",
+            "ci": "https://github.com/trol1999god-ship-it/WarriorRus1.2/actions/runs/50026032421",
+            "23": {"window_px": "320×640", "maptargetmenu_assertions": 296, "artifact": 17102479284},
+            "35": {"window_px": "900×720", "maptargetmenu_assertions": 296, "artifact": 17100929618},
+            "qa_apk_artifact": 17101753393,
+            "qa_apk_sha256": "6023f3c538423a661c0ec14fc31d160ddd8a098c39958a0a9efd46e1d52996df"
+          }
+        },
+        "open": "Источник и масштаб предпросмотра, раскрытие и положение по жесту, полный состав быстрых действий и вариантов копирования, «Ещё», отправка и экспорт одиночной точки."
       },
       "marks_dock_and_properties": {
         "reference_evidence": "RECORDINGS_040324_040403_035806_AND_VERIFIED_HANDLER_TRACE",
