@@ -2028,6 +2028,10 @@
     iget-object v0, p0, Lorg/rabochaya/projects/KmlProject;->assets:Ljava/util/LinkedHashMap;
 
     invoke-virtual {v0, p1}, Ljava/util/LinkedHashMap;->putAll(Ljava/util/Map;)V
+
+    invoke-static {p0}, Lorg/rabochaya/projects/LineEndKmz;->restore(Lorg/rabochaya/projects/KmlProject;)Lorg/rabochaya/projects/KmlProject;
+
+    move-result-object p0
     :rk_close_archive
     :try_end_0
     .catchall {:try_start_0 .. :try_end_0} :catchall_0
@@ -2743,6 +2747,10 @@
             Ljava/io/IOException;
         }
     .end annotation
+
+    invoke-static {p0}, Lorg/rabochaya/projects/LineEndKmz;->prepare(Lorg/rabochaya/projects/KmlProject;)Lorg/rabochaya/projects/KmlProject;
+
+    move-result-object p0
 
     .line 162
     new-instance v0, Ljava/util/zip/ZipOutputStream;

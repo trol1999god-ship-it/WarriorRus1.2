@@ -2692,10 +2692,7 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
     WaypointStyle chosen=(WaypointStyle)waypointStyle.getTag();
     if(chosen!=WaypointStyle.read(feature.element))changedProperties.put(WaypointStyle.PROPERTY,chosen.code);
    }
-   if(routeStroke!=null){
-    String stroke=routeStroke.change();
-    if(stroke!=null)changedProperties.put(RouteStroke.PROPERTY,stroke);
-   }
+   if(routeStroke!=null)routeStroke.collectChanges(changedProperties);
    WaypointIcons.Selection icon=waypointIcon==null?null:(WaypointIcons.Selection)waypointIcon.getTag();
    final List<double[]> points;
    try{points=coords==null||point&&originalCoordinates.contentEquals(coords.getText())?null:

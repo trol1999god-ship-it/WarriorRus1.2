@@ -11,6 +11,8 @@ public final class LocalMapView extends View {
  private final IdentityHashMap<org.w3c.dom.Element,KmlComponentStyle> componentStyles=new IdentityHashMap<>();
  private final IdentityHashMap<org.w3c.dom.Element,WaypointStyle> waypointStyles=new IdentityHashMap<>();
  private final IdentityHashMap<org.w3c.dom.Element,RouteStroke> routeStrokes=new IdentityHashMap<>();
+ private final IdentityHashMap<org.w3c.dom.Element,LineEnds.Symbol[]> lineEnds=new IdentityHashMap<>();
+ private final Paint lineEndPaint=new Paint(Paint.ANTI_ALIAS_FLAG);
  private final Set<KmlProject.Feature> measurements=Collections.newSetFromMap(new IdentityHashMap<>());
  private final Handler mainHandler = new Handler(Looper.getMainLooper());
  private final IdentityHashMap<org.w3c.dom.Element,SymbolImage> symbolImages=new IdentityHashMap<>();
@@ -143,6 +145,9 @@ public final class LocalMapView extends View {
    if(RouteStroke.appliesTo(feature.shapes)){
     RouteStroke stroke=RouteStroke.read(properties);
     if(stroke!=RouteStroke.SOLID)routeStrokes.put(feature.element,stroke);
+    LineEnds.Symbol start=LineEnds.read(properties,true),end=LineEnds.read(properties,false);
+    if(start!=LineEnds.Symbol.NONE||end!=LineEnds.Symbol.NONE)
+     lineEnds.put(feature.element,new LineEnds.Symbol[]{start,end});
    }
    if(feature.shapes.size()==1&&"Point".equals(feature.shapes.get(0).type)){
     WaypointStyle style=WaypointStyle.read(properties.get(WaypointStyle.PROPERTY));
@@ -574,6 +579,9 @@ public final class LocalMapView extends View {
      else stroke.draw(canvas,path,paint);
     }
    }}
+   LineEnds.Symbol[] symbols=lineEnds.get(f.element);
+   if(symbols!=null&&(style.width==null||style.width>0))
+    drawLineEnds(canvas,f,symbols,centerX,centerY,pixelsPerWorld,width,height,line);
    if(showName&&label!=null){
     labels++;
     int upright=canvas.save();
@@ -606,6 +614,22 @@ public final class LocalMapView extends View {
     paint.setTextAlign(Paint.Align.LEFT);
     canvas.restoreToCount(upright);
    }
+  }
+ }
+
+ private void drawLineEnds(Canvas canvas,KmlProject.Feature feature,LineEnds.Symbol[] symbols,
+                            double centerX,double centerY,double world,int width,int height,int color){
+  List<List<double[]>> parts=new ArrayList<>();
+  for(KmlProject.Geometry shape:feature.shapes)parts.addAll(displayedRings(shape));
+  float size=LineEnds.DIAMETER*getResources().getDisplayMetrics().density*markerScale;
+  for(int index=0;index<symbols.length;index++){
+   if(symbols[index]==LineEnds.Symbol.NONE)continue;
+   LineEnds.Tip tip=LineEnds.at(parts,index==0);
+   if(tip==null)continue;
+   float x=(float)(width/2.0+(MapMath.delta(tip.origin,centerX)+tip.span)*world);
+   float y=(float)(height/2.0+(MapMath.y(tip.coordinates[1])-centerY)*world);
+   if(x<-size||x>width+size||y<-size||y>height+size)continue;
+   symbols[index].draw(canvas,lineEndPaint,x,y,tip.angle,size,color);
   }
  }
 
