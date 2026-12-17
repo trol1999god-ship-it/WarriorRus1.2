@@ -387,6 +387,18 @@ final class MapHud {
      canvas.drawRoundRect(10.8f,10,13.2f,17.8f,1,1,paint);
      paint.setStyle(Paint.Style.STROKE);
      break;
+    case "clipboard":
+     paint.setStyle(Paint.Style.FILL);
+     paint.setColor(0xffa8bac2);
+     canvas.drawRoundRect(4,4,20,23,1.5f,1.5f,paint);
+     paint.setColor(0xffe6edf2);
+     canvas.drawRect(5.5f,6,18.5f,21.5f,paint);
+     paint.setColor(0xffd5aa51);
+     canvas.drawRoundRect(8,2,16,6.5f,1,1,paint);
+     paint.setStyle(Paint.Style.STROKE);
+     paint.setColor(0xff5e8093);
+     for(int y=10;y<=18;y+=4)canvas.drawLine(8,y,16,y,paint);
+     break;
     case "center_open_with":
     case "center_copy":
      paint.setStyle(Paint.Style.FILL);

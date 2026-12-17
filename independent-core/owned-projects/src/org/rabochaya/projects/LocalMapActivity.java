@@ -2472,11 +2472,12 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
      if(marksPanelOpen)showMapMarksPanel();
     }));
   Runnable edit=()->editObject(feature,null);
+  WorkspaceUi.Item delete=WorkspaceUi.Item.withIcon("Удалить","mark_delete",()->confirmMarkDeletion(feature));
   List<WorkspaceUi.Item> edits=Arrays.asList(
     WorkspaceUi.Item.withIcon("Изменить цвет","mark_color",()->changeMarkColor(feature)),
     WorkspaceUi.Item.withIcon("Изменить свойства","mark_edit",edit),
-    WorkspaceUi.Item.withIcon("Удалить","mark_delete",()->confirmMarkDeletion(feature)));
-  Dialog opened=card.sheet(actions,edits,edit);
+    delete);
+  Dialog opened=card.sheet(actions,edits,edit,delete);
   waypointCard=opened;
   opened.setOnDismissListener(dialog->{if(waypointCard==opened)waypointCard=null;});
  }

@@ -3942,14 +3942,34 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
      "the selected waypoint is centered in the preview even when it is off-center on the map");
   }finally{image.recycle();}
   mapEvidence("map-point-card","after","Открыть карточку","expanded point card");
+  clickDescription("Буфер обмена");
+  check(awaitDescription("Формат местоположения"),"waypoint clipboard opens its coordinate choices");
+  mapEvidence("map-point-copy","after","Буфер обмена","clipboard options refer to the selected waypoint");
+  sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK);
+  check(awaitDescription("Буфер обмена"),"Back from clipboard options leaves the waypoint card open");
+  clickDescription("Буфер обмена");
+  clickDescription("Широта · Долгота");
+  ClipboardManager clipboard=(ClipboardManager)getTargetContext().getSystemService(Context.CLIPBOARD_SERVICE);
+  ClipData copied=clipboard.getPrimaryClip();
+  check(copied!=null&&"0.000000,7.200000".contentEquals(copied.getItemAt(0).getText()),
+    "the clipboard contains the waypoint coordinates when the reticle is elsewhere");
+  check(awaitDescription("Буфер обмена"),"copying coordinates returns to the waypoint card");
   sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK);
   check(stableMainMap()==surface&&!visibleText("МЕСТОПОЛОЖЕНИЕ")
     &&Arrays.equals(viewport,(double[])call(surface,"viewport",new Class[]{})),
     "Back from the point card preserves the viewport");
+  mapEvidence("map-point-return","after","Назад","original viewport restored");
+  tapLocal(markerX,markerY);
+  clickDescription(callout);
+  clickDescription("Удалить");
+  waitText("Вы уверены?");
+  mapEvidence("map-point-delete","after","Удалить","quick action requests confirmation before deleting the waypoint");
+  click("Нет");
+  check(stableMainMap()==surface&&Arrays.equals(viewport,(double[])call(surface,"viewport",new Class[]{})),
+    "cancelling quick deletion returns to the same viewport");
   Object saved=call(store,"load",new Class[]{long.class},id);
   check(Arrays.equals((byte[])call(document,"xml",new Class[]{}),(byte[])call(saved,"xml",new Class[]{})),
-    "showing and closing the point card leaves the original project unchanged");
-  mapEvidence("map-point-return","after","Назад","original viewport restored");
+    "opening the card, copying coordinates and cancelling deletion keep the original project unchanged");
  }
  private void viewportAndTerrain()throws Exception{
   activity=null;

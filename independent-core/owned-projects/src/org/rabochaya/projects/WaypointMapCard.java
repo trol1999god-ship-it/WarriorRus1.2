@@ -15,6 +15,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
 import android.view.WindowManager;
+import android.widget.ImageButton;
 import android.widget.LinearLayout;
 import android.widget.PopupWindow;
 import android.widget.ScrollView;
@@ -98,7 +99,7 @@ final class WaypointMapCard {
   return popup;
  }
 
- Dialog sheet(List<WorkspaceUi.Item> pointActions,List<WorkspaceUi.Item> editActions,Runnable edit){
+ Dialog sheet(List<WorkspaceUi.Item> pointActions,List<WorkspaceUi.Item> editActions,Runnable edit,WorkspaceUi.Item delete){
   Dialog card=new Dialog(owner);
   card.requestWindowFeature(Window.FEATURE_NO_TITLE);
   LinearLayout layout=column();
@@ -138,18 +139,18 @@ final class WaypointMapCard {
   LinearLayout shortcuts=new LinearLayout(owner);
   shortcuts.setGravity(Gravity.CENTER);
   for(WorkspaceUi.Item action:pointActions){
-   if(shortcuts.getChildCount()==6)break;
-   android.widget.ImageButton button=new android.widget.ImageButton(owner);
-   button.setContentDescription(action.title);
-   button.setBackgroundColor(Color.TRANSPARENT);
-   button.setPadding(dp(10),dp(10),dp(10),dp(10));
-   button.setImageDrawable(MapHud.controlIcon(owner,action.icon));
-   button.setOnClickListener(v->{if(action.dismissOnAction)card.dismiss();action.action.run();});
-   shortcuts.addView(button,new LinearLayout.LayoutParams(dp(40),dp(43)));
+   shortcuts.addView(shortcut(card,action),new LinearLayout.LayoutParams(dp(40),dp(43)));
   }
+  LinearLayout.LayoutParams dividerSize=new LinearLayout.LayoutParams(dp(1),dp(22));
+  dividerSize.setMargins(dp(4),0,dp(4),0);
+  shortcuts.addView(divider(),dividerSize);
+  shortcuts.addView(shortcut(card,delete),new LinearLayout.LayoutParams(dp(40),dp(43)));
   body.addView(shortcuts,new LinearLayout.LayoutParams(-1,-2));
 
-  section(body,"МЕСТОПОЛОЖЕНИЕ");
+  LinearLayout location=section(body,"МЕСТОПОЛОЖЕНИЕ");
+  WorkspaceUi.Item copy=WorkspaceUi.Item.withIcon("Буфер обмена","clipboard",()->
+    new CenterLocationActions(owner,point[1],point[0],map.viewport()[2]).copyChoices());
+  location.addView(shortcut(copy,copy.action),new LinearLayout.LayoutParams(dp(36),dp(40)));
   LinearLayout details=column();
   details.setPadding(dp(10),dp(5),dp(10),dp(8));
   addValue(details,"Координаты",CoordinateSettings.display(owner,point[1],point[0],CoordinateSettings.primary(owner)));
@@ -165,10 +166,14 @@ final class WaypointMapCard {
   for(WorkspaceUi.Item action:editActions)addAction(body,card,action);
 
   TextView close=text("ЗАКРЫТЬ",13,Typeface.BOLD);
-  close.setGravity(Gravity.CENTER_VERTICAL|Gravity.END);
+  close.setGravity(Gravity.CENTER_VERTICAL);
   close.setPadding(dp(12),0,dp(20),0);
+  close.setCompoundDrawables(icon("close",16),null,null,null);
+  close.setCompoundDrawablePadding(dp(8));
   close.setOnClickListener(v->card.dismiss());
-  layout.addView(close,new LinearLayout.LayoutParams(-1,dp(44)));
+  LinearLayout.LayoutParams closeSize=new LinearLayout.LayoutParams(-2,dp(44));
+  closeSize.gravity=Gravity.END;
+  layout.addView(close,closeSize);
   card.setContentView(layout);
   Window window=card.getWindow();
   window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
@@ -200,10 +205,37 @@ final class WaypointMapCard {
   body.addView(row,new LinearLayout.LayoutParams(-1,dp(48)));
  }
 
- private void section(LinearLayout body,String title){
+ private ImageButton shortcut(Dialog card,WorkspaceUi.Item action){
+  return shortcut(action,()->{if(action.dismissOnAction)card.dismiss();action.action.run();});
+ }
+
+ private ImageButton shortcut(WorkspaceUi.Item action,Runnable onClick){
+  ImageButton button=new ImageButton(owner);
+  button.setContentDescription(action.title);
+  button.setBackgroundColor(Color.TRANSPARENT);
+  button.setPadding(dp(10),dp(10),dp(10),dp(10));
+  button.setImageDrawable(MapHud.controlIcon(owner,action.icon));
+  button.setOnClickListener(v->onClick.run());
+  return button;
+ }
+
+ private LinearLayout section(LinearLayout body,String title){
+  LinearLayout row=new LinearLayout(owner);
+  row.setGravity(Gravity.CENTER_VERTICAL);
+  row.setPadding(dp(8),dp(8),dp(8),dp(4));
   TextView label=text(title,12,Typeface.NORMAL);
-  label.setPadding(dp(8),dp(8),dp(8),dp(4));
-  body.addView(label,new LinearLayout.LayoutParams(-1,-2));
+  row.addView(label,new LinearLayout.LayoutParams(-2,-2));
+  LinearLayout.LayoutParams line=new LinearLayout.LayoutParams(0,dp(1),1);
+  line.leftMargin=dp(8);
+  row.addView(divider(),line);
+  body.addView(row,new LinearLayout.LayoutParams(-1,-2));
+  return row;
+ }
+
+ private View divider(){
+  View line=new View(owner);
+  line.setBackgroundColor(0x33b8bfaa);
+  return line;
  }
 
  private void addValue(LinearLayout body,String heading,String value){
