@@ -1,0 +1,247 @@
+package org.rabochaya.projects;
+
+import android.app.Activity;
+import android.app.Dialog;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.Typeface;
+import android.graphics.drawable.ColorDrawable;
+import android.graphics.drawable.Drawable;
+import android.text.TextUtils;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.Window;
+import android.view.WindowManager;
+import android.widget.LinearLayout;
+import android.widget.PopupWindow;
+import android.widget.ScrollView;
+import android.widget.TextView;
+import java.util.List;
+
+/** Point callout and scrollable details opened from the map. */
+final class WaypointMapCard {
+ private static final int PANEL=0xff232e1e, INK=0xffedf1e8;
+ private final Activity owner;
+ private final LocalMapView map;
+ private final KmlProject.Feature feature;
+ private final double[] point;
+
+ WaypointMapCard(Activity owner,LocalMapView map,KmlProject.Feature feature,double[] point){
+  this.owner=owner;
+  this.map=map;
+  this.feature=feature;
+  this.point=point;
+ }
+
+ PopupWindow callout(Runnable open){
+  float[] anchor=map.featureAnchor(point);
+  int margin=dp(4);
+  LinearLayout column=column();
+  LinearLayout bubble=new LinearLayout(owner);
+  bubble.setGravity(Gravity.CENTER_VERTICAL);
+  bubble.setBackground(WorkspaceUi.panel(owner,PANEL,PANEL,4));
+  bubble.setPadding(dp(9),dp(7),dp(11),dp(7));
+  Drawable pin=icon("center_new_mark",20);
+  TextView glyph=text("",14,Typeface.NORMAL);
+  glyph.setCompoundDrawables(pin,null,null,null);
+  bubble.addView(glyph,new LinearLayout.LayoutParams(dp(26),-2));
+  LinearLayout labels=column();
+  TextView title=text(feature.name,16,Typeface.NORMAL);
+  title.setSingleLine(true);
+  title.setEllipsize(TextUtils.TruncateAt.END);
+  labels.addView(title);
+  String elevation=elevation();
+  if(!elevation.isEmpty())labels.addView(text(elevation,11,Typeface.ITALIC));
+  bubble.addView(labels,new LinearLayout.LayoutParams(-2,-2));
+  bubble.setContentDescription("Открыть карточку · "+feature.name);
+  bubble.setMinimumWidth(dp(86));
+  bubble.setMinimumHeight(dp(48));
+  int limit=Math.max(1,Math.min(dp(232),map.getWidth()-2*margin));
+  bubble.measure(View.MeasureSpec.makeMeasureSpec(limit,View.MeasureSpec.AT_MOST),
+    View.MeasureSpec.makeMeasureSpec(0,View.MeasureSpec.UNSPECIFIED));
+  int width=bubble.getMeasuredWidth(),height=bubble.getMeasuredHeight(),tailHeight=dp(13);
+  int left=Math.max(margin,Math.min(map.getWidth()-width-margin,Math.round(anchor[0]-width/2f)));
+  boolean above=anchor[1]>=height+tailHeight+dp(8);
+  int top=Math.round(above?anchor[1]-height-tailHeight-dp(5):anchor[1]+dp(5));
+  float tip=anchor[0]-left;
+  View tail=new View(owner){
+   final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
+   final Path triangle=new Path();
+   @Override protected void onDraw(Canvas canvas){
+    float base=Math.max(dp(8),Math.min(getWidth()-dp(8),tip));
+    float tipX=Math.max(0,Math.min(getWidth(),tip));
+    float broad=above?0:getHeight();
+    triangle.rewind();
+    triangle.moveTo(base-dp(8),broad);
+    triangle.lineTo(base+dp(8),broad);
+    triangle.lineTo(tipX,above?getHeight():0);
+    triangle.close();
+    paint.setColor(PANEL);
+    canvas.drawPath(triangle,paint);
+   }
+  };
+  if(!above)column.addView(tail,new LinearLayout.LayoutParams(-1,tailHeight));
+  column.addView(bubble,new LinearLayout.LayoutParams(-1,height));
+  if(above)column.addView(tail,new LinearLayout.LayoutParams(-1,tailHeight));
+  PopupWindow popup=new PopupWindow(column,width,height+tailHeight,true);
+  popup.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+  popup.setOutsideTouchable(true);
+  bubble.setOnClickListener(v->{popup.dismiss();open.run();});
+  popup.showAsDropDown(map,left,top-map.getHeight(),Gravity.LEFT);
+  return popup;
+ }
+
+ Dialog sheet(List<WorkspaceUi.Item> pointActions,List<WorkspaceUi.Item> editActions,Runnable edit){
+  Dialog card=new Dialog(owner);
+  card.requestWindowFeature(Window.FEATURE_NO_TITLE);
+  LinearLayout layout=column();
+  layout.setBackgroundColor(PANEL);
+  ScrollView scroll=new ScrollView(owner);
+  LinearLayout body=column();
+  scroll.addView(body,new ScrollView.LayoutParams(-1,-2));
+  layout.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+
+  View grip=new View(owner);
+  grip.setBackground(WorkspaceUi.panel(owner,0xffd8dbd4,0xffd8dbd4,4));
+  LinearLayout.LayoutParams gripSize=new LinearLayout.LayoutParams(dp(28),dp(5));
+  gripSize.gravity=Gravity.CENTER_HORIZONTAL;
+  gripSize.topMargin=dp(10);
+  body.addView(grip,gripSize);
+
+  LinearLayout header=new LinearLayout(owner);
+  header.setGravity(Gravity.CENTER_VERTICAL);
+  header.setPadding(dp(14),dp(10),dp(8),dp(10));
+  TextView pin=text("",16,Typeface.NORMAL);
+  pin.setCompoundDrawables(icon("center_new_mark",24),null,null,null);
+  header.addView(pin,new LinearLayout.LayoutParams(dp(40),-2));
+  LinearLayout names=column();
+  names.addView(text("Локальные метки",14,Typeface.ITALIC));
+  names.addView(text(feature.name,20,Typeface.BOLD_ITALIC));
+  header.addView(names,new LinearLayout.LayoutParams(0,-2,1));
+  TextView editButton=text("",16,Typeface.NORMAL);
+  editButton.setContentDescription("Изменить свойства");
+  editButton.setGravity(Gravity.CENTER);
+  editButton.setPadding(dp(12),0,0,0);
+  editButton.setCompoundDrawables(icon("mark_edit",20),null,null,null);
+  editButton.setOnClickListener(view->{card.dismiss();edit.run();});
+  header.addView(editButton,new LinearLayout.LayoutParams(dp(44),dp(44)));
+  body.addView(header,new LinearLayout.LayoutParams(-1,-2));
+  body.addView(mapPreview(),new LinearLayout.LayoutParams(-1,dp(112)));
+
+  LinearLayout shortcuts=new LinearLayout(owner);
+  shortcuts.setGravity(Gravity.CENTER);
+  for(WorkspaceUi.Item action:pointActions){
+   if(shortcuts.getChildCount()==6)break;
+   android.widget.ImageButton button=new android.widget.ImageButton(owner);
+   button.setContentDescription(action.title);
+   button.setBackgroundColor(Color.TRANSPARENT);
+   button.setPadding(dp(10),dp(10),dp(10),dp(10));
+   button.setImageDrawable(MapHud.controlIcon(owner,action.icon));
+   button.setOnClickListener(v->{if(action.dismissOnAction)card.dismiss();action.action.run();});
+   shortcuts.addView(button,new LinearLayout.LayoutParams(dp(40),dp(43)));
+  }
+  body.addView(shortcuts,new LinearLayout.LayoutParams(-1,-2));
+
+  section(body,"МЕСТОПОЛОЖЕНИЕ");
+  LinearLayout details=column();
+  details.setPadding(dp(10),dp(5),dp(10),dp(8));
+  addValue(details,"Координаты",CoordinateSettings.display(owner,point[1],point[0],CoordinateSettings.primary(owner)));
+  if(CoordinateSettings.prefs(owner).getBoolean("show_secondary",true))
+   addValue(details,"",CoordinateSettings.display(owner,point[1],point[0],CoordinateSettings.secondary(owner)));
+  if(!elevation().isEmpty())addValue(details,"Высота",elevation());
+  body.addView(details,new LinearLayout.LayoutParams(-1,-2));
+  section(body,"ПУТЕВАЯ ТОЧКА");
+  for(WorkspaceUi.Item action:pointActions)addAction(body,card,action);
+  section(body,"ИЗМЕНИТЬ");
+  for(WorkspaceUi.Item action:editActions)addAction(body,card,action);
+
+  TextView close=text("ЗАКРЫТЬ",13,Typeface.BOLD);
+  close.setGravity(Gravity.CENTER_VERTICAL|Gravity.END);
+  close.setPadding(dp(12),0,dp(20),0);
+  close.setOnClickListener(v->card.dismiss());
+  layout.addView(close,new LinearLayout.LayoutParams(-1,dp(44)));
+  card.setContentView(layout);
+  Window window=card.getWindow();
+  window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+  window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+  window.setDimAmount(.35f);
+  window.setGravity(Gravity.BOTTOM);
+  card.show();
+  window.setLayout(ViewGroup.LayoutParams.MATCH_PARENT,Math.max(dp(100),map.getHeight()-dp(16)));
+  return card;
+ }
+
+ private View mapPreview(){
+  return new View(owner){
+   @Override protected void onDraw(Canvas canvas){
+    if(map.getWidth()==0||map.getHeight()==0||getHeight()==0)return;
+    float[] anchor=map.featureAnchor(point);
+    float width=Math.min(getWidth(),map.getWidth()),height=Math.min(getHeight(),map.getHeight());
+    float left=Math.max(0,Math.min(map.getWidth()-width,anchor[0]-width/2));
+    float top=Math.max(0,Math.min(map.getHeight()-height,anchor[1]-height/2));
+    int saved=canvas.save();
+    canvas.scale(getWidth()/width,getHeight()/height);
+    canvas.translate(-left,-top);
+    map.snapshotScreen(canvas,map,true,false);
+    canvas.restoreToCount(saved);
+   }
+  };
+ }
+
+ private void addAction(LinearLayout body,Dialog dialog,WorkspaceUi.Item item){
+  TextView row=text(item.title,16,Typeface.NORMAL);
+  row.setGravity(Gravity.CENTER_VERTICAL);
+  row.setPadding(dp(18),0,dp(14),0);
+  row.setCompoundDrawables(icon(item.icon,20),null,null,null);
+  row.setCompoundDrawablePadding(dp(13));
+  row.setOnClickListener(v->{if(item.dismissOnAction)dialog.dismiss();item.action.run();});
+  body.addView(row,new LinearLayout.LayoutParams(-1,dp(48)));
+ }
+
+ private void section(LinearLayout body,String title){
+  TextView label=text(title,12,Typeface.NORMAL);
+  label.setPadding(dp(8),dp(8),dp(8),dp(4));
+  body.addView(label,new LinearLayout.LayoutParams(-1,-2));
+ }
+
+ private void addValue(LinearLayout body,String heading,String value){
+  LinearLayout row=new LinearLayout(owner);
+  TextView label=text(heading,12,Typeface.ITALIC);
+  label.setGravity(Gravity.RIGHT);
+  label.setPadding(0,0,dp(8),0);
+  row.addView(label,new LinearLayout.LayoutParams(dp(84),-2));
+  row.addView(text(value,13,Typeface.BOLD),new LinearLayout.LayoutParams(0,-2,1));
+  body.addView(row,new LinearLayout.LayoutParams(-1,-2));
+ }
+
+ private String elevation(){
+  if(point.length<3||Double.isNaN(point[2])||Double.isInfinite(point[2]))return "";
+  return (point[2]>0?"+":"")+DisplayUnits.elevation(point[2],DisplayUnits.distanceMode(owner));
+ }
+
+ private Drawable icon(String name,int size){
+  Drawable drawable=MapHud.controlIcon(owner,name);
+  drawable.setBounds(0,0,dp(size),dp(size));
+  return drawable;
+ }
+
+ private TextView text(String value,int size,int style){
+  TextView view=new TextView(owner);
+  view.setText(value);
+  view.setTextColor(INK);
+  view.setTextSize(size);
+  view.setTypeface(WorkspaceUi.font(owner),style);
+  return view;
+ }
+
+ private LinearLayout column(){
+  LinearLayout column=new LinearLayout(owner);
+  column.setOrientation(LinearLayout.VERTICAL);
+  return column;
+ }
+
+ private int dp(int value){return WorkspaceUi.dp(owner,value);}
+}

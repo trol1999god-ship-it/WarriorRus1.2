@@ -30,6 +30,7 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
  private boolean busy,refreshOnResume,refreshMapOnResume;private volatile boolean disposed;private final ExecutorService worker=Executors.newSingleThreadExecutor();private long lastError;private LinearLayout drawingRow;private String pendingDrawType;private ArrayList<double[]> pendingDrawPoints;
  private Bundle pendingEdit;
  private EditForm activeEdit;
+ private Dialog waypointCard;
  private CenterLineDraft centerLine;
  private TerrainHeights terrainHeights;
  private Bundle pendingCenterLine;
@@ -97,6 +98,7 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
  private void message(String s){root.removeAllViews();root.addView(label(s,17));}
  private void load(){busy=true;message("Открытие локальной карты…");worker.execute(()->{ProjectStore store=new ProjectStore(this);try{final KmlProject snapshot=store.load(projectId);final List<KmlProject.Feature> f=snapshot.features(true);final KmlSymbolAssets icons=new KmlSymbolAssets(snapshot.root().getOwnerDocument(),snapshot.entry,snapshot.assets);runOnUiThread(()->{if(!disposed){features=f;symbolAssets=icons;busy=false;ProjectSession.remember(this,projectId);show(true);restoreEditForm();}});}catch(final Exception e){runOnUiThread(()->{if(!disposed){busy=false;message("Не удалось открыть проект: "+e.getMessage());LinearLayout row=new LinearLayout(this);root.addView(row);button(row,"К списку",()->finish());}});}finally{store.close();}});}
  private void show(boolean restore){
+  if(waypointCard!=null)waypointCard.dismiss();
   if(centerLine!=null){pendingCenterLine=centerLine.state();centerLine=null;}
   if(disposed)return;if(map!=null){saveView();map.close();map=null;}closeDem();try{File terrain=DemActivity.file(this,projectId);if(terrain.isFile()&&DemActivity.usesHeights(this,projectId))dem=HgtRaster.owned(terrain,projectId);}catch(IOException e){error("DEM недоступен: "+e.getMessage());}root.removeAllViews();root.setOrientation(LinearLayout.VERTICAL);layersPanel=null;marksPanel=null;
   boolean onlineMode=OnlineMapSettings.active(this,projectId);TileSource source=onlineMode?OnlineMapSettings.source(this):null;
@@ -1786,7 +1788,7 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
  public void settled(double x,double y,double zoom){String key="view_"+projectId+"_";getPreferences(0).edit().putString(key+"x",Double.toString(x)).putString(key+"y",Double.toString(y)).putFloat(key+"z",(float)zoom).putFloat(key+"bearing",map==null?0:map.manualBearing()).putFloat(key+"pitch",map==null?0:map.manualPitch()).commit();}
  protected void onResume(){super.onResume();mapForeground=true;syncCompass();if(refreshOnResume&&!busy){refreshOnResume=false;refreshMapOnResume=false;load();}else if(refreshMapOnResume&&!busy){refreshMapOnResume=false;show(true);}if(map!=null){map.suspend(false);refreshElevationReadout();}}
  protected void onPause(){if(barometer!=null){barometer.dismiss();barometer=null;}mapForeground=false;terrainHeights.pause();mapCompass.stop();if(popup!=null)popup.dismiss();saveView();if(map!=null)map.suspend(true);super.onPause();}
- protected void onDestroy(){disposed=true;terrainHeights.close();if(activeEdit!=null)activeEdit.dialog.dismiss();closeDem();if(map!=null)map.close();worker.shutdown();super.onDestroy();}
+ protected void onDestroy(){disposed=true;terrainHeights.close();if(waypointCard!=null)waypointCard.dismiss();if(activeEdit!=null)activeEdit.dialog.dismiss();closeDem();if(map!=null)map.close();worker.shutdown();super.onDestroy();}
  private void chooseMap(){if(map!=null&&map.drawingType()!=null){error("Завершите или отмените рисунок");return;}AlertDialog chooser=new AlertDialog.Builder(this).setTitle("Подложка карты").setItems(new String[]{"Онлайн-карта и кеш","Открыть MBTiles","Показать сохранённый MBTiles","Убрать MBTiles","Импорт GeoTIFF","Импорт Ozi (.map + изображение)","Создать рельеф из DEM"},(d,w)->{if(w==0)onlineSettings();else if(w==1)pick();else if(w==2){OnlineMapSettings.use(this,projectId,false);show(true);}else if(w==3)removeMap();else if(w==4)pickTiff();else if(w==5)pickOzi();else confirmHillshade();}).setNegativeButton("Отмена",null).create();chooser.setOnShowListener(dlg->compositionFont(chooser.getWindow().getDecorView()));chooser.show();}
  private void saveMapArea(){
   if(!canLeave())return;
@@ -2437,6 +2439,46 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
  private static String trackDuration(long millis){
   long seconds=millis/1000;
   return String.format(Locale.US,"%d:%02d:%02d",seconds/3600,seconds/60%60,seconds%60);
+ }
+ @Override public void pickedOnMap(KmlProject.Feature feature){
+  if(busy||mapOnly||map==null)return;
+  double[] point=singleMarkPoint(feature);
+  if(point==null){picked(feature);return;}
+  LocalMapView anchor=map;
+  WaypointMapCard card=new WaypointMapCard(this,anchor,feature,point);
+  if(popup!=null)popup.dismiss();
+  popup=card.callout(()->{
+   if(busy||map!=anchor||!visibleMapFeatures().contains(feature))return;
+   showWaypointCard(card,feature,point);
+  });
+ }
+ private void showWaypointCard(WaypointMapCard card,KmlProject.Feature feature,double[] point){
+  String id=markId(feature);
+  boolean isTarget=localTarget!=null&&point[0]==localTarget[0]&&point[1]==localTarget[1];
+  List<WorkspaceUi.Item> actions=Arrays.asList(
+    WorkspaceUi.Item.withIcon("Центрировать","mark_center",()->{if(canMoveMap())map.focus(feature);}),
+    WorkspaceUi.Item.withIcon(isTarget?"Убрать цель":"Задать цель",isTarget?"close":"center_target",
+      ()->{if(isTarget)clearTarget();else setTarget(point[1],point[0]);}),
+    WorkspaceUi.Item.withIcon("Детали","layer_details",()->picked(feature)),
+    WorkspaceUi.Item.withIcon("Убрать","close",()->{
+     marksPresentation.removed.add(id);
+     marksPresentation.hidden.remove(id);
+     map.showFeatures(visibleMapFeatures());
+     if(marksPanelOpen)showMapMarksPanel();
+    }),
+    WorkspaceUi.Item.withIcon("Скрыть","eye_off",()->{
+     marksPresentation.hidden.add(id);
+     map.showFeatures(visibleMapFeatures());
+     if(marksPanelOpen)showMapMarksPanel();
+    }));
+  Runnable edit=()->editObject(feature,null);
+  List<WorkspaceUi.Item> edits=Arrays.asList(
+    WorkspaceUi.Item.withIcon("Изменить цвет","mark_color",()->changeMarkColor(feature)),
+    WorkspaceUi.Item.withIcon("Изменить свойства","mark_edit",edit),
+    WorkspaceUi.Item.withIcon("Удалить","mark_delete",()->confirmMarkDeletion(feature)));
+  Dialog opened=card.sheet(actions,edits,edit);
+  waypointCard=opened;
+  opened.setOnDismissListener(dialog->{if(waypointCard==opened)waypointCard=null;});
  }
  public void picked(KmlProject.Feature feature){
   if(busy)return;

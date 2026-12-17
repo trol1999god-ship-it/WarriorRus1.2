@@ -172,8 +172,8 @@ public final class WorkspaceUi {
   final Runnable action;
   final Boolean checked;
   private final Kind kind;
-  private final String icon;
-  private final boolean dismissOnAction;
+  final String icon;
+  final boolean dismissOnAction;
   private Item[] shortcuts;
   public Item(String title,Runnable action){this(title,action,null,Kind.ACTION,null);}
   private Item(String title,Runnable action,Boolean checked,Kind kind,String icon){

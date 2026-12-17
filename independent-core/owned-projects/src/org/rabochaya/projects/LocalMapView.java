@@ -2,7 +2,7 @@ package org.rabochaya.projects;
 import android.content.*;import android.graphics.*;import android.os.Handler;import android.os.Looper;import android.util.LruCache;import android.view.*;import java.io.*;import java.util.*;import java.util.concurrent.*;
 /** Independent raster map + KML geometry, sharing one Web Mercator viewport. */
 public final class LocalMapView extends View {
- public interface Listener {void center(double lat,double lon,double zoom);void picked(KmlProject.Feature feature);void error(String message);default void tileError(String message){error(message);}default void tileCoverage(int ready,int stored,int loading,int missing){}void settled(double x,double y,double zoom);void draftChanged(int count);void longPressed(double lat,double lon);default void centerTapped(){} }
+ public interface Listener {void center(double lat,double lon,double zoom);void picked(KmlProject.Feature feature);default void pickedOnMap(KmlProject.Feature feature){picked(feature);}void error(String message);default void tileError(String message){error(message);}default void tileCoverage(int ready,int stored,int loading,int missing){}void settled(double x,double y,double zoom);void draftChanged(int count);void longPressed(double lat,double lon);default void centerTapped(){} }
  static final float CENTER_MARKER_RADIUS_DP=4f;
  static final float CENTER_TOUCH_RADIUS_DP=24f;
  private double[] localTarget;
@@ -200,6 +200,12 @@ public final class LocalMapView extends View {
  private void settle(){listener.settled(cx,cy,zoom);}
  private void changed(){listener.center(MapMath.lat(cy),MapMath.lon(cx),zoom);invalidate();}
  private float[] point(double[] c){return new float[]{(float)(getWidth()/2.0+MapMath.delta(MapMath.x(c[0]),cx)*world()),(float)(getHeight()/2.0+(MapMath.y(c[1])-cy)*world())};}
+ float[] featureAnchor(double[] coordinates){
+  syncProjection();
+  float[] projected=point(coordinates);
+  projection.mapPoints(projected);
+  return projected;
+ }
  public String drawingType(){return draftType;}
  public List<double[]> drawingPoints(){ArrayList<double[]> result=new ArrayList<>();if(draft!=null)for(double[] p:draft)result.add(p.clone());return result;}
  public void beginDrawing(String type){if(!"LineString".equals(type)&&!"Polygon".equals(type))throw new IllegalArgumentException("drawing type");draftType=type;draft=new ArrayList<>();listener.draftChanged(0);invalidate();}
@@ -1244,17 +1250,20 @@ public final class LocalMapView extends View {
    listener.centerTapped();
    return;
   }
+  syncProjection();
+  float[] unprojected={x,y};
+  inverseProjection.mapPoints(unprojected);
   double radius=32*density,best=radius;
   int bestPriority=-1;
   KmlProject.Feature picked=null;
   for(KmlProject.Feature feature:features)for(KmlProject.Geometry geometry:feature.shapes){
-   double distance=MapHitTest.distance(geometry.type,displayedRings(geometry),cx,cy,world(),getWidth(),getHeight(),x,y);
+   double distance=MapHitTest.distance(geometry.type,displayedRings(geometry),cx,cy,world(),getWidth(),getHeight(),unprojected[0],unprojected[1]);
    int priority="Point".equals(geometry.type)?2:("LineString".equals(geometry.type)?1:0);
    if(distance<=radius&&(priority>bestPriority||(priority==bestPriority&&distance<=best))){
     best=distance;bestPriority=priority;picked=feature;
    }
   }
-  if(picked!=null)listener.picked(picked);
+  if(picked!=null)listener.pickedOnMap(picked);
  }
 
  private boolean handleMapTouch(MotionEvent event){

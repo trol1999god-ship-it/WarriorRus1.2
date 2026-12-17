@@ -66,7 +66,12 @@ public final class MapAndroidChecks extends Instrumentation {
   final Object view=map();final Bitmap[] scene=new Bitmap[1];runOnMainSync(new Runnable(){public void run(){android.view.View w=(android.view.View)view;scene[0]=Bitmap.createBitmap(w.getWidth(),w.getHeight(),Bitmap.Config.ARGB_8888);w.draw(new Canvas(scene[0]));}});
   int px=(int)(scene[0].getWidth()/2.0+10.0/360*2048),py=(int)(scene[0].getHeight()/2.0+(0.5-Math.log(Math.tan(Math.PI/4+Math.toRadians(10)/2))/(2*Math.PI)-.5)*2048);
   int color=scene[0].getPixel(px,py);check(Color.red(color)>180&&Color.green(color)>120,"marker aligns with Web Mercator basemap coordinates");scene[0].recycle();
-  at=android.os.SystemClock.uptimeMillis();sendPointerSync(android.view.MotionEvent.obtain(at,at,android.view.MotionEvent.ACTION_DOWN,location[0]+px,location[1]+py,0));sendPointerSync(android.view.MotionEvent.obtain(at,at+100,android.view.MotionEvent.ACTION_UP,location[0]+px,location[1]+py,0));check(waitText("QA_PRIVATE_NOTE")!=null,"map tap opens local point description");click("Закрыть");
+  tapLocal(px,py);
+  clickDescription("Открыть карточку · QA_MAP_POINT");
+  waitText("МЕСТОПОЛОЖЕНИЕ");
+  clickDescription("Детали");
+  check(waitText("QA_PRIVATE_NOTE")!=null,"point card opens the local description");
+  click("Закрыть");
   setViewport((10+180)/360.0,.5,4);Thread.sleep(600);
   SharedPreferences saved=activity.getPreferences(0);check(saved.getFloat("view_"+project+"_z",-1)==4,"viewport committed after interaction before Activity pause");
  }
@@ -3702,6 +3707,7 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
    String[] actual=directElement(directElement(point,"Point"),"coordinates").getTextContent().split(",");
    check(Math.abs(Double.parseDouble(actual[0])-7.2)<1e-8&&Double.parseDouble(actual[1])==0,
       "waypoint is stored at the reticle, with longitude and latitude intact");
+   waypointCardFlow(updatedSurface,store,id,withPoint);
 
    setViewport(.5,.5,14);
    tapLocal(updatedSurface.getWidth()/2f,updatedSurface.getHeight()/2f);
@@ -3885,6 +3891,41 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
   View surface=stableMainMap();
   tapLocal(surface.getWidth()/2f,surface.getHeight()/2f);
   click("Новая метка…");clickCenterCreationCommand(kind);
+ }
+ private void waypointCardFlow(View surface,Object store,long id,Object document)throws Exception{
+  String callout="Открыть карточку · Путевая точка";
+  float offset=72*getTargetContext().getResources().getDisplayMetrics().density;
+  float markerX=surface.getWidth()/2f+offset,markerY=surface.getHeight()/2f;
+  setViewport(.52-offset/(256.0*(1<<14)),.5,14);
+  double[] viewport=(double[])call(surface,"viewport",new Class[]{});
+  tapLocal(markerX,markerY);
+  check(awaitDescription(callout)&&!visibleText("МЕСТОПОЛОЖЕНИЕ"),
+    "first tap selects the point and opens only its callout");
+  int[] origin=new int[2];
+  runOnMainSync(()->surface.getLocationOnScreen(origin));
+  Rect bounds=new Rect();
+  findDescription(getUiAutomation().getRootInActiveWindow(),callout).getBoundsInScreen(bounds);
+  check(bounds.bottom<origin[1]+markerY&&Math.abs(bounds.exactCenterX()-origin[0]-markerX)<2,
+    "the callout is anchored over the selected point");
+  mapEvidence("map-point-callout","after","Путевая точка","first tap shows the anchored callout");
+  sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK);
+  check(stableMainMap()==surface&&findDescription(getUiAutomation().getRootInActiveWindow(),callout)==null,
+    "Back closes the callout on the same map");
+
+  tapLocal(markerX,markerY);
+  clickDescription(callout);
+  waitText("МЕСТОПОЛОЖЕНИЕ");
+  check(awaitDescription("Изменить свойства")&&awaitDescription("Детали"),
+    "the expanded card has location, properties and details actions");
+  mapEvidence("map-point-card","after","Открыть карточку","expanded point card");
+  sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK);
+  check(stableMainMap()==surface&&!visibleText("МЕСТОПОЛОЖЕНИЕ")
+    &&Arrays.equals(viewport,(double[])call(surface,"viewport",new Class[]{})),
+    "Back from the point card preserves the viewport");
+  Object saved=call(store,"load",new Class[]{long.class},id);
+  check(Arrays.equals((byte[])call(document,"xml",new Class[]{}),(byte[])call(saved,"xml",new Class[]{})),
+    "showing and closing the point card leaves the original project unchanged");
+  mapEvidence("map-point-return","after","Назад","original viewport restored");
  }
  private void viewportAndTerrain()throws Exception{
   activity=null;

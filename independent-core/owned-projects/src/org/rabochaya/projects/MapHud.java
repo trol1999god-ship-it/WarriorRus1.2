@@ -239,6 +239,15 @@ final class MapHud {
      paint.setColor(0xffdca45e);
      canvas.drawLine(8,17,17,7,paint);
      break;
+    case "mark_edit":
+     paint.setStyle(Paint.Style.FILL);
+     paint.setColor(0xffe6a655);
+     outline(canvas,4,16,15,4,20,9,9,21,4,16);
+     paint.setColor(0xfff7dfb0);
+     outline(canvas,4,16,9,21,2.5f,22,4,16);
+     paint.setColor(0xff955650);
+     outline(canvas,15,4,18,1,23,6,20,9,15,4);
+     break;
     case "mark_center":
     case "layer_details":
      paint.setStyle(Paint.Style.FILL);
