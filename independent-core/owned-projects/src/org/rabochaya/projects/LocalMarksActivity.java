@@ -34,8 +34,8 @@ public final class LocalMarksActivity extends Activity {
  private TextView location,status,activation,insert;
  private Files rows;
 
- static void open(Activity owner,long project){
-  owner.startActivity(new Intent(owner,LocalMarksActivity.class).putExtra("project",project));
+ static Intent library(Activity owner,long project){
+  return new Intent(owner,LocalMarksActivity.class).putExtra("project",project);
  }
 
  static Intent mapPicker(Activity owner){
@@ -205,7 +205,10 @@ public final class LocalMarksActivity extends Activity {
   menu.command("Создать папку",null,"files",this::createFolder);
   menu.command("Импортировать",null,"center_open_with",()->pickDocument(IMPORT));
   if(clipboard!=null)menu.command("Вставить здесь",null,"clipboard",this::paste);
-  if(project>0)menu.command("Объекты проекта",null,"marks_list",()->ObjectManagerActivity.open(this,project));
+  if(project>0)menu.command("Объекты проекта",null,"marks_list",()->{
+   setResult(RESULT_OK);
+   ObjectManagerActivity.open(this,project);
+  });
   menu.show();
  }
 
