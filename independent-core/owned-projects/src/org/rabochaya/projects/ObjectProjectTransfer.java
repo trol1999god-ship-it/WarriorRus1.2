@@ -16,6 +16,7 @@ final class ObjectProjectTransfer {
  private static final String XML = "http://www.w3.org/XML/1998/namespace";
 
  private final KmlProject source, destination;
+ private final boolean preserveIds;
  private final String sourceDirectory, destinationDirectory;
  private final Map<String, Integer> sourceIds = new HashMap<>();
  private final Map<String, Element> originals = new HashMap<>();
@@ -23,16 +24,24 @@ final class ObjectProjectTransfer {
  private final Map<String, byte[]> files = new LinkedHashMap<>();
  private final Map<String, String> relocated = new HashMap<>();
 
- private ObjectProjectTransfer(KmlProject source, KmlProject destination) throws IOException {
+ private ObjectProjectTransfer(KmlProject source, KmlProject destination, boolean preserveIds) throws IOException {
   this.source = source;
   this.destination = destination;
+  this.preserveIds = preserveIds;
   sourceDirectory = directory(source.entry);
   destinationDirectory = directory(destination.entry);
  }
 
  static void append(KmlProject source, KmlProject destination, List<String> keys,
                     String sourceToken, String targetKey) throws IOException {
-  new ObjectProjectTransfer(source, destination).append(keys, sourceToken, targetKey);
+  new ObjectProjectTransfer(source, destination, false).append(keys, sourceToken, targetKey);
+ }
+
+ static KmlProject extract(KmlProject source, String key, String token) throws IOException {
+  KmlProject output=KmlProject.parse(("<kml xmlns=\""+ObjectExchange.KML+"\"><Document/></kml>")
+    .getBytes(java.nio.charset.StandardCharsets.UTF_8));
+  new ObjectProjectTransfer(source, output, true).append(Collections.singletonList(key), token, "");
+  return output;
  }
 
  private void append(List<String> keys, String token, String targetKey) throws IOException {
@@ -101,7 +110,7 @@ final class ObjectProjectTransfer {
   List<Element> copies = new ArrayList<>();
   for (Element node : originals) {
    Element copy = (Element) target.getOwnerDocument().importNode(node, true);
-   ObjectTree.newIds(copy, sourceIds, used, rewritten, 0);
+   if (!preserveIds) ObjectTree.newIds(copy, sourceIds, used, rewritten, 0);
    copies.add(copy);
   }
   return copies;

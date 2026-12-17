@@ -176,7 +176,7 @@ for mode in a.modes:
     'map-center-shortcuts','map-center-information','map-center-open-with','map-center-fast-waypoint',
     'map-main-entry','map-layer-entry','map-center-point-set-form','map-center-point-set-draft',
     'map-center-point-set-saved','map-target-height','map-point-callout','map-point-card','map-point-return',
-    'map-point-copy','map-point-delete')],
+    'map-point-copy','map-point-delete','waypoint-export-formats','native-file-manager')],
   }
   if mode in actions:
    trace=adb('logcat','-d','-s','RK_MAP_UI:I','*:S',required=False)

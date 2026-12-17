@@ -9,6 +9,7 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.widget.Toast;
+import org.w3c.dom.Element;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.security.MessageDigest;
@@ -22,6 +23,7 @@ public final class FormatExportActivity extends Activity {
  private final ExecutorService worker=Executors.newSingleThreadExecutor();
  private volatile boolean disposed;
  private long projectId;
+ private String pointKey, pointRevision, pointName;
  private String format;
  private byte[] prepared, preparedDigest;
  private ExportWrite writing;
@@ -30,9 +32,25 @@ public final class FormatExportActivity extends Activity {
   activity.startActivity(new Intent(activity,FormatExportActivity.class).putExtra("project",projectId));
  }
 
+ static void openWaypoint(Activity activity,long projectId,KmlProject.Feature feature){
+  Element document=feature.element.getOwnerDocument().getDocumentElement();
+  Element root=KmlProject.child(document,"Document");
+  if(root==null)root=document;
+  for(ObjectTree.Row row:ObjectTree.rows(root))if(row.element==feature.element){
+   activity.startActivity(new Intent(activity,FormatExportActivity.class).putExtra("project",projectId)
+     .putExtra("pointKey",row.key).putExtra("pointRevision",ObjectTree.token(root))
+     .putExtra("pointName",feature.name));
+   return;
+  }
+  Toast.makeText(activity,"Выбранная точка больше не доступна",Toast.LENGTH_SHORT).show();
+ }
+
  @Override protected void onCreate(Bundle state){
   super.onCreate(state);
   projectId=getIntent().getLongExtra("project",-1);
+  pointKey=getIntent().getStringExtra("pointKey");
+  pointRevision=getIntent().getStringExtra("pointRevision");
+  pointName=getIntent().getStringExtra("pointName");
   writing=(ExportWrite)getLastNonConfigurationInstance();
   if(state!=null){
    format=state.getString("format");
@@ -44,10 +62,24 @@ public final class FormatExportActivity extends Activity {
    return;
   }
   if(preparedDigest!=null)return;
+  if(pointKey!=null){
+   if(format!=null)prepare(format);
+   else chooseWaypointFormat();
+   return;
+  }
   if(format!=null){confirm(format);return;}
   new AlertDialog.Builder(this).setTitle("Экспорт объектов")
    .setItems(new String[]{"GPX 1.1","GeoJSON"},(dialog,index)->confirm(index==0?"gpx":"geojson"))
    .setOnCancelListener(dialog->finish()).show();
+ }
+
+ private void chooseWaypointFormat(){
+  AlertDialog picker=WorkspaceUi.recordedSettingsDialog(this,WorkspaceUi.recordedSettingsBuilder(this)
+   .setTitle("Экспортировать как…")
+   .setItems(new String[]{"KML файл.\nТочки","KMZ файл.\nТочки"},(dialog,index)->prepare(index==0?"kml":"kmz"))
+   .setNegativeButton("Отмена",(dialog,button)->finish()).setOnCancelListener(dialog->finish()));
+  WorkspaceUi.showDialog(this,picker);
+  WorkspaceUi.fitRecordedDialogOnWideMap(this,picker);
  }
 
  private void confirm(String choice){
@@ -62,27 +94,48 @@ public final class FormatExportActivity extends Activity {
    .setNegativeButton("Отмена",(dialog,button)->finish()).setOnCancelListener(dialog->finish()).show();
  }
 
- private static byte[] snapshot(Context context,long projectId,String choice)throws IOException{
+ private static byte[] snapshot(Context context,long projectId,String choice,String key,String revision)throws IOException{
   ProjectStore store=new ProjectStore(context);
-  try{return ObjectExchange.write(store.load(projectId),choice);}
+  try{
+   KmlProject project=store.load(projectId);
+   return key==null?ObjectExchange.write(project,choice):WaypointExport.write(project,key,revision,choice);
+  }
   finally{store.close();}
  }
 
  private void prepare(String choice){
+  format=choice;
   worker.execute(()->{
    try{
-    byte[] data=snapshot(this,projectId,choice);
+    byte[] data=snapshot(this,projectId,choice,pointKey,pointRevision);
     runOnUiThread(()->{
      if(disposed)return;
      prepared=data;preparedDigest=digest(data);
      Intent intent=new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
-      .setType(choice.equals("gpx")?"application/gpx+xml":"application/geo+json")
-      .putExtra(Intent.EXTRA_TITLE,"project."+choice).putExtra(Intent.EXTRA_LOCAL_ONLY,true);
+      .setType(mime(choice))
+      .putExtra(Intent.EXTRA_TITLE,exportName(choice)).putExtra(Intent.EXTRA_LOCAL_ONLY,true);
      try{startActivityForResult(intent,SAVE);}
      catch(RuntimeException error){failure(error);}
     });
    }catch(Exception error){runOnUiThread(()->failure(error));}
   });
+ }
+
+ private static String mime(String choice){
+  switch(choice){
+   case "kmz": return "application/vnd.google-earth.kmz";
+   case "kml": return "application/vnd.google-earth.kml+xml";
+   case "gpx": return "application/gpx+xml";
+   default: return "application/geo+json";
+  }
+ }
+
+ private String exportName(String choice){
+  if(pointKey==null)return "project."+choice;
+  String name=pointName==null?"":pointName.replace('/','_').replace('\\','_').replaceAll("\\p{Cntrl}","_").trim();
+  if(name.isEmpty())name="Точка";
+  if(name.codePointCount(0,name.length())>100)name=name.substring(0,name.offsetByCodePoints(0,100));
+  return name+"."+choice;
  }
 
  @Override protected void onActivityResult(int request,int result,Intent intent){
@@ -94,7 +147,7 @@ public final class FormatExportActivity extends Activity {
    failure(new IOException("Выберите локальный файл"));return;
   }
   if(writing!=null)return;
-  writing=new ExportWrite(getApplicationContext(),projectId,format,target,prepared,preparedDigest);
+  writing=new ExportWrite(getApplicationContext(),projectId,format,pointKey,pointRevision,target,prepared,preparedDigest);
   showWriteProgress();
   writing.attach(this);
   worker.execute(writing);
@@ -117,14 +170,14 @@ public final class FormatExportActivity extends Activity {
  private void writeCompleted(Exception error){
   writing=null;
   if(error!=null){failure(error);return;}
-  Toast.makeText(this,"Объекты экспортированы",Toast.LENGTH_SHORT).show();
+  Toast.makeText(this,pointKey==null?"Объекты экспортированы":"Данные успешно сохранены.",Toast.LENGTH_SHORT).show();
   finish();
  }
 
  private static final class ExportWrite implements Runnable {
   private final Context context;
   private final long projectId;
-  private final String format;
+  private final String format, pointKey, pointRevision;
   private final Uri target;
   private final byte[] prepared,digest;
   private final Handler main=new Handler(Looper.getMainLooper());
@@ -132,9 +185,10 @@ public final class FormatExportActivity extends Activity {
   private boolean completed;
   private Exception error;
 
-  ExportWrite(Context context,long projectId,String format,Uri target,byte[] prepared,byte[] digest){
+  ExportWrite(Context context,long projectId,String format,String pointKey,String pointRevision,Uri target,byte[] prepared,byte[] digest){
    this.context=context;this.projectId=projectId;this.format=format;
    this.target=target;this.prepared=prepared;this.digest=digest;
+   this.pointKey=pointKey;this.pointRevision=pointRevision;
   }
 
   void attach(FormatExportActivity activity){
@@ -154,7 +208,7 @@ public final class FormatExportActivity extends Activity {
   @Override public void run(){
    Exception failure=null;
    try{
-    byte[] data=prepared!=null?prepared:snapshot(context,projectId,format);
+    byte[] data=prepared!=null?prepared:snapshot(context,projectId,format,pointKey,pointRevision);
     if(digest==null||!MessageDigest.isEqual(digest,digest(data)))
      throw new IOException("Проект изменился после подготовки экспорта. Откройте экспорт заново.");
     try(OutputStream stream=context.getContentResolver().openOutputStream(target,"wt")){

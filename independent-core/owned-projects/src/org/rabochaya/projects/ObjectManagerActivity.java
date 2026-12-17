@@ -28,6 +28,10 @@ public final class ObjectManagerActivity extends Activity {
  private static final String FAST_SCROLL="manager_fast_scroll";
  private boolean busy,disposed,refreshOnResume;private String initialFolderId;private TextView status,path;private Button actions,up;private ListView list;private Rows adapter;
  public static void open(Activity parent,long project){parent.startActivity(new Intent(parent,ObjectManagerActivity.class).putExtra("project",project));}
+ static void openFileManager(Activity parent,long project){
+  parent.startActivity(new Intent(parent,ObjectManagerActivity.class).putExtra("project",project)
+    .putExtra("fileManager",true));
+ }
  public static void openFolder(Activity parent,long project,String folderId) {
   parent.startActivity(new Intent(parent,ObjectManagerActivity.class).putExtra("project",project)
     .putExtra("initialFolderId",folderId));
@@ -41,7 +45,8 @@ public final class ObjectManagerActivity extends Activity {
   restoreView();if(state!=null){if(state.getLong("viewProject",-1)==project){folder=state.getString("folder","");expected=state.getString("token");pendingSvg=state.getBundle("svg");pendingIconLibrary=state.getBundle("iconLibrary");}pendingEditor=readEditor(state.getBundle("editor"));pendingSelection=state.getBundle("selection");pendingForm=readForm(state.getBundle("form"));pendingMove=readMove(state.getBundle("move"));pendingChooser=readMove(state.getBundle("chooser"));if(state.getBundle("chooser")!=null){chooserFirst=Math.max(0,Math.min(9999,state.getBundle("chooser").getInt("first")));chooserTop=Math.max(-10000,Math.min(10000,state.getBundle("chooser").getInt("top")));chooserListState=state.getBundle("chooser").getParcelable("listState");}pendingConfirmation=readConfirmation(state.getBundle("confirmation"));}
   LinearLayout root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);root.setPadding(12,12,12,12);setContentView(root);watchFont(root);
   LinearLayout header=new LinearLayout(this);header.setOrientation(LinearLayout.VERTICAL);ScrollView headerScroll=new ScrollView(this){protected void onMeasure(int width,int height){int available=View.MeasureSpec.getSize(height);int limit=Math.max(WorkspaceUi.dp(ObjectManagerActivity.this,48),available-WorkspaceUi.dp(ObjectManagerActivity.this,192));super.onMeasure(width,View.MeasureSpec.makeMeasureSpec(limit,View.MeasureSpec.AT_MOST));}};headerScroll.addView(header);root.addView(headerScroll,new LinearLayout.LayoutParams(-1,-2));
-  TextView title=new TextView(this);title.setText("Объекты проекта");title.setTextSize(21);header.addView(title);
+  boolean fileManager=getIntent().getBooleanExtra("fileManager",false);
+  TextView title=new TextView(this);title.setText(fileManager?"Проводник":"Объекты проекта");title.setTextSize(21);header.addView(title);
   path=breadcrumbView(()->openBreadcrumbs(activePane()));header.addView(path);viewInfo=new TextView(this);viewInfo.setMaxLines(2);viewInfo.setEllipsize(android.text.TextUtils.TruncateAt.END);header.addView(viewInfo);selectionInfo=new TextView(this);header.addView(selectionInfo);status=new TextView(this);header.addView(status);
   LinearLayout bar=new LinearLayout(this);root.addView(bar);up=button(bar,"Вверх",()->parent());actions=button(bar,"Действия",()->menu());button(bar,"Закрыть",()->finish());
   searchButton=button(header,"Поиск и фильтры",()->searchOptions());dateButton=button(header,"Даты KML",()->dateOptions());
@@ -49,6 +54,7 @@ public final class ObjectManagerActivity extends Activity {
   header.addView(modeBar,0);
   singleMode=button(modeBar,"1 список",()->setDual(false));
   dualMode=button(modeBar,"2 панели",()->setDual(true));
+  if(fileManager)button(modeBar,"KML/KMZ",()->startActivity(new Intent(this,KmlExplorerActivity.class)));
   LinearLayout panes=new LinearLayout(this);
   root.addView(panes,new LinearLayout.LayoutParams(-1,0,1));
   leftPane=new Pane(panes,false);

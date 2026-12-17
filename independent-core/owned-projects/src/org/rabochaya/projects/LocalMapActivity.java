@@ -1583,8 +1583,11 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
     item("Статус компаса",this::showCompassStatus),item("Курс по компасу",this::selectCompassDisplay),item("Барометр",this::showBarometer),item("Перейти к координатам",()->goToCoordinates()),item("Форматы координат",()->coordinateOptions()),item("DEM / высота центра",()->{if(canLeave())startActivityForResult(new Intent(this,DemActivity.class).putExtra("project",projectId),DEM);}),item("Показать область DEM",()->showDemCoverage()));}
  private void showDemCoverage(){if(!canLeave()||map==null||!canMoveMap())return;try{double[] view;synchronized(LocalRasterStore.class){ProjectStore store=new ProjectStore(this);try{if(!store.exists(projectId))throw new IOException("Проект удалён");}finally{store.close();}try(HgtRaster owned=HgtRaster.owned(DemActivity.file(this,projectId),projectId)){view=owned.mapViewport(map.getWidth(),map.getHeight());}}map.restore(view[0],view[1],view[2]);saveView();}catch(IOException e){error("Область DEM недоступна: "+e.getMessage());}}
  private void filesMenu(){
-  menu("Файловый менеджер",item("Работа в формате файлового менеджера",()->{
-   if(canLeave())startActivity(new Intent(this,KmlExplorerActivity.class));
+  menu("Файловый менеджер",WorkspaceUi.Item.withIcon("Работа в формате файлового менеджера","files",()->{
+   if(canLeave()){
+    refreshOnResume=true;
+    ObjectManagerActivity.openFileManager(this,projectId);
+   }
   }));
  }
  private void manager(boolean all){if(!canLeave())return;refreshOnResume=true;if(!all){ObjectManagerActivity.open(this,projectId);return;}getSharedPreferences("org.rabochaya.projects.ProjectsActivity",0).edit().putLong("project",all?-1:projectId).putString("folder","").commit();startActivity(new Intent().setClassName(this,"org.rabochaya.projects.ProjectsActivity"));}
@@ -2459,6 +2462,8 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
     WorkspaceUi.Item.withIcon("Центрировать","mark_center",()->{if(canMoveMap())map.focus(feature);}),
     WorkspaceUi.Item.withIcon(isTarget?"Убрать цель":"Задать цель",isTarget?"close":"center_target",
       ()->{if(isTarget)clearTarget();else setTarget(point[1],point[0]);}),
+    WorkspaceUi.Item.withIcon("Экспортировать как…","center_open_with",
+      ()->{if(canLeave())FormatExportActivity.openWaypoint(this,projectId,feature);}),
     WorkspaceUi.Item.withIcon("Детали","layer_details",()->picked(feature)),
     WorkspaceUi.Item.withIcon("Убрать","close",()->{
      marksPresentation.removed.add(id);

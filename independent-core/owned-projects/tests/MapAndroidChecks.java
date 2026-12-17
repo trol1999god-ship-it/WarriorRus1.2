@@ -2625,7 +2625,7 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
   Context context=getTargetContext();Object store=storeClass.getConstructor(Context.class).newInstance(context);
   Uri document=LifecycleFixtureProvider.KMZ;
   long project=-1;
-  Activity owner=null,host=null;
+  Activity owner=null,manager=null,host=null;
   try{
    Object fixture=codec.getMethod("parse",byte[].class).invoke(null,(Object)XML.getBytes("UTF-8"));
    project=(Long)call(store,"insert",new Class[]{codec,String.class},fixture,"QA_EXPLORER_MAP");
@@ -2642,9 +2642,10 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
    }
    owner=new MapLayersChecks(this).main(project);
    double[] camera=(double[])call(map(),"viewport",new Class[]{});
+   manager=openNativeFileManager();
    ActivityMonitor child=addMonitor("org.rabochaya.projects.KmlExplorerActivity",null,false);
    try{
-    clickDescription("Файловый менеджер");click("Работа в формате файлового менеджера");
+    click("KML/KMZ");
     host=waitForMonitorWithTimeout(child,15000);
    }finally{removeMonitor(child);}
    check(host!=null,"map opens the in-app explorer activity");
@@ -2655,7 +2656,7 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
    runOnMainSync(()->offline[0]=web.getSettings().getBlockNetworkLoads()
      &&!web.getSettings().getAllowFileAccess());
    check(offline[0],"WebView blocks network and arbitrary file paths");
-   mapEvidence("kml-explorer-open","after","Работа в формате файлового менеджера","supplied page inside the map application");
+   mapEvidence("kml-explorer-open","after","KML/KMZ","supplied page inside the map application");
 
    IntentFilter open=new IntentFilter(Intent.ACTION_OPEN_DOCUMENT);
    open.addCategory(Intent.CATEGORY_OPENABLE);
@@ -2721,14 +2722,16 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
    checkExplorerCreationDates(web,store,project);
    checkExplorerPanes(web,host);
    checkExplorerLdk(web,open,save);
+   sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK);waitText("Проводник");
    sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK);
    activity=owner;
    stableMainMap();
    check(Arrays.equals(camera,(double[])call(map(),"viewport",new Class[]{})),"Back returns to the same map viewport");
   }finally{
-   Activity explorer=host,mapOwner=owner;
+   Activity explorer=host,fileManager=manager,mapOwner=owner;
    runOnMainSync(()->{
     if(explorer!=null&&!explorer.isFinishing())explorer.finish();
+    if(fileManager!=null&&!fileManager.isFinishing())fileManager.finish();
     if(mapOwner!=null&&!mapOwner.isFinishing())mapOwner.finish();
    });
    if(project>0){
@@ -2737,6 +2740,19 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
    }
    call(store,"close",new Class[]{});
   }
+ }
+
+ private Activity openNativeFileManager()throws Exception{
+  ActivityMonitor manager=addMonitor("org.rabochaya.projects.ObjectManagerActivity",null,false);
+  try{
+   clickDescription("Файловый менеджер");
+   click("Работа в формате файлового менеджера");
+   Activity opened=waitForMonitorWithTimeout(manager,15000);
+   check(opened!=null&&"Проводник".contentEquals(waitText("Проводник").getText()),
+     "the map opens the native file manager");
+   waitText("1 список");waitText("2 панели");waitText("KML/KMZ");
+   return opened;
+  }finally{removeMonitor(manager);}
  }
 
  private void checkExplorerCreationDates(android.webkit.WebView web,Object store,long projectId)throws Exception{
@@ -3768,6 +3784,110 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
   }finally{
    if(activity!=null){Activity owner=activity;runOnMainSync(owner::finish);}
    if(id>0){call(store,"remove",new Class[]{long.class},id);staticCall("LocalMapActivity","cleanupDeletedProject",new Class[]{Context.class,long.class},context,id);}
+   call(store,"close",new Class[]{});
+  }
+  waypointExportFlow();
+ }
+
+ private void waypointExportFlow()throws Exception{
+  Context context=getTargetContext();
+  Object store=storeClass.getConstructor(Context.class).newInstance(context);
+  long id=-1;
+  try{
+   String kml="<kml xmlns='http://www.opengis.net/kml/2.2'><Document>"
+     +"<Style id='chosen'><IconStyle><color>ff00ccff</color><Icon><href>icons/point.svg</href></Icon></IconStyle></Style>"
+     +"<Folder><name>QA_EXPORT_FOLDER</name><Placemark><name>QA_EXPORT_POINT</name><description>Выбранная метка</description>"
+     +"<styleUrl>#chosen</styleUrl><ExtendedData><Data name='createdAt'><value>2026-01-02T03:04:05+03:00</value>"
+     +"</Data></ExtendedData><Point><coordinates>7.2,0,148</coordinates></Point></Placemark></Folder>"
+     +"<Placemark><name>QA_OTHER_POINT</name><Point><coordinates>10,0</coordinates></Point></Placemark>"
+     +"<Placemark><name>QA_PLAIN_POINT</name><Point><coordinates>11,0,50</coordinates></Point></Placemark></Document></kml>";
+   Object document=codec.getMethod("parse",byte[].class).invoke(null,(Object)kml.getBytes("UTF-8"));
+   byte[] icon="<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><circle cx='8' cy='8' r='7'/></svg>".getBytes("UTF-8");
+   byte[] attachment="Содержимое вложения".getBytes("UTF-8");
+   Map<String,byte[]> assets=(Map<String,byte[]>)codec.getField("assets").get(document);
+   assets.put("icons/point.svg",icon);
+   Object item=staticCall("MediaLinks","add",new Class[]{codec,Element.class,String.class,String.class,byte[].class},
+     document,centerMarkElement(document,"QA_EXPORT_POINT"),"Заметка.txt","text/plain",attachment);
+   String href=(String)item.getClass().getField("href").get(item);
+   staticCall("MediaLinks","add",new Class[]{codec,Element.class,String.class,String.class,byte[].class},
+     document,centerMarkElement(document,"QA_OTHER_POINT"),"Другой.txt","text/plain",new byte[]{9});
+   id=(Long)call(store,"insert",new Class[]{codec,String.class},document,"QA_WAYPOINT_EXPORT");
+   byte[] original=(byte[])call(call(store,"load",new Class[]{long.class},id),"xml",new Class[]{});
+   Activity owner=new MapLayersChecks(this).main(id);
+   View surface=stableMainMap();
+   float offset=72*context.getResources().getDisplayMetrics().density;
+   setViewport(.52-offset/(256.0*(1<<14)),.5,14);
+   double[] viewport=(double[])call(surface,"viewport",new Class[]{});
+   float x=surface.getWidth()/2f+offset,y=surface.getHeight()/2f;
+   tapLocal(x,y);clickDescription("Открыть карточку · QA_EXPORT_POINT");clickDescription("Экспортировать как…");
+   waitText("KML файл.");waitText("KMZ файл.");
+   mapEvidence("waypoint-export-formats","after","Экспортировать как…","local waypoint export formats");
+   click("Отмена");stableMainMap();
+
+   tapLocal(x,y);clickDescription("Открыть карточку · QA_EXPORT_POINT");clickDescription("Экспортировать как…");
+   click("KML файл.");waitText("Выберите KMZ");click("Закрыть");stableMainMap();
+   Uri target=LifecycleFixtureProvider.KMZ;
+   IntentFilter action=new IntentFilter(Intent.ACTION_CREATE_DOCUMENT);
+   action.addCategory(Intent.CATEGORY_OPENABLE);
+   action.addDataType("application/vnd.google-earth.kmz");
+   ActivityMonitor save=addMonitor(action,new ActivityResult(Activity.RESULT_OK,new Intent().setData(target)),true);
+   try{
+    tapLocal(x,y);clickDescription("Открыть карточку · QA_EXPORT_POINT");clickDescription("Экспортировать как…");
+    click("KMZ файл.");stableMainMap();
+    check(save.getHits()==1,"saving the selected waypoint uses the local KMZ document picker");
+   }finally{removeMonitor(save);}
+   try(InputStream input=context.getContentResolver().openInputStream(target)){
+    Object output=codec.getMethod("read",InputStream.class,boolean.class).invoke(null,input,true);
+    check(((List<?>)call(output,"features",new Class[]{boolean.class},false)).size()==1,
+      "the resulting KMZ contains exactly one point");
+    Element point=centerMarkElement(output,"QA_EXPORT_POINT");
+    check(point.getTextContent().contains("7.2,0,148")&&point.getTextContent().contains("Выбранная метка")
+        &&point.getTextContent().contains("2026-01-02T03:04:05+03:00")&&point.getTextContent().contains("#chosen"),
+      "the KMZ retains the selected position, altitude, description, creation time and style reference");
+    Element exportedRoot=(Element)call(output,"root",new Class[]{});
+    check(exportedRoot.getTextContent().contains("ff00ccff")&&exportedRoot.getTextContent().contains("Заметка.txt"),
+      "the KMZ retains the style and attachment name");
+    Map<?,?> contents=(Map<?,?>)codec.getField("assets").get(output);
+    check(contents.size()==2&&Arrays.equals(icon,(byte[])contents.get("icons/point.svg"))
+      &&Arrays.equals(attachment,(byte[])contents.get(href)),
+      "the archive includes the exact icon and attachment bytes and omits the other point's attachment");
+   }
+   check(Arrays.equals(original,(byte[])call(call(store,"load",new Class[]{long.class},id),"xml",new Class[]{})),
+    "export leaves the source project unchanged");
+   check(Arrays.equals(viewport,(double[])call(map(),"viewport",new Class[]{})),"export returns to the original viewport");
+
+   setViewport((11+180)/360.0-offset/(256.0*(1<<14)),.5,14);
+   Uri plain=LifecycleFixtureProvider.KML;
+   IntentFilter plainAction=new IntentFilter(Intent.ACTION_CREATE_DOCUMENT);
+   plainAction.addCategory(Intent.CATEGORY_OPENABLE);
+   plainAction.addDataType("application/vnd.google-earth.kml+xml");
+   ActivityMonitor savePlain=addMonitor(plainAction,new ActivityResult(Activity.RESULT_OK,new Intent().setData(plain)),true);
+   try{
+    tapLocal(x,y);clickDescription("Открыть карточку · QA_PLAIN_POINT");
+    clickDescription("Экспортировать как…");click("KML файл.");stableMainMap();
+    check(savePlain.getHits()==1,"saving a waypoint without local assets uses the KML document picker");
+   }finally{removeMonitor(savePlain);}
+   try(InputStream input=context.getContentResolver().openInputStream(plain)){
+    Object output=codec.getMethod("read",InputStream.class,boolean.class).invoke(null,input,false);
+    check(((List<?>)call(output,"features",new Class[]{boolean.class},false)).size()==1
+      &&centerMarkElement(output,"QA_PLAIN_POINT").getTextContent().contains("11,0,50"),
+      "plain KML contains only the chosen unadorned waypoint");
+   }
+   setViewport(viewport[0],viewport[1],viewport[2]);
+   Activity manager=openNativeFileManager();
+   mapEvidence("native-file-manager","after","Работа в формате файлового менеджера","native manager with a separate KML/KMZ entry");
+   ActivityMonitor explorer=addMonitor("org.rabochaya.projects.KmlExplorerActivity",null,false);
+   try{
+    click("KML/KMZ");check(waitForMonitorWithTimeout(explorer,15000)!=null,"KML/KMZ opens the separate embedded editor");
+    sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK);waitText("Проводник");
+   }finally{removeMonitor(explorer);}
+   sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK);
+   activity=owner;stableMainMap();
+   check(manager.isFinishing()&&Arrays.equals(viewport,(double[])call(map(),"viewport",new Class[]{})),
+    "Back from the native manager returns to the same map viewport");
+  }finally{
+   if(activity!=null){Activity owner=activity;runOnMainSync(owner::finish);}
+   if(id>0)call(store,"remove",new Class[]{long.class},id);
    call(store,"close",new Class[]{});
   }
  }
