@@ -3949,9 +3949,12 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
   check(awaitDescription("Буфер обмена"),"Back from clipboard options leaves the waypoint card open");
   clickDescription("Буфер обмена");
   clickDescription("Широта · Долгота");
-  ClipboardManager clipboard=(ClipboardManager)getTargetContext().getSystemService(Context.CLIPBOARD_SERVICE);
-  ClipData copied=clipboard.getPrimaryClip();
-  check(copied!=null&&"0.000000,7.200000".contentEquals(copied.getItemAt(0).getText()),
+  ClipData[] copied=new ClipData[1];
+  runOnMainSync(()->{
+   ClipboardManager clipboard=(ClipboardManager)activity.getSystemService(Context.CLIPBOARD_SERVICE);
+   copied[0]=clipboard.getPrimaryClip();
+  });
+  check(copied[0]!=null&&"0.000000,7.200000".contentEquals(copied[0].getItemAt(0).getText()),
     "the clipboard contains the waypoint coordinates when the reticle is elsewhere");
   check(awaitDescription("Буфер обмена"),"copying coordinates returns to the waypoint card");
   sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK);
