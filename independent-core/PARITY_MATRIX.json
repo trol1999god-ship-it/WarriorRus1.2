@@ -1603,14 +1603,14 @@
       "evidence_source": [
         "migration/IMPLEMENTATION_PLAN.md; geometrymap",
         "040241 00:14–00:18",
-        "and, ane, cic, cie, cas, ciw"
+        "and, ane, cic, cie, cas, cil, ciw"
       ],
-      "visual_difference": "Восстановление по записи и ресурсам. Парная сверка при одинаковых данных и окнах открыта.",
-      "functional_difference": "Остальные свойства, оформление карты и штрихи в CDR открыты.",
+      "visual_difference": "Образцы восстановлены по записи и статике. Окна и данные на кадрах различаются. Ширина формы свойств после выбора и быстрые действия в ней отличаются. Парная сверка палитры и отрисовки открыта.",
+      "functional_difference": "Остальные свойства маршрута, включая пункты «Ещё…» из 040241 00:16.4, и штрихи в редактируемом CDR открыты.",
       "priority": "P1",
-      "status": "STATIC_ONLY",
-      "fixing_commit": null,
-      "retest": "Целевая проверка routestroke."
+      "status": "DYNAMIC_VERIFIED",
+      "fixing_commit": "7318dbbfde140e5916225504e1c0924b3a2d4ccb",
+      "retest": "CI №437 — по 42 проверки routestroke на API 23 и 35. Проверены переходы, отмена без изменения KML, сохранение и сброс цвета, чередование цветов в растровом снимке."
     },
     {
       "id": "OBJECTS-01",
