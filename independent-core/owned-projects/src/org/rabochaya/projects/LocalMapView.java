@@ -10,6 +10,7 @@ public final class LocalMapView extends View {
  private final IdentityHashMap<KmlProject.Geometry,List<List<double[]>>> filteredTrackRings=new IdentityHashMap<>();
  private final IdentityHashMap<org.w3c.dom.Element,KmlComponentStyle> componentStyles=new IdentityHashMap<>();
  private final IdentityHashMap<org.w3c.dom.Element,WaypointStyle> waypointStyles=new IdentityHashMap<>();
+ private final IdentityHashMap<org.w3c.dom.Element,RouteStroke> routeStrokes=new IdentityHashMap<>();
  private final Set<KmlProject.Feature> measurements=Collections.newSetFromMap(new IdentityHashMap<>());
  private final Handler mainHandler = new Handler(Looper.getMainLooper());
  private final IdentityHashMap<org.w3c.dom.Element,SymbolImage> symbolImages=new IdentityHashMap<>();
@@ -139,6 +140,10 @@ public final class LocalMapView extends View {
    componentStyles.put(feature.element,resolver.resolve(feature.element));
    Map<String,String> properties=ObjectExchange.data(feature.element);
    if("1".equals(properties.get(CenterMark.MEASUREMENT)))measurements.add(feature);
+   if(RouteStroke.appliesTo(feature.shapes)){
+    RouteStroke stroke=RouteStroke.read(properties);
+    if(stroke!=RouteStroke.SOLID)routeStrokes.put(feature.element,stroke);
+   }
    if(feature.shapes.size()==1&&"Point".equals(feature.shapes.get(0).type)){
     WaypointStyle style=WaypointStyle.read(properties.get(WaypointStyle.PROPERTY));
     if(style!=WaypointStyle.DEFAULT)waypointStyles.put(feature.element,style);
@@ -562,7 +567,12 @@ public final class LocalMapView extends View {
     label=point;
    }
    else {Path path=new Path();path.setFillType(Path.FillType.EVEN_ODD);for(List<double[]> ring:displayedRings(g)){boolean first=true;double previous=0;for(double[] c:ring){double worldX=MapMath.x(c[0]);double px;if(first)px=MapMath.delta(worldX,centerX);else px=previous+MapMath.delta(worldX,MapMath.wrap(centerX+previous));previous=px;float x=(float)(width/2.0+px*pixelsPerWorld),y=(float)(height/2.0+(MapMath.y(c[1])-centerY)*pixelsPerWorld);if(label==null)label=new float[]{x,y};if(first){path.moveTo(x,y);first=false;}else path.lineTo(x,y);}if("Polygon".equals(g.type))path.close();}
-    if("Polygon".equals(g.type)){if(!Boolean.FALSE.equals(style.fill)){paint.setStyle(Paint.Style.FILL);paint.setColor(style.polygon==null?(KmlComponentStyle.DEFAULT_COLOR&0xffffff)|0x45000000:style.polygon);canvas.drawPath(path,paint);}paint.setStyle(Paint.Style.STROKE);paint.setColor(line);if(!Boolean.FALSE.equals(style.outline)&&(style.width==null||style.width>0))canvas.drawPath(path,paint);}else if(style.width==null||style.width>0)canvas.drawPath(path,paint);
+    if("Polygon".equals(g.type)){if(!Boolean.FALSE.equals(style.fill)){paint.setStyle(Paint.Style.FILL);paint.setColor(style.polygon==null?(KmlComponentStyle.DEFAULT_COLOR&0xffffff)|0x45000000:style.polygon);canvas.drawPath(path,paint);}paint.setStyle(Paint.Style.STROKE);paint.setColor(line);if(!Boolean.FALSE.equals(style.outline)&&(style.width==null||style.width>0))canvas.drawPath(path,paint);}
+    else if(style.width==null||style.width>0){
+     RouteStroke stroke=routeStrokes.get(f.element);
+     if(stroke==null)canvas.drawPath(path,paint);
+     else stroke.draw(canvas,path,paint);
+    }
    }}
    if(showName&&label!=null){
     labels++;

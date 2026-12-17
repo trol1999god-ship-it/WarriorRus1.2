@@ -43,9 +43,21 @@ final class MarkColorDialog {
  }
 
  void show(Confirm confirm){
+  show(confirm,false);
+ }
+
+ void show(Confirm confirm,boolean immediateChoice){
   LinearLayout fields=new LinearLayout(owner);
   fields.setOrientation(LinearLayout.VERTICAL);
   fields.setPadding(dp(20),dp(8),dp(20),0);
+  android.widget.ScrollView scroll=new android.widget.ScrollView(owner);
+  scroll.addView(fields);
+  AlertDialog dialog=WorkspaceUi.recordedSettingsDialog(owner,WorkspaceUi.recordedSettingsBuilder(owner)
+    .setTitle("Цвет").setView(scroll).setNeutralButton("Сбросить",null)
+    .setNegativeButton("Отмена",null).setPositiveButton("OK",(d,w)->{
+     int chosen=Color.HSVToColor(opacity,hsv);
+     if(reset||immediateChoice||chosen!=original)confirm.accept(reset?null:chosen);
+    }));
   LinearLayout spectrum=new LinearLayout(owner);
   saturation=new ColorSurface(false,"Насыщенность и яркость");
   hue=new ColorSurface(true,"Тон");
@@ -94,7 +106,16 @@ final class MarkColorDialog {
    LinearLayout.LayoutParams space=new LinearLayout.LayoutParams(0,-1,1);
    space.setMargins(dp(2),dp(2),dp(2),dp(2));
    row.addView(chip,space);
-   chip.setOnClickListener(v->{reset=false;Color.colorToHSV(color,hsv);refresh();});
+   chip.setOnClickListener(v->{
+    if(immediateChoice){
+     dialog.dismiss();
+     confirm.accept(color);
+    }else{
+     reset=false;
+     Color.colorToHSV(color,hsv);
+     refresh();
+    }
+   });
   }
 
   opacityLabel=new TextView(owner);
@@ -116,18 +137,15 @@ final class MarkColorDialog {
   });
   refresh();
 
-  android.widget.ScrollView scroll=new android.widget.ScrollView(owner);
-  scroll.addView(fields);
-  AlertDialog dialog=WorkspaceUi.recordedSettingsDialog(owner,WorkspaceUi.recordedSettingsBuilder(owner)
-    .setTitle("Цвет").setView(scroll).setNeutralButton("Сбросить",null)
-    .setNegativeButton("Отмена",null).setPositiveButton("OK",(d,w)->{
-     int chosen=Color.HSVToColor(opacity,hsv);
-     if(reset||chosen!=original)confirm.accept(reset?null:chosen);
-    }));
   WorkspaceUi.showDialog(owner,dialog);
   WorkspaceUi.fitRecordedDialogOnWideMap(owner,dialog);
   dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setTextColor(0xffebeee3);
   dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v->{
+   if(immediateChoice){
+    dialog.dismiss();
+    confirm.accept(null);
+    return;
+   }
    reset=true;
    Color.colorToHSV(fallback,hsv);
    opacity=Color.alpha(fallback);

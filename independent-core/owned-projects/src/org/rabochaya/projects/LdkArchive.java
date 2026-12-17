@@ -351,7 +351,7 @@ final class LdkArchive {
   if("LineStyle".equals(component))ObjectExchange.add(part,"width",Integer.toString(width));
  }
 
- private static String kmlColor(String value){
+ static String kmlColor(String value){
   if(value==null)return null;
   String argb;
   if(value.matches("#[a-fA-F0-9]{6}"))argb="ff"+value.substring(1);

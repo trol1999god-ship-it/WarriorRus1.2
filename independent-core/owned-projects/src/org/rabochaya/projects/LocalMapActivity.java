@@ -42,11 +42,13 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
   final Map<String,EditText> extra;
   final TextView waypointStyle;
   final TextView waypointIcon;
-  EditForm(AlertDialog dialog,String id,String type,String token,EditText name,EditText note,EditText coords,Map<String,EditText> extra,TextView waypointStyle,TextView waypointIcon){
+  final RouteStrokeField routeStroke;
+  EditForm(AlertDialog dialog,String id,String type,String token,EditText name,EditText note,EditText coords,Map<String,EditText> extra,TextView waypointStyle,TextView waypointIcon,RouteStrokeField routeStroke){
    this.dialog=dialog;this.id=id;this.type=type;this.token=token;this.name=name;this.note=note;this.coords=coords;
    this.extra=extra;
    this.waypointStyle=waypointStyle;
    this.waypointIcon=waypointIcon;
+   this.routeStroke=routeStroke;
   }
   Bundle snapshot(long project){
    String title=name.getText().toString(),description=note.getText().toString();
@@ -75,6 +77,7 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
     state.putString("waypoint_icon",icon.name);
     state.putByteArray("waypoint_svg",icon.svg);
    }
+   if(routeStroke!=null)routeStroke.saveDraft(state);
    return state;
   }
  }
@@ -2639,6 +2642,13 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
   final Map<String,Runnable> moreActions=new LinkedHashMap<>();
   final TextView waypointIcon=point?waypointIconField(form,feature,state):null;
   final TextView waypointStyle=point?waypointStyleField(form,feature,state,moreActions):null;
+  final RouteStrokeField routeStroke;
+  if(properties&&RouteStroke.appliesTo(feature.shapes)){
+   KmlComponentStyle style=new KmlComponentStyle.Resolver(feature.element.getOwnerDocument()).resolve(feature.element);
+   int colorIndex=Math.max(0,Math.min(MARKER_COLORS.length-1,getPreferences(0).getInt("map_marker_color",0)));
+   routeStroke=new RouteStrokeField(this,form,feature,style.line==null?MARKER_COLORS[colorIndex]:style.line,state);
+   moreActions.put("Стиль",routeStroke::chooseStyle);
+  }else routeStroke=null;
   if(point){
    addMarkTextProperty(form,feature,state,extra,moreActions,"Комментарий","comment");
    addMarkTextProperty(form,feature,state,extra,moreActions,"Ключевые слова","keywords");
@@ -2662,7 +2672,7 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
     .setPositiveButton(properties?"OK":"Сохранить",null).setNegativeButton("Отмена",null);
   final AlertDialog dialog=properties?WorkspaceUi.recordedSettingsDialog(this,builder):builder.create();
   activeEdit=new EditForm(dialog,feature==null?null:feature.element.getAttribute("id"),createType,
-    feature==null?null:ObjectTree.nodeToken(feature.element),name,note,coords,extra,waypointStyle,waypointIcon);
+    feature==null?null:ObjectTree.nodeToken(feature.element),name,note,coords,extra,waypointStyle,waypointIcon,routeStroke);
   dialog.setOnDismissListener(d->{if(activeEdit!=null&&activeEdit.dialog==dialog)activeEdit=null;});
   WorkspaceUi.showDialog(this,dialog);
   if(properties)WorkspaceUi.fitRecordedDialogOnWideMap(this,dialog);
@@ -2681,6 +2691,10 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
    if(waypointStyle!=null){
     WaypointStyle chosen=(WaypointStyle)waypointStyle.getTag();
     if(chosen!=WaypointStyle.read(feature.element))changedProperties.put(WaypointStyle.PROPERTY,chosen.code);
+   }
+   if(routeStroke!=null){
+    String stroke=routeStroke.change();
+    if(stroke!=null)changedProperties.put(RouteStroke.PROPERTY,stroke);
    }
    WaypointIcons.Selection icon=waypointIcon==null?null:(WaypointIcons.Selection)waypointIcon.getTag();
    final List<double[]> points;
