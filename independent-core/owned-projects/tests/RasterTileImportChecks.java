@@ -67,14 +67,27 @@ final class RasterTileImportChecks {
    m.clickDescription("Формат SQLite-карты");
    m.click("RMaps / Big Planet · масштаб 17 − z");
    m.mapEvidence("tile-sqlite-format","after","Формат SQLite-карты","RMaps convention is selected explicitly");
+   m.clickDescription("Формат SQLite-карты");
+   m.click("Растровый MBTiles");
    apply(project);
    tile(layers,project,4,"rmaps-fixture.sqlitedb");
+   List stack=(List)layers.f(layers.f(layers.stored(project),"composition"),"layers");
+   String retainedId=(String)layers.f(stack.get(4),"id");
+   m.openDeviceMapCatalogue();
+   m.click("Память устройства");
+   m.click("rmaps-fixture.sqlitedb");m.click("Убрать с экрана");
+   m.waitText("Карта убрана с экрана");
+   m.click("rmaps-fixture.sqlitedb");apply(project);
+   stack=(List)layers.f(layers.f(layers.stored(project),"composition"),"layers");
+   m.check(stack.size()==5&&retainedId.equals(layers.f(stack.get(4),"id")),
+     "returning the map from the device catalogue reuses its installed file");
 
    byte[] before=layers.encoded(layers.f(layers.stored(project),"composition"));
    m.writeDeviceFixture(LifecycleFixtureProvider.TILE_ARCHIVE,zip("../2/2/2.png",pixel));
    choose(LifecycleFixtureProvider.TILE_ARCHIVE);
    m.click("Добавить как слой");
    m.waitText("Некорректный путь тайла ZIP");
+   m.click("Закрыть");
    m.check(Arrays.equals(before,layers.encoded(layers.f(layers.stored(project),"composition"))),
      "invalid archive retains every installed layer");
    m.check(Arrays.equals(original,(byte[])m.call(m.call(store,"load",new Class[]{long.class},project),"xml",new Class[]{})),

@@ -108,10 +108,16 @@ public final class MapLayersActivity extends Activity {
   String layerId=data.getStringExtra(MapCatalogActivity.INSTALLED_LAYER);
   if(layerId!=null){
    focusLayer=layerId;
+   setResult(RESULT_OK,data);
    reload("");
    return;
   }
-  try{apply(snapshot.composition.add(MapComposition.Layer.catalog(data.getStringExtra("catalog"))),true);}
+  try{
+   MapComposition.Layer layer=MapComposition.Layer.catalog(data.getStringExtra("catalog"));
+   apply(snapshot.composition.add(layer),true);
+   for(MapComposition.Layer row:snapshot.composition.layers)
+    if(row.id.equals(layer.id)){OnlineMapSettings.enableForFirstLayer(this);break;}
+  }
   catch(Exception e){reload("Слой не добавлен: "+e.getMessage());}
  }
  protected void onSaveInstanceState(Bundle out){flushOpacity();out.putInt("scroll",scroll==null?0:scroll.getScrollY());if(removalDialog!=null){out.putString("remove_layer",removalId);out.putByteArray("remove_revision",removalToken);}super.onSaveInstanceState(out);}

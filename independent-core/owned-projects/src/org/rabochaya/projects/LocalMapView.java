@@ -3,7 +3,8 @@ import android.content.*;import android.graphics.*;import android.os.Handler;imp
 /** Independent raster map + KML geometry, sharing one Web Mercator viewport. */
 public final class LocalMapView extends View {
  public interface Listener {void center(double lat,double lon,double zoom);void picked(KmlProject.Feature feature);void error(String message);default void tileError(String message){error(message);}default void tileCoverage(int ready,int stored,int loading,int missing){}void settled(double x,double y,double zoom);void draftChanged(int count);void longPressed(double lat,double lon);default void centerTapped(){} }
- static final float CENTER_MARKER_RADIUS_DP=6f;
+ static final float CENTER_MARKER_RADIUS_DP=4f;
+ static final float CENTER_TOUCH_RADIUS_DP=24f;
  private double[] localTarget;
  private boolean localTargetLine;
  private int localTargetColor;
@@ -276,6 +277,11 @@ public final class LocalMapView extends View {
      bitmap=job.storage.tile(job.z,job.x,job.y,job.network,job);
      if(bitmap!=null)try{stored=job.storage.contains(job.z,job.x,job.y);}
      catch(RuntimeException unavailable){/* A decoded tile is still usable. */}
+     if(bitmap!=null&&job.group!=null&&job.group.model.terrainStyle()!=null){
+      Bitmap raw=bitmap;
+      bitmap=null;
+      bitmap=TerrainTileColors.render(raw,job.group.model.terrainStyle(),job.z,job.y);
+     }
     }else{
      if(job.group!=null)bitmap=job.group.tile(job.z,job.x,job.y,0,false);
      else if(tiles!=null)bitmap=tiles.tile(job.z,job.x,job.y);
@@ -349,14 +355,11 @@ public final class LocalMapView extends View {
   drawCenterMeasurementLabels(canvas);
   if(tileIndicators)listener.tileCoverage(visibleReady,visibleStored,visibleLoading,visibleMissing);
   float x=getWidth()/2f,y=getHeight()/2f,density=getResources().getDisplayMetrics().density;
-  paint.setStyle(Paint.Style.STROKE);
-  paint.setStrokeWidth(3*density);
-  paint.setColor(MapHud.INK);
-  canvas.drawCircle(x,y,CENTER_MARKER_RADIUS_DP*density,paint);
-  paint.setStrokeWidth(1.5f*density);
-  paint.setColor(WorkspaceUi.TEXT);
-  canvas.drawCircle(x,y,CENTER_MARKER_RADIUS_DP*density,paint);
   paint.setStyle(Paint.Style.FILL);
+  paint.setColor(0xff172332);
+  canvas.drawCircle(x,y,(CENTER_MARKER_RADIUS_DP+1)*density,paint);
+  paint.setColor(Color.WHITE);
+  canvas.drawCircle(x,y,CENTER_MARKER_RADIUS_DP*density,paint);
  }
  void snapshotScreen(Canvas canvas,View scene,boolean marks,boolean withGrid){
   capturingSnapshot=true;
@@ -857,7 +860,8 @@ public final class LocalMapView extends View {
   }
   if(window.size()>32&&(source==null||z>requested)){paint.setColor(-1);paint.setTextSize(14*getResources().getDisplayMetrics().scaledDensity);canvas.drawText("Увеличьте масштаб для этой карты",16,28,paint);return;}
   OnlineTiles storage=source==null?null:(group==null?online:group.online)[layer];
-  boolean network=storage!=null&&useNetwork&&z==requested&&!source.cacheOnly();
+  boolean network=storage!=null&&useNetwork&&z<=requested&&!source.cacheOnly()
+    &&(group==null||group.model.terrainStyle()!=HgtHillshade.Style.COVERAGE);
   int n=1<<z,left=window.left,right=window.right,top=window.top,bottom=window.bottom;
   double tileSize=world()/n;
   for(int y=Math.max(0,top);y<=Math.min(n-1,bottom);y++)for(int x=left;x<=right;x++){
@@ -1236,8 +1240,10 @@ public final class LocalMapView extends View {
  private void pickMapPoint(float x,float y){
   if(centerLine!=null)return;
   float density=getResources().getDisplayMetrics().density;
-  boolean atReticle=Math.hypot(x-getWidth()/2f,y-getHeight()/2f)<=(CENTER_MARKER_RADIUS_DP+1.5f)*density;
-  if(localTarget!=null&&atReticle){listener.centerTapped();return;}
+  if(Math.hypot(x-getWidth()/2f,y-getHeight()/2f)<=CENTER_TOUCH_RADIUS_DP*density){
+   listener.centerTapped();
+   return;
+  }
   double radius=32*density,best=radius;
   int bestPriority=-1;
   KmlProject.Feature picked=null;
@@ -1249,7 +1255,6 @@ public final class LocalMapView extends View {
    }
   }
   if(picked!=null)listener.picked(picked);
-  else if(atReticle)listener.centerTapped();
  }
 
  private boolean handleMapTouch(MotionEvent event){

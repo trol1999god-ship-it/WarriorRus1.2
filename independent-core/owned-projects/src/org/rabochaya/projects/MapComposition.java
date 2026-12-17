@@ -7,9 +7,10 @@ public final class MapComposition {
  public static final class Layer {
   public final String id,kind,key,name,template,attribution;public final boolean visible,downloads;public final int opacity,minZoom,maxZoom;
   private Layer(String id,String kind,String key,String name,String template,String attribution,int min,int max,boolean downloads,boolean visible,int opacity){
-   if(id==null||!id.matches("[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}")||!Arrays.asList("catalog","custom","local","bundled").contains(kind)||key==null||key.length()>128||name==null||name.isEmpty()||name.length()>100||template==null||template.length()>2048||attribution==null||attribution.length()>500||opacity<0||opacity>100)throw new IllegalArgumentException("Недопустимый слой карты");
+   if(id==null||!id.matches("[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}")||!Arrays.asList("catalog","custom","local","bundled","terrain").contains(kind)||key==null||key.length()>128||name==null||name.isEmpty()||name.length()>100||template==null||template.length()>2048||attribution==null||attribution.length()>500||opacity<0||opacity>100)throw new IllegalArgumentException("Недопустимый слой карты");
    if("catalog".equals(kind)){if(!key.matches("[A-Z0-9_]+")||!template.isEmpty()||!attribution.isEmpty()||min!=0||max!=0||downloads)throw new IllegalArgumentException("Недопустимый источник каталога");}
    else if("custom".equals(kind)){if(!key.isEmpty())throw new IllegalArgumentException("Недопустимый собственный источник");new TileSource(name,template,attribution,min,max,downloads);}
+   else if("terrain".equals(kind)){HgtHillshade.Style.valueOf(key);if(!template.isEmpty()||!attribution.isEmpty()||min!=0||max!=0||downloads)throw new IllegalArgumentException("Недопустимый слой DEM");}
    else if((!key.isEmpty()&&!("local".equals(kind)&&key.equals(id)))||!template.isEmpty()||!attribution.isEmpty()||min!=0||max!=0||downloads)throw new IllegalArgumentException("Недопустимая локальная подложка");
    this.id=id;this.kind=kind;this.key=key;this.name=name;this.template=template;this.attribution=attribution;minZoom=min;maxZoom=max;this.downloads=downloads;this.visible=visible;this.opacity=opacity;
   }
@@ -23,7 +24,12 @@ public final class MapComposition {
    return new Layer(id,"local",id,name,"","",0,0,false,true,100);
   }
   public static Layer bundled(){return new Layer(UUID.randomUUID().toString(),"bundled","","Обзорная карта","","",0,0,false,true,100);}
-  public TileSource source(){return "catalog".equals(kind)?MapCatalog.find(key):"custom".equals(kind)?new TileSource(name,template,attribution,minZoom,maxZoom,downloads):null;}
+  public TileSource source(){return "catalog".equals(kind)?MapCatalog.find(key):"custom".equals(kind)?new TileSource(name,template,attribution,minZoom,maxZoom,downloads):"terrain".equals(kind)?HgtHillshade.TERRARIUM:null;}
+  HgtHillshade.Style terrainStyle(){return "terrain".equals(kind)?HgtHillshade.Style.valueOf(key):null;}
+  static Layer terrain(HgtHillshade.Style style){
+   String id=UUID.nameUUIDFromBytes(("terrain-"+style.name()).getBytes(java.nio.charset.StandardCharsets.UTF_8)).toString();
+   return new Layer(id,"terrain",style.name(),style.title,"","",0,0,false,true,100);
+  }
   public Layer visible(boolean value){return new Layer(id,kind,key,name,template,attribution,minZoom,maxZoom,downloads,value,opacity);}
   public Layer opacity(int value){return new Layer(id,kind,key,name,template,attribution,minZoom,maxZoom,downloads,visible,value);}
  }

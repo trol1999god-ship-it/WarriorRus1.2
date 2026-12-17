@@ -60,6 +60,10 @@ final class DeviceMapImport {
   try{
    source=File.createTempFile("device-map-",".tmp",context.getFilesDir());
    copy(context,map,source,ozi?OziCalibration.MAX_BYTES:tiff?GeoTiffRaster.MAX_FILE:OfflineTiles.MAX_FILE,cancellation);
+   if(!rmaps&&isSQLiteFamily(mapName)){
+    try(OfflineTiles verified=new OfflineTiles(source)){}
+    catch(IOException unsupported){rmaps=true;}
+   }
    if(tiff||ozi||tileZip||geopackage||rmaps){
     output=File.createTempFile("device-map-",".mbtiles",context.getFilesDir());
     if(tiff)GeoTiffImport.write(source,output,(done,total)->cancellation.check());
@@ -73,7 +77,7 @@ final class DeviceMapImport {
     }
    }else output=source;
    double[] bounds;
-   try(OfflineTiles verified=new OfflineTiles(output)){bounds=overlay?null:verified.bounds();}
+   try(OfflineTiles verified=new OfflineTiles(output)){bounds=verified.bounds();}
    publish(context,project,previous,next,layer,output,cancellation);
    return new Installed(layer.id,bounds);
   }finally{

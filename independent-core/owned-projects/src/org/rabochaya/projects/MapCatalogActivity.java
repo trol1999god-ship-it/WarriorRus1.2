@@ -6,6 +6,7 @@ public final class MapCatalogActivity extends Activity {
  public static final String RESULT_ACTION="catalog_action";public static final int ACTION_SETTINGS=1,ACTION_EXPORT=2;
  static final String AVAILABLE_MAPS="available_maps";
  static final String RASTER_BOUNDS="raster_bounds";
+ static final String RASTER_OVERLAY="raster_overlay";
  static final String INSTALLED_LAYER="installed_layer";
  private static final String[] SECTIONS={"Онлайн-карты","Высота над уровнем моря","Память устройства"};
  private static final int PICK_MAP=4511,PICK_OZI=4512,OPEN_DEM=4513;
@@ -169,11 +170,57 @@ public final class MapCatalogActivity extends Activity {
    sectionButton("Выбрать карту OziExplorer",()->pickFile(true));
    sectionText("Растровые MBTiles, RMaps / Big Planet, GeoPackage, GeoTIFF, ZIP XYZ/TMS и OziExplorer (.map с PNG, JPEG, BMP, GIF или OZF2)",13);
    if(project>0)try{
-    MapComposition stack=MapCompositionSettings.displayed(this,MapCompositionSettings.load(this,project));
-    for(MapComposition.Layer layer:stack.layers)if("local".equals(layer.kind))sectionText(layer.name,14);
+    MapCompositionSettings.Snapshot saved=MapCompositionSettings.load(this,project);
+    for(MapComposition.Layer layer:MapCompositionSettings.importedMaps(this,saved))
+     sectionButton(layer.name,()->savedMapActions(layer));
    }catch(IOException failure){sectionText(failure.getMessage(),13);}
   }
   sectionPane.scrollTo(0,0);
+ }
+ private void savedMapActions(MapComposition.Layer layer){
+  try{
+   MapCompositionSettings.Snapshot before=MapCompositionSettings.load(this,project);
+   MapComposition stack=MapCompositionSettings.displayed(this,before);
+   boolean attached=false;
+   for(MapComposition.Layer row:stack.layers)if(layer.id.equals(row.id)){attached=true;break;}
+   final boolean inStack=attached;
+   AlertDialog.Builder chooser=new AlertDialog.Builder(this).setTitle(layer.name)
+    .setNegativeButton("Отмена",null);
+   if(!layerPick)chooser.setNeutralButton("Открыть отдельно",(d,w)->reuseMap(before,stack,layer,inStack,false));
+   chooser.setPositiveButton("Добавить как слой",(d,w)->reuseMap(before,stack,layer,inStack,true));
+   if(inStack&&!layerPick)chooser.setItems(new String[]{"Убрать с экрана"},(d,w)->{
+    try{
+     MapCompositionSettings.save(this,project,before,stack.remove(layer.id),true);
+     setResult(RESULT_OK);
+     memoryStatus="Карта убрана с экрана";
+     showSection(2);
+    }catch(IOException|IllegalArgumentException failure){memoryError(failure.getMessage());}
+   });
+   WorkspaceUi.showDialog(this,chooser);
+  }catch(IOException failure){memoryError(failure.getMessage());}
+ }
+ private void reuseMap(MapCompositionSettings.Snapshot before,MapComposition stack,MapComposition.Layer layer,
+                       boolean inStack,boolean overlay){
+  importing=true;
+  memoryStatus="Чтение карты…";
+  showSection(2);
+  worker.execute(()->{
+   try(OfflineTiles file=new OfflineTiles(LocalRasterStore.mapFile(this,project,layer.key))){
+    double[] bounds=file.bounds();
+    MapComposition next=inStack?stack.visible(layer.id,true):stack.add(layer.visible(true));
+    if(inStack)next=next.move(layer.id,next.layers.size()-1);
+    if(!overlay)for(MapComposition.Layer other:next.layers)
+     if(!other.id.equals(layer.id)&&other.visible)next=next.visible(other.id,false);
+    if(disposed)return;
+    MapCompositionSettings.save(this,project,before,next,true);
+    runOnUiThread(()->{
+     if(disposed)return;
+     finishMapSelection(layer.id,bounds,overlay);
+    });
+   }catch(IOException|RuntimeException failure){
+    runOnUiThread(()->{if(!disposed){importing=false;memoryError(failure.getMessage());}});
+   }
+  });
  }
  private void sectionText(String text,int size){
   TextView row=label(text,size,0xff17324a);
@@ -272,14 +319,20 @@ public final class MapCatalogActivity extends Activity {
     if(disposed)return;
     importing=false;
     if(failure!=null){memoryError(failure);return;}
-    setResult(RESULT_OK,new Intent().putExtra(RASTER_BOUNDS,result.bounds).putExtra(INSTALLED_LAYER,result.layerId));
-    finish();
+    finishMapSelection(result.layerId,result.bounds,overlay);
    });
   });
+ }
+ private void finishMapSelection(String id,double[] bounds,boolean overlay){
+  setResult(RESULT_OK,new Intent().putExtra(RASTER_BOUNDS,bounds).putExtra(RASTER_OVERLAY,overlay)
+    .putExtra(INSTALLED_LAYER,id));
+  finish();
  }
  private void memoryError(String message){
   memoryStatus=message==null?"Не удалось открыть выбранную карту":message;
   showSection(2);
+  WorkspaceUi.showDialog(this,new AlertDialog.Builder(this).setTitle("Не удалось открыть карту")
+    .setMessage(memoryStatus).setPositiveButton("Закрыть",null));
  }
  private void render(){if(disposed)return;int y=Math.max(restoreY,scroll.getScrollY());restoreY=0;list.removeAllViews();boolean only=prefs.getBoolean("cached_only",false);String selected=OnlineMapSettings.prefs(this).getString("catalog","");int shown=0;
   for(String group:CatalogIndex.groups()){
@@ -338,6 +391,7 @@ public final class MapCatalogActivity extends Activity {
    MapComposition.Layer layer=MapComposition.Layer.catalog(entry.key);
    MapComposition next=MapCompositionSettings.displayed(this,before).add(layer);
    MapCompositionSettings.save(this,project,before,next,true);
+   OnlineMapSettings.enableForFirstLayer(this);
    setResult(RESULT_OK,new Intent().putExtra(INSTALLED_LAYER,layer.id));
    finish();
   }catch(IOException|IllegalArgumentException failure){

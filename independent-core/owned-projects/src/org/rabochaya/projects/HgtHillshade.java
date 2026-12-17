@@ -8,11 +8,16 @@ public final class HgtHillshade implements Closeable {
   TERRAIN("DEM Рельеф",false),
   SHADE("DEM Затенение склонов (слой)",true),
   SLOPES("DEM Крутые склоны +30° (слой)",true),
-  DETAIL("DEM Высоты (мельчайшие перепады высот)",false);
+  DETAIL("DEM Высоты (мельчайшие перепады высот)",true);
   final String title;
   final boolean overlay;
   Style(String title,boolean overlay){this.title=title;this.overlay=overlay;}
  }
+ static final int TERRAIN_ZOOM=12;
+ static final TileSource TERRARIUM=new TileSource(
+   "Mapzen Terrain Tiles","https://elevation-tiles-prod.s3.amazonaws.com/terrarium/{z}/{x}/{y}.png",
+   "Mapzen Terrain Tiles · https://github.com/tilezen/joerd/blob/master/docs/attribution.md",
+   0,TERRAIN_ZOOM,false);
  public static final int BLOCK=64,MAX_BLOCKS=64;private final HgtRaster height;private final GeoRasterTransform transform;private final double eastLight,northLight,upLight,step;private boolean closed;
  private static final double[] ALTITUDE={-500,0,180,550,1400,3000,6000,9000};
  private static final int[] HEIGHT_COLORS={0x75b9ad,0x68b284,0x9aca83,0xf2da83,0xcca47f,0xb29794,0xddd5ce,0xffffff};
@@ -46,6 +51,9 @@ public final class HgtHillshade implements Closeable {
   int gray=(int)Math.round(255*Math.max(0,Math.min(1,brightness)));
   return 0xff000000|gray<<16|gray<<8|gray;
  }
+ static int terrainShade(double eastGradient,double northGradient){
+  return gray(eastGradient,northGradient,-.5,.5,Math.sqrt(.5));
+ }
  private static int blend(int first,int second,double fraction){
   int red=channel(first,second,16,fraction),green=channel(first,second,8,fraction);
   return red<<16|green<<8|channel(first,second,0,fraction);
@@ -54,21 +62,24 @@ public final class HgtHillshade implements Closeable {
   int first=(a>>shift)&255,second=(b>>shift)&255;
   return (int)Math.round(first+(second-first)*fraction);
  }
- private static int altitudeColor(double metres){
+ static int altitudeColor(double metres){
   if(metres<=ALTITUDE[0])return HEIGHT_COLORS[0];
   for(int i=1;i<ALTITUDE.length;i++)if(metres<=ALTITUDE[i]){
    return blend(HEIGHT_COLORS[i-1],HEIGHT_COLORS[i],(metres-ALTITUDE[i-1])/(ALTITUDE[i]-ALTITUDE[i-1]));
   }
   return HEIGHT_COLORS[HEIGHT_COLORS.length-1];
  }
+ static int detailColor(double metres,double low,double high){
+  double range=high-low;
+  double position=(range>0?MapMath.clamp((metres-low)/range,0,1):.5)*(DETAIL_COLORS.length-1);
+  int left=Math.min(DETAIL_COLORS.length-2,(int)position);
+  return blend(DETAIL_COLORS[left],DETAIL_COLORS[left+1],position-left);
+ }
  private int pixel(short nw,short ne,short sw,short se,double dx,double dy){
   if(nw==Short.MIN_VALUE||ne==Short.MIN_VALUE||sw==Short.MIN_VALUE||se==Short.MIN_VALUE)return 0;
   double average=(nw+ne+sw+se)/4.0;
   if(style==Style.DETAIL){
-   double range=detailedRange[1]-detailedRange[0];
-   double position=(range>0?MapMath.clamp((average-detailedRange[0])/range,0,1):.5)*(DETAIL_COLORS.length-1);
-   int left=Math.min(DETAIL_COLORS.length-2,(int)position);
-   return 0xff000000|blend(DETAIL_COLORS[left],DETAIL_COLORS[left+1],position-left);
+   return 0xff000000|detailColor(average,detailedRange[0],detailedRange[1]);
   }
   if(style==Style.HEIGHTS)return 0xff000000|altitudeColor(average);
   if(style==Style.COVERAGE)return 0x98000000|altitudeColor(average);

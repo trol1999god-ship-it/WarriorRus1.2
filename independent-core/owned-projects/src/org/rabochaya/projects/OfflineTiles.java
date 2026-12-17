@@ -62,11 +62,11 @@ public final class OfflineTiles implements Closeable {
   }catch(RuntimeException invalidMetadata){/* Fall back to the tile grid. */}
   int width=1<<minZoom;
   String extent=Integer.toString(width);
-  String query="SELECT min(tile_column),min(tile_row),max(tile_column),max(tile_row),count(*) FROM "+
-    "(SELECT tile_column,tile_row FROM "+table+" WHERE zoom_level=? AND typeof(tile_column)='integer' "+
-    "AND typeof(tile_row)='integer' AND tile_column>=0 AND tile_column<? AND tile_row>=0 AND tile_row<? LIMIT 20001)";
+  String query="SELECT min(tile_column),min(tile_row),max(tile_column),max(tile_row) FROM "+
+    table+" WHERE zoom_level=? AND typeof(tile_column)='integer' "+
+    "AND typeof(tile_row)='integer' AND tile_column>=0 AND tile_column<? AND tile_row>=0 AND tile_row<?";
   try(Cursor row=db.rawQuery(query,new String[]{Integer.toString(minZoom),extent,extent})){
-   if(!row.moveToFirst()||row.getInt(4)==0||row.getInt(4)>20000)return null;
+   if(!row.moveToFirst()||row.isNull(0))return null;
    int top=xyz?row.getInt(1):width-1-row.getInt(3);
    int bottom=xyz?row.getInt(3):width-1-row.getInt(1);
    return new double[]{row.getInt(0)*360.0/width-180,MapMath.lat((bottom+1.0)/width),

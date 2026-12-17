@@ -161,7 +161,7 @@ final class DemCatalogPanel extends LinearLayout {
   manage.setOnClickListener(v->host.manage());
   addView(manage,new LayoutParams(-1,dp(48)));
   if(status!=null)line(status,13,false);
-  if(source==null&&status==null)line("Модель высот проекта не установлена",13,false);
+  if(source==null&&status==null)line("Mapzen Terrain Tiles · тайлы видимой области",13,false);
 
   group("ВЫСОТА НАД УРОВНЕМ МОРЯ",coverageExpanded,()->{coverageExpanded=!coverageExpanded;render();});
   if(coverageExpanded)card(HgtHillshade.Style.COVERAGE);
@@ -171,7 +171,8 @@ final class DemCatalogPanel extends LinearLayout {
  }
 
  private void group(String title,boolean expanded,Runnable toggle){
-  TextView header=text((expanded?"▴   ":"▾   ")+title+"\n     Ориентировочные данные из SRTM HGT",13,false);
+  String origin=source==null?"Mapzen Terrain Tiles":"Ориентировочные данные из SRTM HGT";
+  TextView header=text((expanded?"▴   ":"▾   ")+title+"\n     "+origin,13,false);
   header.setPadding(0,dp(12),0,dp(7));
   header.setMinHeight(dp(46));
   header.setEnabled(!busy);
@@ -210,7 +211,7 @@ final class DemCatalogPanel extends LinearLayout {
   TextView title=text(style.title,titleSize,false);
   title.setGravity(Gravity.RIGHT|Gravity.CENTER_VERTICAL);
   labels.addView(title,new LayoutParams(-1,-2));
-  TextView bytes=text(source==null?"Требуется HGT":"Кэш "+size(cache.cached(source,style).length()),12,false);
+  TextView bytes=text(source==null?"Mapzen Terrain Tiles":"Кэш "+size(cache.cached(source,style).length()),12,false);
   bytes.setGravity(Gravity.RIGHT|Gravity.CENTER_VERTICAL);
   labels.addView(bytes,new LayoutParams(-1,-2));
   row.addView(labels,new LayoutParams(0,-2,1));
@@ -265,7 +266,7 @@ final class DemCatalogPanel extends LinearLayout {
   line("ИНФОРМАЦИЯ",13,true);
   line("Имя  "+details.title,15,true);
   line("ФАЙЛЫ",13,true);
-  if(source==null)line("Модель высот проекта не установлена",14,false);
+  if(source==null)line("Источник  Mapzen Terrain Tiles",14,false);
   else{
    line("Источник  "+source.name,14,false);
    line("Сетка  "+source.samples+" × "+source.samples,14,false);
@@ -295,10 +296,15 @@ final class DemCatalogPanel extends LinearLayout {
 
  private void show(HgtHillshade.Style style,boolean overlay){
   if(busy)return;
-  if(source==null){if(project>0)host.manage();return;}
+  if(project<=0)return;
   final MapCompositionSettings.Snapshot previous;
   try{previous=MapCompositionSettings.load(owner,project);}
   catch(IOException failure){status=failure.getMessage();render();return;}
+  if(source==null){
+   try{showTerrain(style,overlay,previous);}
+   catch(IOException|IllegalArgumentException failure){status=failure.getMessage();render();}
+   return;
+  }
   DemMapCache.Source selected=source;
   busy=true;
   status="Построение карты DEM…";
@@ -319,5 +325,22 @@ final class DemCatalogPanel extends LinearLayout {
     else host.open(extent);
    });
   });
+ }
+ private void showTerrain(HgtHillshade.Style style,boolean overlay,MapCompositionSettings.Snapshot previous)throws IOException{
+  MapComposition.Layer requested=MapComposition.Layer.terrain(style);
+  if(overlay&&style==HgtHillshade.Style.DETAIL)requested=requested.opacity(55);
+  MapComposition next=MapCompositionSettings.displayed(owner,previous);
+  boolean present=false;
+  for(MapComposition.Layer layer:next.layers){
+   if(layer.id.equals(requested.id)){
+    present=true;
+    next=next.visible(layer.id,true);
+   }else if(!overlay&&layer.visible)next=next.visible(layer.id,false);
+  }
+  if(!present)next=next.add(requested);
+  else next=next.move(requested.id,next.layers.size()-1);
+  MapCompositionSettings.save(owner,project,previous,next,true);
+  if(style!=HgtHillshade.Style.COVERAGE)OnlineMapSettings.enableForFirstLayer(owner);
+  host.open(null);
  }
 }

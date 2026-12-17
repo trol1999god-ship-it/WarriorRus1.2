@@ -89,6 +89,7 @@ final class DemMapCache {
  double[] show(Source source,HgtHillshade.Style style,boolean overlay,MapCompositionSettings.Snapshot previous,
                DeviceMapImport.Cancellation cancellation)throws IOException{
   MapComposition.Layer requested=MapComposition.Layer.imported(key(source,style),style.title);
+  if(overlay&&style==HgtHillshade.Style.DETAIL)requested=requested.opacity(55);
   MapComposition next=MapCompositionSettings.displayed(context,previous);
   boolean present=false;
   for(MapComposition.Layer layer:next.layers){

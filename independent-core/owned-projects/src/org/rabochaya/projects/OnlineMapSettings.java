@@ -14,6 +14,7 @@ public final class OnlineMapSettings {
  public static void setNetwork(Context context,boolean enabled){
   prefs(context).edit().putBoolean("network",enabled).commit();
  }
+ static void enableForFirstLayer(Context context){selection(context).apply();}
  public static boolean active(Context c,long project){return prefs(c).getBoolean("project_"+project,false);}
  public static boolean network(Context c){return prefs(c).getBoolean("network",false);}
  public static void use(Context c,long project,boolean active){MapCompositionSettings.suspend(c,project);prefs(c).edit().putBoolean("project_"+project,active).commit();}

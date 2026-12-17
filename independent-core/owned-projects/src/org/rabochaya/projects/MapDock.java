@@ -13,7 +13,7 @@ import android.widget.LinearLayout;
 final class MapDock extends LinearLayout {
  private static final String[] GLYPHS = {"menu", "maps", "marks", "files", "compass"};
  private final FrameLayout scene;
- private final View mapNotes, zoom;
+ private final View zoom;
  private final HorizontalScrollView scroll;
  private final LinearLayout tools;
  private final ImageButton toggle;
@@ -22,11 +22,10 @@ final class MapDock extends LinearLayout {
  private final int touch, edge, bottom, toolsWidth;
  private boolean expanded,measurementOpen;
 
- MapDock(Activity activity, FrameLayout scene, View mapNotes, View zoom, Runnable compassMenu,
+ MapDock(Activity activity, FrameLayout scene, View zoom, Runnable compassMenu,
      WorkspaceUi.Item... actions) {
   super(activity);
   this.scene = scene;
-  this.mapNotes = mapNotes;
   this.zoom = zoom;
   touch = WorkspaceUi.dp(activity, MapHud.TOUCH_DP);
   edge = WorkspaceUi.dp(activity, 4);
@@ -131,12 +130,6 @@ final class MapDock extends LinearLayout {
    params.leftMargin = left;
    params.bottomMargin = offset;
    toggle.setLayoutParams(params);
-  }
-  FrameLayout.LayoutParams notes = (FrameLayout.LayoutParams)mapNotes.getLayoutParams();
-  int notesLeft=separate?edge*2+touch:edge;
-  if(notes.leftMargin!=notesLeft){
-   notes.leftMargin=notesLeft;
-   mapNotes.setLayoutParams(notes);
   }
  }
 }

@@ -2471,8 +2471,12 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
    notesField.setAccessible(true);
    android.widget.LinearLayout notes=(android.widget.LinearLayout)notesField.get(activity);
    TextView credit=(TextView)notes.getChildAt(1);
-   check(credit.getBackground()==null&&credit.getTextSize()<=10*context.getResources().getDisplayMetrics().scaledDensity
-     &&android.graphics.Color.alpha(credit.getCurrentTextColor())<255,"provider text is small, transparent and unboxed");
+   check(credit.getBackground()==null&&credit.getTextSize()<=8*context.getResources().getDisplayMetrics().scaledDensity
+     &&android.graphics.Color.alpha(credit.getCurrentTextColor())<200,"provider text is small, transparent and unboxed");
+   android.widget.FrameLayout.LayoutParams creditPosition=(android.widget.FrameLayout.LayoutParams)notes.getLayoutParams();
+   check((creditPosition.gravity&android.view.Gravity.VERTICAL_GRAVITY_MASK)==android.view.Gravity.TOP
+     &&(creditPosition.gravity&android.view.Gravity.HORIZONTAL_GRAVITY_MASK)==android.view.Gravity.LEFT,
+     "attribution is positioned at the upper left");
    check(!visibleText("QA_TILE_SOURCE")&&!visibleText("только кеш"),"name and mode are omitted from the map");
    mapEvidence("map-raster-attribution","after","QA synthetic tiles","the terrain readout omits the provider label and the map retains its required credit");
   }finally{
@@ -3517,9 +3521,10 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
    check(Arrays.equals(before,(double[])call(surface,"viewport",new Class[]{})),"Back preserves the viewport");
    mapEvidence("map-target-return","after","Назад","map restored without a target");
 
-   tapLocal(surface.getWidth()/2f,surface.getHeight()/2f);
+   float reticleOffset=18*context.getResources().getDisplayMetrics().density;
+   tapLocal(surface.getWidth()/2f+reticleOffset,surface.getHeight()/2f);
    waitText("Новая метка…");
-   check(!prefs.contains(targetKey),"opening the center menu does not create a target");
+   check(!prefs.contains(targetKey),"the larger touch area opens the center menu without creating a target");
    Field popupField=owner.getClass().getDeclaredField("popup");popupField.setAccessible(true);
    android.widget.PopupWindow centerPopup=(android.widget.PopupWindow)popupField.get(owner);
    int[] menuBounds=new int[4];
@@ -4425,7 +4430,8 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
   });
   check(bounds[0].bottom==bounds[1].bottom,"zoom and shortcuts share the bottom inset: "+bounds[0]+" / "+bounds[1]);
   check(bounds[0].right<=bounds[1].left,"tool buttons do not overlap zoom targets");
-  check(bounds[2].height()==0||bounds[2].right<bounds[1].left&&bounds[2].bottom<bounds[0].top,"attribution clears both control areas");
+  check(bounds[2].height()==0||bounds[2].bottom<bounds[0].top&&bounds[2].bottom<bounds[1].top,
+    "upper-left attribution clears both control areas");
  }
  void waitForMapOrientation(int orientation)throws Exception {
   long until=android.os.SystemClock.uptimeMillis()+15000;
@@ -5065,6 +5071,7 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
    click("Добавить как слой");waitText("Недопустимый размер MBTiles");
    check(Arrays.equals(before,layers.encoded(layers.f(layers.stored(owner),"composition"))),
      "invalid file preserves the complete working stack");
+   click("Закрыть");
    writeDeviceFixture(LifecycleFixtureProvider.TIFF,GeoTiffFixtures.image(true,4326,1,1,true));
    pickDeviceMap("Выбрать файл карты",new Intent().setData(LifecycleFixtureProvider.TIFF));
    click("Добавить как слой");stableMainMap(owner,15000);
@@ -5096,10 +5103,14 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
    double[] closeup=(double[])call(map(),"viewport",new Class[]{});
    double lon=(Double)staticCall("MapMath","lon",new Class[]{double.class},closeup[0]);
    check(lon>2&&lon<2.04,"separate opening fits the actual GeoTIFF extent");
+   check(requests.get()==calls,"local catalogue branches and imports make no tile requests with network off");
+   context.getSharedPreferences("online-map",0).edit().remove("network").commit();
    openDeviceMapCatalogue();
    clickDescription("Действия: ESRI — спутник");
    mapEvidence("catalog-add-online-overlay","after","Добавить как слой","the main catalogue offers adding an online map to the stack");
    click("Добавить как слой");stableMainMap(owner,15000);
+   check(context.getSharedPreferences("online-map",0).getBoolean("network",false),
+     "adding the first online layer enables viewing tile requests");
    List withOnline=(List)layers.f(layers.f(layers.stored(owner),"composition"),"layers");
    check(withOnline.size()==6&&"ESRI_WORLD_IMAGERY".equals(layers.f(withOnline.get(5),"key"))
      &&Boolean.TRUE.equals(layers.f(withOnline.get(4),"visible")),"adding an online source retains the visible local map");
@@ -5119,7 +5130,6 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
    assertDeviceMapLayer(layers,owner,6,"device-map.mbtiles");
    check(Arrays.equals(original,(byte[])call(call(store,"load",new Class[]{long.class},owner),"xml",new Class[]{})),
      "catalogue import and reopening leave project objects unchanged");
-   check(requests.get()==calls,"local catalogue branches and imports make no tile requests with network off");
   }finally{input.delete();call(store,"close",new Class[]{});}
  }
 

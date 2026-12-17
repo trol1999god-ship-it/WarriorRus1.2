@@ -10,12 +10,9 @@ import java.util.concurrent.Executors;
 
 /** Reads Mapzen Terrarium elevations on demand, through the private raster tile cache. */
 final class TerrainHeights {
- static final int ZOOM=12;
+ static final int ZOOM=HgtHillshade.TERRAIN_ZOOM;
  static final double MAX_LATITUDE=85.05112878;
- static final TileSource SOURCE=new TileSource(
-   "Mapzen Terrain Tiles","https://elevation-tiles-prod.s3.amazonaws.com/terrarium/{z}/{x}/{y}.png",
-   "Mapzen Terrain Tiles · https://github.com/tilezen/joerd/blob/master/docs/attribution.md",
-   ZOOM,ZOOM,false);
+ static final TileSource SOURCE=HgtHillshade.TERRARIUM;
  static final String ATTRIBUTION=
    "ArcticDEM terrain data DEM(s) were created from DigitalGlobe, Inc., imagery and funded under National Science Foundation awards 1043681, 1559691, and 1542736;\n"
    +"Australia terrain data © Commonwealth of Australia (Geoscience Australia) 2017;\n"
@@ -112,7 +109,9 @@ final class TerrainHeights {
   double x=MapMath.x(lon),y=MapMath.y(lat);
   if(tileIndex(x)!=loaded.x||tileIndex(y)!=loaded.y)return Double.NaN;
   int px=pixel(x,loaded.x,bitmap.getWidth()),py=pixel(y,loaded.y,bitmap.getHeight());
-  int color=bitmap.getPixel(px,py);
+  return decode(bitmap.getPixel(px,py));
+ }
+ static double decode(int color){
   if((color>>>24)==0||(color&0xffffff)==0)return Double.NaN;
   return ((color>>16)&255)*256+((color>>8)&255)+(color&255)/256.0-32768;
  }

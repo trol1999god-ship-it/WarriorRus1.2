@@ -100,6 +100,22 @@ final class DemCatalogChecks {
    m.check(Arrays.equals(elevations,m.hash(installed))&&Arrays.equals(original,(byte[])m.call(
      m.call(store,"load",new Class[]{long.class},project),"xml",new Class[]{})),"rendering DEM preserves HGT and KML");
    m.check(m.requests.get()==requests,"DEM actions use the installed source without tile requests");
+   m.check(installed.delete(),"removing the synthetic HGT enables testing the terrain tile source");
+   Field terrain=m.owned("HgtHillshade").getDeclaredField("TERRARIUM");
+   terrain.setAccessible(true);
+   layers.fill(terrain.get(null),Color.rgb(128,12,0));
+   m.staticCall("OnlineMapSettings","select",new Class[]{Context.class,String.class,long.class},
+     context,"ESRI_WORLD_STREETS",project);
+   layers.main(project);
+   m.setViewport(.5,.5,2);
+   open();
+   m.clickDescription("Действия: "+sensitive);m.click("Добавить как слой");
+   m.stableMainMap(project,15000);
+   stack=stack(layers,project);
+   m.check(stack.size()==2&&"terrain".equals(layers.f(stack.get(1),"kind")),
+     "the detailed DEM can be activated without a manually imported HGT");
+   layers.pixel(layers.blend(Color.BLUE,0xff72bc6f,55));
+   m.check(m.requests.get()==requests,"the elevation colours reuse the existing private cache offline");
   }finally{
    new ManagerVisualChecks(m).finish();
    if(project>0){

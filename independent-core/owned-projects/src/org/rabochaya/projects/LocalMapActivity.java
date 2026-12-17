@@ -171,9 +171,17 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
   mapReadout.addView(scaleValue,new LinearLayout.LayoutParams(-2,-2));
   setupMapNotes(source,composition,compositionError);
   int bottom=WorkspaceUi.dp(this,2);
-  FrameLayout.LayoutParams statusLayout=new FrameLayout.LayoutParams(-2,-2,Gravity.BOTTOM|Gravity.RIGHT);
-  statusLayout.setMargins(edge,0,control+2*edge,dockHeight+edge);
-  scene.addView(mapNotes,statusLayout);
+  FrameLayout.LayoutParams statusLayout=new FrameLayout.LayoutParams(-2,-2,Gravity.TOP|Gravity.LEFT);
+  statusLayout.setMargins(edge,edge,edge,0);
+  LinearLayout notes=mapNotes;
+  scene.addView(notes,statusLayout);
+  mapReadout.addOnLayoutChangeListener((view,left,top,right,readoutBottom,oldLeft,oldTop,oldRight,oldBottom)->{
+   FrameLayout.LayoutParams space=(FrameLayout.LayoutParams)notes.getLayoutParams();
+   if(space.topMargin!=readoutBottom+edge){
+    space.topMargin=readoutBottom+edge;
+    notes.setLayoutParams(space);
+   }
+  });
   zoomButtons=new LinearLayout(this);
   zoomButtons.setOrientation(LinearLayout.VERTICAL);
   zoomButtons.setVisibility(getPreferences(0).getBoolean("show_zoom",true)?View.VISIBLE:View.GONE);
@@ -203,7 +211,7 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
     tileNotice.setLayoutParams(noticeLayout);
    }
   });
-  mapDock=new MapDock(this,scene,mapNotes,zoomButtons,this::orientationMenu,
+  mapDock=new MapDock(this,scene,zoomButtons,this::orientationMenu,
     dockAction("Меню",this::mainMenu),dockAction("Карты",this::mapsMenu),dockAction("Метки",this::marksMenu),
     dockAction("Файловый менеджер",this::filesMenu),dockAction("Ориентирование",this::compassTapped));
   updateMapInputLock();
@@ -1592,7 +1600,9 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
   status=mapNote("",11);
   mapNotes.addView(status,new LinearLayout.LayoutParams(-2,-2));
   setMapFeedback(compositionError);
-  TextView attribution=mapNote(android.text.TextUtils.join("\n",credits),9);
+  TextView attribution=mapNote(android.text.TextUtils.join("\n",credits),8);
+  attribution.setTextColor(0xa6ffffff);
+  attribution.setShadowLayer(1,0,1,0x99000000);
   attribution.setVisibility(credits.isEmpty()?View.GONE:View.VISIBLE);
   mapNotes.addView(attribution,new LinearLayout.LayoutParams(-2,-2));
  }
@@ -2274,7 +2284,7 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
    runOnUiThread(()->{if(!disposed)Toast.makeText(this,"Снимок карты сохранён",Toast.LENGTH_SHORT).show();});
   });
  }
- protected void onActivityResult(int request,int result,Intent intent){super.onActivityResult(request,result,intent);if(request==CAPTURE_CENTER_AUDIO){finishCenterAudio(result,intent);return;}if(request==CAPTURE_CENTER_PHOTO){finishCenterPhoto(result);return;}if(request==EXPORT_MAP_SNAPSHOT){finishMapSnapshot(result,intent);return;}if(request==DEM){if(result==RESULT_OK)show(true);return;}if(request==LAYERS){refreshMapOnResume=false;if(result==RESULT_OK)show(true);return;}if(request==CATALOG){if(result==RESULT_OK){refreshMapOnResume=false;int action=intent==null?0:intent.getIntExtra(MapCatalogActivity.RESULT_ACTION,0);if(action==MapCatalogActivity.ACTION_SETTINGS)onlineSettings();else if(action==MapCatalogActivity.ACTION_EXPORT){refreshMapOnResume=true;startActivity(new Intent(this,CacheExportActivity.class).putExtra("project",projectId));}else{show(true);fitImportedBounds(intent==null?null:intent.getDoubleArrayExtra(MapCatalogActivity.RASTER_BOUNDS));}}return;}if(request==IMPORT_OZI&&result==RESULT_OK&&intent!=null&&!busy){selectedOzi(intent);return;}if(request==IMPORT_TIFF&&result==RESULT_OK&&intent!=null&&intent.getData()!=null&&!busy){final Uri selected=intent.getData();AlertDialog confirm=new AlertDialog.Builder(this).setTitle("Импорт GeoTIFF").setMessage("Локальная копия заменит сохранённый MBTiles этого проекта после успешной проверки. Поддержаны RGB/gray8 strips/tiles: raw или Deflate, EPSG:4326/3857, без DEM. Поворот/скос: raw strips или TIFF tiles. До 512 МиБ/20 000 тайлов. Исходный файл и объекты сохраняются.").setPositiveButton("Импортировать",(d,w)->importMap(selected,true)).setNegativeButton("Отмена",null).create();confirm.setOnShowListener(d->compositionFont(confirm.getWindow().getDecorView()));confirm.show();return;}if(request!=IMPORT_MAP||result!=RESULT_OK||intent==null||intent.getData()==null||busy)return;importMap(intent.getData());}
+ protected void onActivityResult(int request,int result,Intent intent){super.onActivityResult(request,result,intent);if(request==CAPTURE_CENTER_AUDIO){finishCenterAudio(result,intent);return;}if(request==CAPTURE_CENTER_PHOTO){finishCenterPhoto(result);return;}if(request==EXPORT_MAP_SNAPSHOT){finishMapSnapshot(result,intent);return;}if(request==DEM){if(result==RESULT_OK)show(true);return;}if(request==LAYERS){refreshMapOnResume=false;if(result==RESULT_OK){show(true);if(intent!=null)fitImportedBounds(intent.getDoubleArrayExtra(MapCatalogActivity.RASTER_BOUNDS),true);}return;}if(request==CATALOG){if(result==RESULT_OK){refreshMapOnResume=false;int action=intent==null?0:intent.getIntExtra(MapCatalogActivity.RESULT_ACTION,0);if(action==MapCatalogActivity.ACTION_SETTINGS)onlineSettings();else if(action==MapCatalogActivity.ACTION_EXPORT){refreshMapOnResume=true;startActivity(new Intent(this,CacheExportActivity.class).putExtra("project",projectId));}else{show(true);if(intent!=null)fitImportedBounds(intent.getDoubleArrayExtra(MapCatalogActivity.RASTER_BOUNDS),intent.getBooleanExtra(MapCatalogActivity.RASTER_OVERLAY,false));}}return;}if(request==IMPORT_OZI&&result==RESULT_OK&&intent!=null&&!busy){selectedOzi(intent);return;}if(request==IMPORT_TIFF&&result==RESULT_OK&&intent!=null&&intent.getData()!=null&&!busy){final Uri selected=intent.getData();AlertDialog confirm=new AlertDialog.Builder(this).setTitle("Импорт GeoTIFF").setMessage("Локальная копия заменит сохранённый MBTiles этого проекта после успешной проверки. Поддержаны RGB/gray8 strips/tiles: raw или Deflate, EPSG:4326/3857, без DEM. Поворот/скос: raw strips или TIFF tiles. До 512 МиБ/20 000 тайлов. Исходный файл и объекты сохраняются.").setPositiveButton("Импортировать",(d,w)->importMap(selected,true)).setNegativeButton("Отмена",null).create();confirm.setOnShowListener(d->compositionFont(confirm.getWindow().getDecorView()));confirm.show();return;}if(request!=IMPORT_MAP||result!=RESULT_OK||intent==null||intent.getData()==null||busy)return;importMap(intent.getData());}
  private void importMap(final Uri uri){importMap(uri,false);}
  private void importMap(final Uri uri,final boolean tiff){
   if(!"content".equals(uri.getScheme())&&!"file".equals(uri.getScheme())){error("Выберите локальный файл");return;}
@@ -2295,12 +2305,18 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
   });
  }
  private void importFinished(final String failed,final double[] importedBounds){runOnUiThread(()->{if(disposed)return;busy=false;if(failed!=null){error(failed);setMapFeedback("Карта не заменена: "+failed);}else {OnlineMapSettings.use(this,projectId,false);show(true);fitImportedBounds(importedBounds);Toast.makeText(this,importedBounds!=null&&MapCompositionSettings.active(this,projectId)?"Карта сохранена. При необходимости добавьте локальный слой в «Слои карты».":"Локальная карта сохранена",Toast.LENGTH_LONG).show();}});}
- private void fitImportedBounds(double[] bounds){
+ private void fitImportedBounds(double[] bounds){fitImportedBounds(bounds,false);}
+ private void fitImportedBounds(double[] bounds,boolean overlay){
   LocalMapView importedView=map;
   if(bounds==null||bounds.length!=4||importedView==null)return;
   importedView.post(()->{
    if(disposed||map!=importedView)return;
    double[] fit=GeoRasterTransform.viewport(bounds[0],bounds[1],bounds[2],bounds[3],importedView.getWidth(),importedView.getHeight());
+   if(overlay){
+    double[] current=importedView.viewport();
+    double lon=MapMath.lon(current[0]),lat=MapMath.lat(current[1]);
+    if(lon>=bounds[0]&&lon<=bounds[2]&&lat>=bounds[1]&&lat<=bounds[3]&&current[2]>=fit[2]-2)return;
+   }
    importedView.restore(fit[0],fit[1],fit[2]);
    saveView();
   });

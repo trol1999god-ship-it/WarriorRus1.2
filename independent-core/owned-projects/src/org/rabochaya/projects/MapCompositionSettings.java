@@ -26,7 +26,45 @@ public final class MapCompositionSettings {
  static MapComposition displayed(Context context,Snapshot snapshot){
   return displayedStackEditable(snapshot)?snapshot.composition:singleMap(context,snapshot.composition.project);
  }
- public static synchronized Snapshot save(Context c,long project,Snapshot previous,MapComposition next,boolean enabled)throws IOException{if(previous==null||previous.composition.project!=project||next.project!=project)throw new IOException("Состав относится к другому проекту");SharedPreferences p=prefs(c);if(!Objects.equals(p.getString(key(project),null),previous.raw)||p.getBoolean(activeKey(project),false)!=previous.enabled)throw new IOException("Состав изменился в другом окне. Откройте менеджер повторно");String raw=Base64.encodeToString(next.encode(),Base64.NO_WRAP);if(!p.edit().putString(key(project),raw).putBoolean(activeKey(project),enabled).commit())throw new IOException("Не удалось сохранить состав карт");return new Snapshot(next,enabled,raw);}
+ public static synchronized Snapshot save(Context c,long project,Snapshot previous,MapComposition next,boolean enabled)throws IOException{
+  if(previous==null||previous.composition.project!=project||next.project!=project)throw new IOException("Состав относится к другому проекту");
+  SharedPreferences p=prefs(c);
+  if(!Objects.equals(p.getString(key(project),null),previous.raw)||p.getBoolean(activeKey(project),false)!=previous.enabled)
+   throw new IOException("Состав изменился в другом окне. Откройте менеджер повторно");
+  String raw=Base64.encodeToString(next.encode(),Base64.NO_WRAP);
+  SharedPreferences.Editor change=p.edit().putString(key(project),raw).putBoolean(activeKey(project),enabled);
+  rememberMaps(change,previous.composition);
+  rememberMaps(change,next);
+  if(!change.commit())throw new IOException("Не удалось сохранить состав карт");
+  return new Snapshot(next,enabled,raw);
+ }
+ private static String importedPrefix(long project){return "imported_map_"+project+"_";}
+ private static boolean imported(MapComposition.Layer layer){
+  if(!"local".equals(layer.kind)||layer.key.isEmpty())return false;
+  for(HgtHillshade.Style style:HgtHillshade.Style.values())if(style.title.equals(layer.name))return false;
+  return true;
+ }
+ private static void rememberMaps(SharedPreferences.Editor editor,MapComposition composition){
+  for(MapComposition.Layer layer:composition.layers)
+   if(imported(layer))editor.putString(importedPrefix(composition.project)+layer.key,layer.name);
+ }
+ static synchronized List<MapComposition.Layer> importedMaps(Context c,Snapshot snapshot){
+  long project=snapshot.composition.project;
+  String prefix=importedPrefix(project);
+  Map<String,MapComposition.Layer> maps=new LinkedHashMap<>();
+  for(Map.Entry<String,?> entry:prefs(c).getAll().entrySet()){
+   if(!entry.getKey().startsWith(prefix)||!(entry.getValue() instanceof String))continue;
+   String id=entry.getKey().substring(prefix.length());
+   try{maps.put(id,MapComposition.Layer.imported(id,(String)entry.getValue()));}
+   catch(IllegalArgumentException ignored){/* Ignore an invalid saved map record. */}
+  }
+  for(MapComposition.Layer layer:snapshot.composition.layers)if(imported(layer))maps.put(layer.id,layer);
+  List<MapComposition.Layer> installed=new ArrayList<>(maps.values());
+  for(Iterator<MapComposition.Layer> each=installed.iterator();each.hasNext();)
+   if(!LocalRasterStore.mapFile(c,project,each.next().key).isFile())each.remove();
+  Collections.sort(installed,(first,second)->String.CASE_INSENSITIVE_ORDER.compare(first.name,second.name));
+  return installed;
+ }
  public static final class PresetsSnapshot {public final MapCompositionPresets presets;private final String raw;private PresetsSnapshot(MapCompositionPresets presets,String raw){this.presets=presets;this.raw=raw;}}
  private static String presetsKey(long project){key(project);return "presets_"+project;}
  private static void existing(Context c,long project)throws IOException{ProjectStore store=new ProjectStore(c);try{if(!store.exists(project))throw new IOException("Проект больше не существует");}finally{store.close();}}
@@ -39,5 +77,11 @@ public final class MapCompositionSettings {
  public static synchronized Snapshot applyPreset(Context c,long project,Snapshot previous,PresetsSnapshot presets,String name)throws IOException{presetsMatch(c,project,presets);compositionMatch(c,project,previous);MapCompositionPresets.Entry entry=presets.presets.find(name);if(entry==null)throw new IOException("Набор больше не найден");return save(c,project,previous,entry.composition,true);}
  /** An explicit legacy single-map choice suspends the stack, but preserves it for later use. */
  public static synchronized void suspend(Context c,long project){if(project>0&&active(c,project)&&!prefs(c).edit().putBoolean(activeKey(project),false).commit())throw new IllegalStateException("Не удалось переключить подложку карты");}
- public static synchronized void removeDeletedProject(Context c,long project){if(project>0)prefs(c).edit().remove(key(project)).remove(activeKey(project)).remove(presetsKey(project)).commit();}
+ public static synchronized void removeDeletedProject(Context c,long project){
+  if(project<=0)return;
+  SharedPreferences p=prefs(c);
+  SharedPreferences.Editor delete=p.edit().remove(key(project)).remove(activeKey(project)).remove(presetsKey(project));
+  for(String entry:p.getAll().keySet())if(entry.startsWith(importedPrefix(project)))delete.remove(entry);
+  delete.commit();
+ }
 }
