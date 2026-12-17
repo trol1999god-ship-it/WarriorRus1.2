@@ -16,6 +16,7 @@ import android.widget.TextView;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -52,19 +53,31 @@ public final class LocalMarksActivity extends Activity {
    if(state!=null){
     ArrayList<String> saved=state.getStringArrayList("folders");
     if(saved!=null&&!saved.isEmpty())try{
-     List<LocalMarksStorage.Entry> restored=new ArrayList<>();
-     for(String address:saved)restored.add(storage.restore(address));
-     path.clear();path.addAll(restored);
+     restorePath(saved);
     }catch(IOException|RuntimeException unavailable){showError(unavailable);}
     String source=state.getString("clipboard");
     if(source!=null)try{clipboard=storage.restore(source);cut=state.getBoolean("cut");}
     catch(IOException|RuntimeException unavailable){showError(unavailable);}
+   }
+   String markedFolder=getPreferences(0).getString("mapFolderStack",null);
+   if(maps&&state==null&&markedFolder!=null)try{
+    restorePath(Arrays.asList(markedFolder.split("\n")));
+    refresh();
+    return;
+   }catch(IOException|RuntimeException unavailable){
+    getPreferences(0).edit().remove("mapFolderStack").apply();
    }
    String granted=getPreferences(0).getString(treeKey(PICK_DEVICE),null);
    if(maps&&state==null&&granted!=null)try{openTree(Uri.parse(granted));return;}
    catch(IOException|RuntimeException unavailable){showError(unavailable);}
    refresh();
   }catch(IOException failure){showError(failure);}
+ }
+
+ private void restorePath(List<String> addresses)throws IOException{
+  List<LocalMarksStorage.Entry> restored=new ArrayList<>();
+  for(String address:addresses)restored.add(storage.restore(address));
+  path.clear();path.addAll(restored);
  }
 
  private void build(){
@@ -144,6 +157,10 @@ public final class LocalMarksActivity extends Activity {
 
  private void chooseMap(Uri uri){
   if(uri==null)return;
+  if(current().document!=null&&current().document.getAuthority().equals(uri.getAuthority())
+      &&uri.getPathSegments().size()>=4&&"tree".equals(uri.getPathSegments().get(0))){
+   getPreferences(0).edit().putString("mapFolderStack",android.text.TextUtils.join("\n",addresses())).apply();
+  }
   setResult(RESULT_OK,new Intent().setData(uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));
   finish();
  }
@@ -278,10 +295,14 @@ public final class LocalMarksActivity extends Activity {
 
  @Override protected void onSaveInstanceState(Bundle state){
   super.onSaveInstanceState(state);
+  state.putStringArrayList("folders",addresses());
+  if(clipboard!=null){state.putString("clipboard",clipboard.address());state.putBoolean("cut",cut);}
+ }
+
+ private ArrayList<String> addresses(){
   ArrayList<String> addresses=new ArrayList<>();
   for(LocalMarksStorage.Entry folder:path)addresses.add(folder.address());
-  state.putStringArrayList("folders",addresses);
-  if(clipboard!=null){state.putString("clipboard",clipboard.address());state.putBoolean("cut",cut);}
+  return addresses;
  }
 
  @Override protected void onDestroy(){disposed=true;worker.shutdown();super.onDestroy();}

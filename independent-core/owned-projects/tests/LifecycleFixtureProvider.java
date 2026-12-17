@@ -201,7 +201,10 @@ public final class LifecycleFixtureProvider extends ContentProvider {
     add(result,fields,"QA-folder",directory);
     add(result,fields,"device-map.mbtiles","application/octet-stream");
     add(result,fields,"readme.txt","text/plain");
-   }else if(document.equals("QA-folder"))add(result,fields,"second-map.mbtiles","application/octet-stream");
+   }else if(document.equals("QA-folder")){
+    add(result,fields,"second-map.mbtiles","application/octet-stream");
+    add(result,fields,"neighbor-map.mbtiles","application/octet-stream");
+   }
   }else add(result,fields,document,document.startsWith("QA-")?directory:"application/octet-stream");
   return result;
  }

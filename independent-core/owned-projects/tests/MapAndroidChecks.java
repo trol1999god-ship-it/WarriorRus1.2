@@ -5440,9 +5440,12 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
    waitText("Карты на устройстве");waitText("device-map.mbtiles");waitText("readme.txt");
    mapEvidence("device-map-library","after","Память устройства","embedded browser shows all sibling files from its remembered folder");
    click("QA-folder");waitText("second-map.mbtiles");
-   sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK);waitText("device-map.mbtiles");
-   click("device-map.mbtiles");waitText("Добавить как слой");click("Отмена");
+   click("second-map.mbtiles");waitText("Добавить как слой");click("Отмена");
    check(waitText("Выбрать файл карты")!=null,"the selected file returns directly to the existing map import flow");
+   click("Выбрать файл карты");waitText("second-map.mbtiles");waitText("neighbor-map.mbtiles");
+   mapEvidence("device-map-return-folder","after","Выбрать файл карты","the same subfolder and its neighboring maps reopen");
+   sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK);waitText("device-map.mbtiles");
+   sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK);waitText("Выбрать файл карты");
   }finally{
    Activity child=library;
    if(child!=null)runOnMainSync(child::finish);
