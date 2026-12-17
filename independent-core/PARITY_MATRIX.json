@@ -1555,6 +1555,14 @@
           "35": {"window_px": "900×720", "mapmarkspanel_assertions": 144, "artifact": 17067118903}
         },
         "waypoint_appearance": "035806 и обработчики caz, cii, few, fev. Выбор установленного SVG, снятие пользовательской иконки, шесть значений стиля, отрисовка имени и его выравнивание.",
+        "waypoint_appearance_qa": {
+          "source_sha": "104e895d02b3b74ab99d3cf0f4d470b6464334a5",
+          "ci": "https://github.com/trol1999god-ship-it/WarriorRus1.2/actions/runs/49946407581",
+          "23": {"window_px": "320×640", "mapmarkspanel_assertions": 181, "maptargetmenu_assertions": 268, "mapsnapshot_assertions": 214, "artifact": 17067753574},
+          "35": {"window_px": "900×720", "mapmarkspanel_assertions": 184, "maptargetmenu_assertions": 268, "mapsnapshot_assertions": 214, "artifact": 17068535479},
+          "qa_apk_artifact": 17066683983,
+          "qa_apk_sha256": "844abce2f49760a57724c25f7bd5a3ceb475b52d1883c0aef14fe9e4e136fbde"
+        },
         "open": "Полный вид раскрытого меню, состав иконок и точный внешний вид форм, вложения, карточки и свойства по типам, корни Локальных меток, поиск, сортировки и сохранение группы."
       },
       "current_behavior": "Создание и правка названия, координат и описания подтверждены после force-stop и импорта KMZ. На карте проверены отдельные входы в сортировку и меню группы, порядок по имени, видимость и очистка отображения с подтверждением.",
