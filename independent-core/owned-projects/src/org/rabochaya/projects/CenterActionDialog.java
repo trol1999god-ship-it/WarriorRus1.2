@@ -61,15 +61,15 @@ final class CenterActionDialog {
   group.setVisibility(expanded?View.VISIBLE:View.GONE);
  }
 
- void command(String title,String description,String icon,Runnable action){
-  command(title,description,icon,false,action);
+ View command(String title,String description,String icon,Runnable action){
+  return command(title,description,icon,false,action);
  }
 
  void subcommand(String title,String icon,Runnable action){
   command(title,null,icon,true,action);
  }
 
- private void command(String title,String description,String icon,boolean nested,Runnable action){
+ private View command(String title,String description,String icon,boolean nested,Runnable action){
   LinearLayout row=new LinearLayout(activity);
   row.setGravity(Gravity.CENTER_VERTICAL);
   row.setMinimumHeight(dp(48));
@@ -90,6 +90,7 @@ final class CenterActionDialog {
   row.setFocusable(true);
   row.setOnClickListener(v->{dialog.dismiss();action.run();});
   commands.addView(row,new LinearLayout.LayoutParams(-1,-2));
+  return row;
  }
 
  void show(){WorkspaceUi.showDialog(activity,dialog);}

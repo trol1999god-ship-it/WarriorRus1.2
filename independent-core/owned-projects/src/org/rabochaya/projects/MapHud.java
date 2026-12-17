@@ -206,6 +206,25 @@ final class MapHud {
       canvas.drawLine(14,21,21,14,paint);
      }
      break;
+    case "waypoint_style_location":
+     paint.setStyle(Paint.Style.FILL);
+     paint.setColor(0xff141713);
+     canvas.drawCircle(12,12,8,paint);
+     paint.setStyle(Paint.Style.STROKE);
+     break;
+    case "waypoint_style_C":
+    case "waypoint_style_L":
+    case "waypoint_style_R":
+     paint.setStyle(Paint.Style.FILL);
+     paint.setColor(0xffedf4f6);
+     canvas.drawRoundRect(3,3,21,21,2,2,paint);
+     paint.setColor(0xff679ab9);
+     canvas.drawRect(5,6,19,8,paint);
+     canvas.drawRect(5,11,19,13,paint);
+     int start="waypoint_style_L".equals(name)?5:"waypoint_style_R".equals(name)?12:8;
+     canvas.drawRect(start,16,start+7,18,paint);
+     paint.setStyle(Paint.Style.STROKE);
+     break;
     case "marks_confirm":
      paint.setStyle(Paint.Style.FILL);
      paint.setColor(0xffeef2f5);

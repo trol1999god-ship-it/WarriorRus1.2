@@ -44,10 +44,10 @@ public final class ObjectTreeWrites {
  public static KmlProject saveMapFeature(ProjectStore store, long id, Element original,
                                          String type, String title, String description,
                                          List<double[]> points) throws IOException {
-  return saveMapFeature(store,id,original,type,title,description,points,Collections.emptyMap());
+  return saveMapFeature(store,id,original,type,title,description,points,Collections.emptyMap(),null);
  }
  static KmlProject saveMapFeature(ProjectStore store,long id,Element original,String type,String title,
-                                  String description,List<double[]> points,Map<String,String> properties)throws IOException {
+                                  String description,List<double[]> points,Map<String,String> properties,WaypointIcons.Selection icon)throws IOException {
   SQLiteDatabase db = store.getWritableDatabase();
   db.beginTransaction();
   try {
@@ -63,8 +63,17 @@ public final class ObjectTreeWrites {
     }
     FeatureEdits.metadata(current, title, description);
     if (points != null) FeatureEdits.movePoint(current, points);
-    for(Map.Entry<String,String> property:properties.entrySet())
+    for(Map.Entry<String,String> property:properties.entrySet()){
+     if(WaypointStyle.PROPERTY.equals(property.getKey())&&WaypointStyle.read(property.getValue()).alignment==null
+         &&new KmlComponentStyle.Resolver(current.getOwnerDocument()).resolve(current).iconHidden)
+      KmlComponentStyleEdit.restoreLocationMarker(current);
      FeatureEdits.editProperty(current,property.getKey(),property.getValue());
+    }
+    if(icon!=null){
+     if(icon.svg==null)KmlComponentStyleEdit.assignIcon(current,"");
+     else attachSvg(project,current,icon.svg);
+     FeatureEdits.editProperty(current,"icon",icon.name);
+    }
    }
    ProjectWrites.savePreservingAssets(store, id, project);
    KmlProject saved = store.load(id);
@@ -100,7 +109,10 @@ public final class ObjectTreeWrites {
     if(mark.kind==CenterMark.Kind.MEASURE)ObjectExchange.data(created,CenterMark.MEASUREMENT,"1");
     if(mark.kind==CenterMark.Kind.SLOPE)ObjectExchange.data(created,CenterMark.SLOPE,"1");
     if(mark.kind.color!=0)KmlComponentStyleEdit.initializeLineColor(created,mark.kind.color);
-    if(mark.kind==CenterMark.Kind.TEXT)KmlComponentStyleEdit.initializeTextMarker(created);
+    if(mark.kind==CenterMark.Kind.TEXT){
+     KmlComponentStyleEdit.initializeTextMarker(created);
+     ObjectExchange.data(created,WaypointStyle.PROPERTY,WaypointStyle.NAME_AT_CENTER.code);
+    }
     if(media!=null)MediaLinks.add(project,created,media.name,media.mime,media.bytes);
    }
    ProjectWrites.savePreservingAssets(store,id,project);
@@ -181,21 +193,13 @@ public final class ObjectTreeWrites {
   try (InputStream selected = input) {
    bytes = readSvg(selected);
   }
-  String href = "icons/rk-" + digest(bytes) + ".svg";
   SQLiteDatabase db = store.getWritableDatabase();
   db.beginTransaction();
   try {
    KmlProject project = store.load(id);
    Element feature = KmlComponentStyleEdit.marker(project.root(), key, expected);
-   String entry = KmlProject.safePath(project.entry);
-   String path = entry.substring(0, entry.lastIndexOf('/') + 1) + href;
-   byte[] present = project.assets.get(path);
-   if (path.equals(entry) || (present != null && !Arrays.equals(present, bytes))) {
-    throw new IOException("SVG: путь значка уже занят");
-   }
-   if (present == null) project.assets.put(path, bytes);
    if (color != null) KmlComponentStyleEdit.apply(project.root(), key, expected, "component-icon", color);
-   KmlComponentStyleEdit.assignIcon(feature, href);
+   attachSvg(project,feature,bytes);
    ProjectWrites.savePreservingAssets(store, id, project);
    KmlProject saved = store.load(id);
    db.setTransactionSuccessful();
@@ -203,6 +207,16 @@ public final class ObjectTreeWrites {
   } finally {
    db.endTransaction();
   }
+ }
+
+ private static void attachSvg(KmlProject project,Element feature,byte[] bytes)throws IOException{
+  String href="icons/rk-"+digest(bytes)+".svg";
+  String entry=KmlProject.safePath(project.entry);
+  String path=entry.substring(0,entry.lastIndexOf('/')+1)+href;
+  byte[] present=project.assets.get(path);
+  if(path.equals(entry)||present!=null&&!Arrays.equals(present,bytes))throw new IOException("SVG: путь значка уже занят");
+  if(present==null)project.assets.put(path,bytes);
+  KmlComponentStyleEdit.assignIcon(feature,href);
  }
 
  static byte[] readSvg(InputStream input) throws IOException {

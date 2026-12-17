@@ -9,6 +9,7 @@ public final class LocalMapView extends View {
  private int localTargetColor;
  private final IdentityHashMap<KmlProject.Geometry,List<List<double[]>>> filteredTrackRings=new IdentityHashMap<>();
  private final IdentityHashMap<org.w3c.dom.Element,KmlComponentStyle> componentStyles=new IdentityHashMap<>();
+ private final IdentityHashMap<org.w3c.dom.Element,WaypointStyle> waypointStyles=new IdentityHashMap<>();
  private final Set<KmlProject.Feature> measurements=Collections.newSetFromMap(new IdentityHashMap<>());
  private final Handler mainHandler = new Handler(Looper.getMainLooper());
  private final IdentityHashMap<org.w3c.dom.Element,SymbolImage> symbolImages=new IdentityHashMap<>();
@@ -136,7 +137,12 @@ public final class LocalMapView extends View {
    KmlComponentStyle.Resolver resolver=resolvers.get(document);
    if(resolver==null){resolver=new KmlComponentStyle.Resolver(document);resolvers.put(document,resolver);}
    componentStyles.put(feature.element,resolver.resolve(feature.element));
-   if("1".equals(ObjectExchange.data(feature.element).get(CenterMark.MEASUREMENT)))measurements.add(feature);
+   Map<String,String> properties=ObjectExchange.data(feature.element);
+   if("1".equals(properties.get(CenterMark.MEASUREMENT)))measurements.add(feature);
+   if(feature.shapes.size()==1&&"Point".equals(feature.shapes.get(0).type)){
+    WaypointStyle style=WaypointStyle.read(properties.get(WaypointStyle.PROPERTY));
+    if(style!=WaypointStyle.DEFAULT)waypointStyles.put(feature.element,style);
+   }
   }
   setContentDescription("Карта и объекты KML. Перемещение одним пальцем, масштаб двумя.");
   contextGesture=new GestureDetector(context,new GestureDetector.SimpleOnGestureListener(){public boolean onDown(MotionEvent e){return true;}public void onLongPress(MotionEvent e){if(!disposed&&!paused&&!moved&&draft==null&&e.getPointerCount()==1){longConsumed=true;cancelPendingTap();listener.longPressed(MapMath.lat(cy+(e.getY()-getHeight()/2.0)/world()),MapMath.lon(cx+(e.getX()-getWidth()/2.0)/world()));}}});
@@ -380,6 +386,9 @@ public final class LocalMapView extends View {
   for(KmlProject.Feature feature:features){
    KmlComponentStyle style=componentStyles.get(feature.element);
    if(style==null)style=KmlComponentStyle.EMPTY;
+   WaypointStyle waypoint=waypointStyle(feature);
+   boolean showName=showsMarkName(feature,style,waypoint);
+   boolean nameOnly=showName&&waypoint.alignment!=null;
    List<Cdr18Writer.Item> items=new ArrayList<>();
    double[] label=null;
    for(KmlProject.Geometry shape:feature.shapes){
@@ -387,7 +396,7 @@ public final class LocalMapView extends View {
      double[] coordinate=shape.rings.get(0).get(0);
      double x=area.width/2.0+MapMath.delta(MapMath.x(coordinate[0]),centerX)*area.world;
      double y=area.height/2.0+(MapMath.y(coordinate[1])-centerY)*area.world;
-     if(style.iconHidden){
+     if(style.iconHidden||nameOnly){
       if(x>=0&&x<area.width&&y>=0&&y<area.height)label=new double[]{x,y};
       continue;
      }
@@ -429,11 +438,18 @@ public final class LocalMapView extends View {
      if(label==null)label=paths.get(0);
     }
    }
-   if(labelsVisible&&label!=null&&!feature.name.isEmpty()&&(style.label==null||(style.label>>>24)!=0)
-       &&(style.labelScale==null||style.labelScale>0)){
-    double size=14*getResources().getDisplayMetrics().scaledDensity*(style.labelScale==null?1:style.labelScale);
-    int offset=style.iconHidden?0:14;
-    if(!items.isEmpty()||style.iconHidden)items.add(Cdr18Writer.text(feature.name,label[0]+offset,label[1]-offset,size));
+   if(showName&&label!=null&&(!items.isEmpty()||style.iconHidden||nameOnly)){
+    float size=markNameSize(style),offset=style.iconHidden?0:14;
+    double x=label[0]+offset,y=label[1]-offset;
+    if(nameOnly){
+     x=label[0]+waypoint.nameOffsetX(size);
+     y=label[1]-size/2;
+     Paint measure=new Paint(paint);
+     measure.setTextSize(size);
+     if(waypoint.alignment==Paint.Align.CENTER)x-=measure.measureText(feature.name)/2;
+     if(waypoint.alignment==Paint.Align.RIGHT)x-=measure.measureText(feature.name);
+    }
+    items.add(Cdr18Writer.text(feature.name,x,y,size));
    }
    if(items.isEmpty())continue;
    org.w3c.dom.Element folder=printFolder(feature.element);
@@ -532,27 +548,36 @@ public final class LocalMapView extends View {
 
  private void drawFeatures(Canvas canvas,double centerX,double centerY,double pixelsPerWorld,int width,int height,boolean screen){
   int labels=0;
-  for(KmlProject.Feature f:features){KmlComponentStyle style=componentStyles.get(f.element);if(style==null)style=KmlComponentStyle.EMPTY;int line=style.line==null?markerColor:style.line;float[] label=null;for(KmlProject.Geometry g:f.shapes){paint.setColor(line);paint.setStrokeWidth((style.width==null?3*getResources().getDisplayMetrics().density:style.width)*markerScale);paint.setStyle(Paint.Style.STROKE);
+  for(KmlProject.Feature f:features){
+   KmlComponentStyle style=componentStyles.get(f.element);if(style==null)style=KmlComponentStyle.EMPTY;
+   WaypointStyle waypoint=waypointStyle(f);
+   boolean showName=labels<200&&showsMarkName(f,style,waypoint);
+   boolean nameOnly=showName&&waypoint.alignment!=null;
+   int line=style.line==null?markerColor:style.line;float[] label=null;for(KmlProject.Geometry g:f.shapes){paint.setColor(line);paint.setStrokeWidth((style.width==null?3*getResources().getDisplayMetrics().density:style.width)*markerScale);paint.setStyle(Paint.Style.STROKE);
    if("Point".equals(g.type)){
     double[] p=g.rings.get(0).get(0);
     float[] point={(float)(width/2.0+MapMath.delta(MapMath.x(p[0]),centerX)*pixelsPerWorld),
       (float)(height/2.0+(MapMath.y(p[1])-centerY)*pixelsPerWorld)};
-    if(!style.iconHidden)drawMarker(canvas,f.element,style,point[0],point[1]);
+    if(!style.iconHidden&&!nameOnly)drawMarker(canvas,f.element,style,point[0],point[1]);
     label=point;
    }
    else {Path path=new Path();path.setFillType(Path.FillType.EVEN_ODD);for(List<double[]> ring:displayedRings(g)){boolean first=true;double previous=0;for(double[] c:ring){double worldX=MapMath.x(c[0]);double px;if(first)px=MapMath.delta(worldX,centerX);else px=previous+MapMath.delta(worldX,MapMath.wrap(centerX+previous));previous=px;float x=(float)(width/2.0+px*pixelsPerWorld),y=(float)(height/2.0+(MapMath.y(c[1])-centerY)*pixelsPerWorld);if(label==null)label=new float[]{x,y};if(first){path.moveTo(x,y);first=false;}else path.lineTo(x,y);}if("Polygon".equals(g.type))path.close();}
     if("Polygon".equals(g.type)){if(!Boolean.FALSE.equals(style.fill)){paint.setStyle(Paint.Style.FILL);paint.setColor(style.polygon==null?(KmlComponentStyle.DEFAULT_COLOR&0xffffff)|0x45000000:style.polygon);canvas.drawPath(path,paint);}paint.setStyle(Paint.Style.STROKE);paint.setColor(line);if(!Boolean.FALSE.equals(style.outline)&&(style.width==null||style.width>0))canvas.drawPath(path,paint);}else if(style.width==null||style.width>0)canvas.drawPath(path,paint);
    }}
-   if(labelsVisible&&label!=null&&labels++<200&&(style.label==null||(style.label>>>24)!=0)&&(style.labelScale==null||style.labelScale>0)){
+   if(showName&&label!=null){
+    labels++;
     int upright=canvas.save();
     float offset=style.iconHidden?0:14;
-    float textX=label[0]+offset,textY=label[1]-offset;
+    float size=markNameSize(style);
+    float offsetX=nameOnly?waypoint.nameOffsetX(size):offset,offsetY=nameOnly?size/2:offset;
+    float textX=label[0]+offsetX,textY=label[1]-offsetY;
     if(screen){
      transformPoint(label[0],label[1],projection);
      canvas.concat(inverseProjection);
-     textX=transformedPoint[0]+offset;textY=transformedPoint[1]-offset;
+     textX=transformedPoint[0]+offsetX;textY=transformedPoint[1]-offsetY;
     }
-    paint.setTextSize(14*getResources().getDisplayMetrics().scaledDensity*(style.labelScale==null?1:style.labelScale));
+    paint.setTextSize(size);
+    paint.setTextAlign(nameOnly?waypoint.alignment:Paint.Align.LEFT);
     if(style.label==null){
      paint.setColor(0xeaffffff);
      paint.setStyle(Paint.Style.STROKE);
@@ -568,9 +593,24 @@ public final class LocalMapView extends View {
      canvas.drawText(f.name,textX,textY,paint);
      paint.clearShadowLayer();
     }
+    paint.setTextAlign(Paint.Align.LEFT);
     canvas.restoreToCount(upright);
    }
   }
+ }
+
+ private WaypointStyle waypointStyle(KmlProject.Feature feature){
+  WaypointStyle style=waypointStyles.get(feature.element);
+  return style==null?WaypointStyle.DEFAULT:style;
+ }
+
+ private boolean showsMarkName(KmlProject.Feature feature,KmlComponentStyle style,WaypointStyle waypoint){
+  return waypoint.showsName(labelsVisible)&&!feature.name.isEmpty()&&(style.label==null||(style.label>>>24)!=0)
+    &&(style.labelScale==null||style.labelScale>0);
+ }
+
+ private float markNameSize(KmlComponentStyle style){
+  return 14*getResources().getDisplayMetrics().scaledDensity*(style.labelScale==null?1:style.labelScale);
  }
 
  void previewOpacity(String layer,int opacity){

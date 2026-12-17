@@ -3197,6 +3197,7 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
   check(xml.contains("name=\"comment\"><value>QA comment")&&xml.contains("name=\"keywords\"><value>QA keywords"),
     "comment and keywords are written as separate KML properties");
   click("QA_EDITED_POINT");click("Изменить свойства");waitText("QA comment");waitText("QA keywords");click("Отмена");
+  edited=verifyWaypointAppearance(id,store,edited);
   click("QA_MAP_ROUTE");
   ActivityMonitor geometry=addMonitor("org.rabochaya.projects.GeometryEditorActivity",null,false);
   try{
@@ -3222,6 +3223,48 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
   String remaining=new String((byte[])call(call(store,"load",new Class[]{long.class},id),"xml",new Class[]{}),"UTF-8");
   check(!remaining.contains("QA_MAP_ROUTE")&&remaining.contains("QA_EDITED_POINT")&&remaining.contains("QA_MAP_AREA"),
     "deletion affects only the confirmed object");
+ }
+
+ private byte[] verifyWaypointAppearance(long id,Object store,byte[] before)throws Exception{
+  File category=new File(getTargetContext().getFilesDir(),"user-icons/QA Marks");
+  File sample=new File(category,"QA-symbol.svg");
+  byte[] icon="<svg xmlns='http://www.w3.org/2000/svg' width='24' height='24'><rect x='2' y='2' width='20' height='20' fill='#00ff00'/></svg>".getBytes("UTF-8");
+  check(category.mkdirs(),"create the synthetic icon category");
+  try{
+   try(FileOutputStream file=new FileOutputStream(sample)){file.write(icon);}
+   click("QA_EDITED_POINT");click("Изменить свойства");clickDescription("Иконка");click("QA Marks");
+   mapEvidence("onscreen-mark-icon-picker","after","Иконка","select a local icon from an installed folder");
+   click("QA-symbol.svg");waitText("QA-symbol.svg");
+   click("Ещё…");click("Стиль");
+   for(String choice:new String[]{"Местоположение, Имя (по умолчанию)","Местоположение","Местоположение, Имя",
+       "Имя по центру","Имя с выравниванием слева","Имя с выравниванием справа"})
+    check(awaitDescription(choice),"available waypoint style: "+choice);
+   mapEvidence("onscreen-mark-style","after","Стиль","six positions and name treatments from v26.1");
+   clickDescription("Имя по центру");click("Отмена");
+   check(Arrays.equals(before,(byte[])call(call(store,"load",new Class[]{long.class},id),"xml",new Class[]{})),
+     "cancelling the parent form preserves the previous icon and style");
+
+   click("QA_EDITED_POINT");click("Изменить свойства");clickDescription("Иконка");click("QA Marks");click("QA-symbol.svg");
+   click("Ещё…");click("Стиль");clickDescription("Местоположение, Имя");click("OK");waitText("QA_EDITED_POINT");
+   Object withIcon=call(store,"load",new Class[]{long.class},id);
+   Element stored=centerMarkElement(withIcon,"QA_EDITED_POINT");
+   String href=stored.getElementsByTagNameNS("*","href").item(0).getTextContent();
+   boolean attached=false;
+   for(Map.Entry<String,byte[]> file:assets(withIcon).entrySet())if(file.getKey().endsWith(href))attached=Arrays.equals(file.getValue(),icon);
+   check(attached,"choosing an icon copies the original SVG bytes to the project");
+   String xml=new String((byte[])call(withIcon,"xml",new Class[]{}),"UTF-8");
+   check(xml.contains("name=\"style:wpt\"><value>F")&&xml.contains("ff0000ff"),
+     "the explicit name style is stored and the existing icon tint is retained");
+
+   click("QA_EDITED_POINT");click("Изменить свойства");waitText("QA-symbol.svg");clickDescription("Иконка");click("Нет");
+   click("Ещё…");click("Стиль");clickDescription("Местоположение");click("OK");waitText("QA_EDITED_POINT");
+   Object reset=call(store,"load",new Class[]{long.class},id);
+   Element point=centerMarkElement(reset,"QA_EDITED_POINT");
+   check(point.getElementsByTagNameNS("*","href").item(0).getTextContent().isEmpty(),"choosing no icon uses the default glyph");
+   byte[] after=(byte[])call(reset,"xml",new Class[]{});
+   check(new String(after,"UTF-8").contains("name=\"style:wpt\"><value>H"),"location-only style survives saving");
+   return after;
+  }finally{sample.delete();category.delete();}
  }
 
  private void waitFullMarksMap(android.view.View viewport)throws Exception{

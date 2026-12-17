@@ -34,6 +34,10 @@ public final class KmlComponentStyleEdit {
   add(add(addInlineStyle(feature),"IconStyle"),"scale").setTextContent("0");
  }
 
+ static void restoreLocationMarker(Element feature){
+  add(add(addInlineStyle(feature),"IconStyle"),"scale").setTextContent("1");
+ }
+
  static String encodeColor(int argb){return String.format(Locale.US,"%02x%02x%02x%02x",
     argb>>>24,argb&255,(argb>>>8)&255,(argb>>>16)&255);}
 

@@ -40,9 +40,13 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
  private static final class EditForm {
   final AlertDialog dialog;final String id,type,token;final EditText name,note,coords;
   final Map<String,EditText> extra;
-  EditForm(AlertDialog dialog,String id,String type,String token,EditText name,EditText note,EditText coords,Map<String,EditText> extra){
+  final TextView waypointStyle;
+  final TextView waypointIcon;
+  EditForm(AlertDialog dialog,String id,String type,String token,EditText name,EditText note,EditText coords,Map<String,EditText> extra,TextView waypointStyle,TextView waypointIcon){
    this.dialog=dialog;this.id=id;this.type=type;this.token=token;this.name=name;this.note=note;this.coords=coords;
    this.extra=extra;
+   this.waypointStyle=waypointStyle;
+   this.waypointIcon=waypointIcon;
   }
   Bundle snapshot(long project){
    String title=name.getText().toString(),description=note.getText().toString();
@@ -64,6 +68,13 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
     extraState.putBoolean(field.getKey()+"_open",field.getValue().isShown());
    }
    state.putBundle("extra",extraState);
+   if(waypointStyle!=null){state.putString("waypoint_style",((WaypointStyle)waypointStyle.getTag()).code);
+    state.putBoolean("waypoint_style_open",waypointStyle.isShown());}
+   if(waypointIcon!=null&&waypointIcon.getTag() instanceof WaypointIcons.Selection){
+    WaypointIcons.Selection icon=(WaypointIcons.Selection)waypointIcon.getTag();
+    state.putString("waypoint_icon",icon.name);
+    state.putByteArray("waypoint_svg",icon.svg);
+   }
    return state;
   }
  }
@@ -2567,7 +2578,7 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
   icon.setBounds(0,0,size,size);
   row.setCompoundDrawables(icon,null,null,null);
   row.setCompoundDrawablePadding(inset);
-  row.setOnClickListener(v->action.run());
+  if(action!=null)row.setOnClickListener(v->action.run());
   return row;
  }
  private void restoreEditForm(){
@@ -2626,6 +2637,8 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
   if(coords!=null)form.addView(coordinateFields);
   final Map<String,EditText> extra=new LinkedHashMap<>();
   final Map<String,Runnable> moreActions=new LinkedHashMap<>();
+  final TextView waypointIcon=point?waypointIconField(form,feature,state):null;
+  final TextView waypointStyle=point?waypointStyleField(form,feature,state,moreActions):null;
   if(point){
    addMarkTextProperty(form,feature,state,extra,moreActions,"Комментарий","comment");
    addMarkTextProperty(form,feature,state,extra,moreActions,"Ключевые слова","keywords");
@@ -2649,7 +2662,7 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
     .setPositiveButton(properties?"OK":"Сохранить",null).setNegativeButton("Отмена",null);
   final AlertDialog dialog=properties?WorkspaceUi.recordedSettingsDialog(this,builder):builder.create();
   activeEdit=new EditForm(dialog,feature==null?null:feature.element.getAttribute("id"),createType,
-    feature==null?null:ObjectTree.nodeToken(feature.element),name,note,coords,extra);
+    feature==null?null:ObjectTree.nodeToken(feature.element),name,note,coords,extra,waypointStyle,waypointIcon);
   dialog.setOnDismissListener(d->{if(activeEdit!=null&&activeEdit.dialog==dialog)activeEdit=null;});
   WorkspaceUi.showDialog(this,dialog);
   if(properties)WorkspaceUi.fitRecordedDialogOnWideMap(this,dialog);
@@ -2665,6 +2678,11 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
     if(!value.equals(FeatureEdits.property(feature.element,property.getKey())))
      changedProperties.put(property.getKey(),value);
    }
+   if(waypointStyle!=null){
+    WaypointStyle chosen=(WaypointStyle)waypointStyle.getTag();
+    if(chosen!=WaypointStyle.read(feature.element))changedProperties.put(WaypointStyle.PROPERTY,chosen.code);
+   }
+   WaypointIcons.Selection icon=waypointIcon==null?null:(WaypointIcons.Selection)waypointIcon.getTag();
    final List<double[]> points;
    try{points=coords==null||point&&originalCoordinates.contentEquals(coords.getText())?null:
       FeatureEdits.coordinates(coords.getText().toString(),feature==null?createType:"Point");}
@@ -2675,7 +2693,7 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
    dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setEnabled(false);
    worker.execute(()->{ProjectStore store=new ProjectStore(this);try{
     final KmlProject snapshot=ObjectTreeWrites.saveMapFeature(
-      store,projectId,feature==null?null:feature.element,createType,title,description,points,changedProperties);
+      store,projectId,feature==null?null:feature.element,createType,title,description,points,changedProperties,icon);
     final List<KmlProject.Feature> updated=snapshot.features(true);
     final KmlSymbolAssets icons=new KmlSymbolAssets(snapshot.root().getOwnerDocument(),snapshot.entry,snapshot.assets);
     runOnUiThread(()->{if(!disposed){dialog.dismiss();if(map!=null&&map.drawingType()!=null)map.cancelDrawing();drawingFromCenter=false;features=updated;symbolAssets=icons;busy=false;show(true);Toast.makeText(this,"Объект сохранён",Toast.LENGTH_SHORT).show();}});
@@ -2688,6 +2706,51 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
     error("Не удалось сохранить: "+failure.getMessage());
    }});}finally{store.close();}});
   });
+ }
+
+ private TextView waypointIconField(LinearLayout form,KmlProject.Feature feature,Bundle state){
+  String current=FeatureEdits.property(feature.element,"icon");
+  TextView icon=markPropertyAction(current.isEmpty()?"Иконка":current,"center_new_mark",null);
+  icon.setContentDescription("Иконка");
+  if(state!=null&&state.containsKey("waypoint_icon")){
+   WaypointIcons.Selection draft=new WaypointIcons.Selection(state.getString("waypoint_icon"),state.getByteArray("waypoint_svg"));
+   icon.setTag(draft);
+   icon.setText(draft.name.isEmpty()?"Иконка":draft.name);
+  }
+  icon.setOnClickListener(v->{
+   try{new WaypointIcons(this,selection->{
+    icon.setText(selection.name.isEmpty()?"Иконка":selection.name);
+    icon.setTag(selection);
+   }).show("");}
+   catch(IOException unavailable){error(unavailable.getMessage());}
+  });
+  form.addView(icon);
+  return icon;
+ }
+
+ private TextView waypointStyleField(LinearLayout form,KmlProject.Feature feature,Bundle state,Map<String,Runnable> actions){
+  WaypointStyle current=state==null?WaypointStyle.read(feature.element):WaypointStyle.read(state.getString("waypoint_style"));
+  LinearLayout fields=editFields();
+  fields.addView(label("Стиль",12));
+  TextView button=markPropertyAction(current.title,"marks_list",null);
+  button.setTag(current);
+  button.setOnClickListener(v->{
+   CenterActionDialog style=new CenterActionDialog(this,"Стиль");
+   for(WaypointStyle option:WaypointStyle.values()){
+    View row=style.command(option.title,null,
+     option.alignment==null?"waypoint_style_location":"waypoint_style_"+option.code,()->{
+      button.setText(option.title);
+      button.setTag(option);
+     });
+    row.setContentDescription(option.accessibleTitle());
+   }
+   style.show();
+  });
+  fields.addView(button);
+  fields.setVisibility((state==null?current!=WaypointStyle.DEFAULT:state.getBoolean("waypoint_style_open"))?View.VISIBLE:View.GONE);
+  form.addView(fields);
+  actions.put("Стиль",()->{fields.setVisibility(View.VISIBLE);button.performClick();});
+  return button;
  }
 
  private void addMarkTextProperty(LinearLayout form,KmlProject.Feature feature,Bundle state,Map<String,EditText> extra,
