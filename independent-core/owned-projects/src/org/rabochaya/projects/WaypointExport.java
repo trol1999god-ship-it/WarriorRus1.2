@@ -2,11 +2,11 @@ package org.rabochaya.projects;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
-import java.util.Map;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
-import org.w3c.dom.Element;
 
 /** Read-only snapshot of a selected waypoint and its local KML dependencies. */
 final class WaypointExport {
@@ -14,12 +14,14 @@ final class WaypointExport {
 
  static byte[] write(KmlProject source,String key,String revision,String format)throws IOException{
   KmlProject point=ObjectProjectTransfer.extract(source,key,revision);
-  Element root=point.root();
-  List<KmlProject.Feature> features=point.features(false);
-  if(features.size()!=1||!ObjectTree.is(ObjectTree.resolve(root,"0"),"Placemark"))
+  List<ObjectTree.Row> rows=ObjectTree.rows(point.root());
+  if(rows.size()!=1||!ObjectTree.is(rows.get(0).element,"Placemark"))
    throw new IOException("Выбранная точка больше не доступна");
-  KmlProject.Feature feature=features.get(0);
-  if(feature.shapes.size()!=1||!"Point".equals(feature.shapes.get(0).type))
+  // The destination was parsed as an empty document. Its original feature cache
+  // is fixed, so inspect the copied element through the shared geometry parser.
+  List<KmlProject.Geometry> geometry=new ArrayList<>(1);
+  point.geometry(rows.get(0).element,geometry);
+  if(geometry.size()!=1||!"Point".equals(geometry.get(0).type))
    throw new IOException("Выбранный объект должен быть отдельной точкой");
   byte[] xml=point.xml();
   if("kml".equals(format)){
