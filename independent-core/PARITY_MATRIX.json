@@ -1555,7 +1555,19 @@
           "qa_apk_artifact": 17093598619,
           "qa_apk_sha256": "ce4f93feccd3b181996c36983ce84239e6908e2d9de26faa7ee13f6c19e2816f"
         },
-        "open": "Значок плашки, дата, источник, масштаб и центрирование предпросмотра, раскрытие и положение по жесту, быстрые действия, «Ещё», отправка и экспорт одиночной точки."
+        "presentation_followup": {
+          "source_sha": "c8bb003774f0ebbda7a19120addff53830c8374c",
+          "reference_evidence": "035806 00:07.1 и 00:07.96",
+          "implemented": "Значок точки без плюса, отдельное центрирование предпросмотра по уже отрисованным тайлам, строка «Дата» из свойства createdAt.",
+          "targeted_qa": {
+            "ci": "https://github.com/trol1999god-ship-it/WarriorRus1.2/actions/runs/50008446247",
+            "23": {"window_px": "320×640", "maptargetmenu_assertions": 283, "artifact": 17094828281},
+            "35": {"window_px": "900×720", "maptargetmenu_assertions": 283, "artifact": 17093843974},
+            "qa_apk_artifact": 17094229431,
+            "qa_apk_sha256": "be5e46b4c183c631303a480be7f075110358811a24d6f009159571da129aa2a0"
+          }
+        },
+        "open": "Источник и масштаб предпросмотра, оформление, раскрытие и положение по жесту, быстрые действия, «Ещё», отправка и экспорт одиночной точки."
       },
       "marks_dock_and_properties": {
         "reference_evidence": "RECORDINGS_040324_040403_035806_AND_VERIFIED_HANDLER_TRACE",
