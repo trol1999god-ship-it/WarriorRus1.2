@@ -181,10 +181,10 @@ final class RouteStrokeChecks {
   qa.check(restored.contains("rk_line_start")&&restored.contains("rk_line_end")&&qa.assets(imported).size()==1
     &&Arrays.equals(qa.assets(imported).get("local/attachment.bin"),new byte[]{34,56}),
     "reopening keeps endpoint choices and existing attachments and clears generated icons");
-  verifyArchiveAtObjectLimit(entries);
   try(FileOutputStream file=new FileOutputStream(new File(qa.getTargetContext().getExternalFilesDir(null),"qa-decorated-route.kmz"))){
    file.write(archive);
   }
+  verifyArchiveAtObjectLimit(entries);
 
   qa.clickDescription("Метки");qa.click("Метки на экране");
   openProperties();

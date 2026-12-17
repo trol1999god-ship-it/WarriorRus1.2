@@ -72,12 +72,12 @@ public final class LineEndKmz {
   return copy;
  }
 
- public static KmlProject restore(KmlProject project)throws IOException{
+ public static void restore(KmlProject project)throws IOException{
   // Most archives have no portable marks.
   String directory=entryDirectory(project);
   boolean generated=false;
   for(String name:project.assets.keySet())if(name.startsWith(directory+DIRECTORY)){generated=true;break;}
-  if(!generated)return project;
+  if(!generated)return;
   // Peel off the exchange placemarks before applying the ordinary feature count limit.
   NodeList all=project.root().getOwnerDocument().getElementsByTagNameNS("*","Placemark");
   Map<String,Element> routes=new HashMap<>();
@@ -109,16 +109,14 @@ public final class LineEndKmz {
    marker.getParentNode().removeChild(marker);
    removableIcons.add(directory+href);
   }
-  if(removableIcons.isEmpty())return project;
+  if(removableIcons.isEmpty())return;
   NodeList hrefs=project.root().getOwnerDocument().getElementsByTagNameNS("*","href");
   for(int i=0;i<hrefs.getLength();i++){
    String href=hrefs.item(i).getTextContent().trim();
    while(href.startsWith("./"))href=href.substring(2);
    removableIcons.remove(directory+href);
   }
-  KmlProject restored=copy(project);
-  for(String path:removableIcons)restored.assets.remove(path);
-  return restored;
+  for(String path:removableIcons)project.assets.remove(path);
  }
 
  private static String iconHref(Element marker){

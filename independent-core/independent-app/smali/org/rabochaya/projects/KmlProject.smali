@@ -68,7 +68,7 @@
 
 
 # direct methods
-.method private constructor <init>(Lorg/w3c/dom/Document;)V
+.method private constructor <init>(Lorg/w3c/dom/Document;Ljava/lang/String;Ljava/util/Map;)V
     .locals 8
     .annotation system Ldalvik/annotation/Throws;
         value = {
@@ -108,6 +108,17 @@
     .line 38
     iput-object p1, p0, Lorg/rabochaya/projects/KmlProject;->document:Lorg/w3c/dom/Document;
 
+    if-eqz p2, :rk_plain_kml
+
+    iput-object p2, p0, Lorg/rabochaya/projects/KmlProject;->entry:Ljava/lang/String;
+
+    iget-object v0, p0, Lorg/rabochaya/projects/KmlProject;->assets:Ljava/util/LinkedHashMap;
+
+    invoke-virtual {v0, p3}, Ljava/util/LinkedHashMap;->putAll(Ljava/util/Map;)V
+
+    invoke-static {p0}, Lorg/rabochaya/projects/LineEndKmz;->restore(Lorg/rabochaya/projects/KmlProject;)V
+
+    :rk_plain_kml
     .line 39
     nop
 
@@ -1407,6 +1418,23 @@
 .end method
 
 .method public static parse([B)Lorg/rabochaya/projects/KmlProject;
+    .locals 1
+    .annotation system Ldalvik/annotation/Throws;
+        value = {
+            Ljava/io/IOException;
+        }
+    .end annotation
+
+    const/4 v0, 0x0
+
+    invoke-static {p0, v0, v0}, Lorg/rabochaya/projects/KmlProject;->parseArchive([BLjava/lang/String;Ljava/util/Map;)Lorg/rabochaya/projects/KmlProject;
+
+    move-result-object v0
+
+    return-object v0
+.end method
+
+.method private static parseArchive([BLjava/lang/String;Ljava/util/Map;)Lorg/rabochaya/projects/KmlProject;
     .locals 7
     .annotation system Ldalvik/annotation/Throws;
         value = {
@@ -1688,7 +1716,7 @@
     .line 150
     new-instance v0, Lorg/rabochaya/projects/KmlProject;
 
-    invoke-direct {v0, p0}, Lorg/rabochaya/projects/KmlProject;-><init>(Lorg/w3c/dom/Document;)V
+    invoke-direct {v0, p0, p1, p2}, Lorg/rabochaya/projects/KmlProject;-><init>(Lorg/w3c/dom/Document;Ljava/lang/String;Ljava/util/Map;)V
 
     return-object v0
 
@@ -2019,17 +2047,7 @@
 
     :rk_parse_main
     .line 94
-    invoke-static {p0}, Lorg/rabochaya/projects/KmlProject;->parse([B)Lorg/rabochaya/projects/KmlProject;
-
-    move-result-object p0
-
-    iput-object v0, p0, Lorg/rabochaya/projects/KmlProject;->entry:Ljava/lang/String;
-
-    iget-object v0, p0, Lorg/rabochaya/projects/KmlProject;->assets:Ljava/util/LinkedHashMap;
-
-    invoke-virtual {v0, p1}, Ljava/util/LinkedHashMap;->putAll(Ljava/util/Map;)V
-
-    invoke-static {p0}, Lorg/rabochaya/projects/LineEndKmz;->restore(Lorg/rabochaya/projects/KmlProject;)Lorg/rabochaya/projects/KmlProject;
+    invoke-static {p0, v0, p1}, Lorg/rabochaya/projects/KmlProject;->parseArchive([BLjava/lang/String;Ljava/util/Map;)Lorg/rabochaya/projects/KmlProject;
 
     move-result-object p0
     :rk_close_archive
