@@ -17,6 +17,7 @@ import java.nio.charset.StandardCharsets;
 
 /** Synthetic, fixed files for returning SAF results on disposable emulators. */
 public final class LifecycleFixtureProvider extends ContentProvider {
+ static final Uri MAP_TREE = uri("tree/QA-device-root");
  static final Uri SVG = uri("lifecycle.svg");
  static final Uri PACK = uri("lifecycle-pack.zip");
  static final Uri PHOTO = uri("lifecycle-photo.png");
@@ -176,6 +177,8 @@ public final class LifecycleFixtureProvider extends ContentProvider {
  }
 
  @Override public Cursor query(Uri uri,String[] projection,String selection,String[] args,String order) {
+  if(uri.getPathSegments().size()>=4&&"tree".equals(uri.getPathSegments().get(0)))
+   return treeQuery(uri,projection);
   String name=name(uri);
   String[] fields=projection==null?new String[]{OpenableColumns.DISPLAY_NAME,OpenableColumns.SIZE}:projection;
   Object[] values=new Object[fields.length];
@@ -188,6 +191,32 @@ public final class LifecycleFixtureProvider extends ContentProvider {
   return cursor;
  }
 
+ private Cursor treeQuery(Uri uri,String[] projection){
+  String document=uri.getPathSegments().get(3);
+  String directory=android.provider.DocumentsContract.Document.MIME_TYPE_DIR;
+  String[] fields=projection==null?new String[]{OpenableColumns.DISPLAY_NAME,OpenableColumns.SIZE}:projection;
+  MatrixCursor result=new MatrixCursor(fields);
+  if("children".equals(uri.getLastPathSegment())){
+   if(document.equals("QA-device-root")){
+    add(result,fields,"QA-folder",directory);
+    add(result,fields,"device-map.mbtiles","application/octet-stream");
+    add(result,fields,"readme.txt","text/plain");
+   }else if(document.equals("QA-folder"))add(result,fields,"second-map.mbtiles","application/octet-stream");
+  }else add(result,fields,document,document.startsWith("QA-")?directory:"application/octet-stream");
+  return result;
+ }
+ private static void add(MatrixCursor cursor,String[] fields,String document,String type){
+  Object[] row=new Object[fields.length];
+  for(int index=0;index<fields.length;index++){
+   switch(fields[index]){
+    case android.provider.DocumentsContract.Document.COLUMN_DOCUMENT_ID: row[index]=document;break;
+    case OpenableColumns.DISPLAY_NAME: row[index]=document;break;
+    case android.provider.DocumentsContract.Document.COLUMN_MIME_TYPE: row[index]=type;break;
+    case OpenableColumns.SIZE: row[index]=0L;break;
+   }
+  }
+  cursor.addRow(row);
+ }
  @Override public Uri insert(Uri uri,ContentValues values){throw new UnsupportedOperationException();}
  @Override public int update(Uri uri,ContentValues values,String where,String[] args){throw new UnsupportedOperationException();}
  @Override public int delete(Uri uri,String where,String[] args){throw new UnsupportedOperationException();}

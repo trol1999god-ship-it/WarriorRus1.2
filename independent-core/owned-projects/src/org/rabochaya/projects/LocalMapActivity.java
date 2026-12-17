@@ -1359,6 +1359,7 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
   for(KmlProject.Feature feature:features)if(!marksPresentation.removed.contains(markId(feature)))rows.add(feature);
   marksPanel=new MapMarksPanel(this,rows,new MapMarksPanel.Actions(){
    public void close(){closeMapMarksPanel();}
+   public void localMarks(){openLocalMarks();}
    public boolean hidden(KmlProject.Feature feature){return marksPresentation.hidden.contains(markId(feature));}
    public void toggle(KmlProject.Feature feature){
     String id=markId(feature);
@@ -1583,12 +1584,19 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
     item("Статус компаса",this::showCompassStatus),item("Курс по компасу",this::selectCompassDisplay),item("Барометр",this::showBarometer),item("Перейти к координатам",()->goToCoordinates()),item("Форматы координат",()->coordinateOptions()),item("DEM / высота центра",()->{if(canLeave())startActivityForResult(new Intent(this,DemActivity.class).putExtra("project",projectId),DEM);}),item("Показать область DEM",()->showDemCoverage()));}
  private void showDemCoverage(){if(!canLeave()||map==null||!canMoveMap())return;try{double[] view;synchronized(LocalRasterStore.class){ProjectStore store=new ProjectStore(this);try{if(!store.exists(projectId))throw new IOException("Проект удалён");}finally{store.close();}try(HgtRaster owned=HgtRaster.owned(DemActivity.file(this,projectId),projectId)){view=owned.mapViewport(map.getWidth(),map.getHeight());}}map.restore(view[0],view[1],view[2]);saveView();}catch(IOException e){error("Область DEM недоступна: "+e.getMessage());}}
  private void filesMenu(){
-  menu("Файловый менеджер",WorkspaceUi.Item.withIcon("Работа в формате файлового менеджера","files",()->{
+  menu("Файловый менеджер",
+   WorkspaceUi.Item.withIcon("Локальные метки","marks_list",this::openLocalMarks),
+   WorkspaceUi.Item.withIcon("Работа в формате файлового менеджера","files",()->{
    if(canLeave()){
     refreshOnResume=true;
     ObjectManagerActivity.openFileManager(this,projectId);
    }
   }));
+ }
+ private void openLocalMarks(){
+  if(!canLeave())return;
+  refreshOnResume=true;
+  LocalMarksActivity.open(this,projectId);
  }
  private void manager(boolean all){if(!canLeave())return;refreshOnResume=true;if(!all){ObjectManagerActivity.open(this,projectId);return;}getSharedPreferences("org.rabochaya.projects.ProjectsActivity",0).edit().putLong("project",all?-1:projectId).putString("folder","").commit();startActivity(new Intent().setClassName(this,"org.rabochaya.projects.ProjectsActivity"));}
  private void setupMapNotes(TileSource source,MapComposition composition,String compositionError){

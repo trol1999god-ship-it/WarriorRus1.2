@@ -238,6 +238,10 @@ public final class MapCatalogActivity extends Activity {
   sectionBody.addView(button,new LinearLayout.LayoutParams(-1,-2));
  }
  private void pickFile(boolean ozi){
+  if(!ozi){
+   startActivityForResult(LocalMarksActivity.mapPicker(this),PICK_MAP);
+   return;
+  }
   WorkspaceUi.showDialog(this,new AlertDialog.Builder(this).setTitle("Открыть файл через")
     .setItems(new String[]{"Файлы Android","Другой файловый менеджер"},(dialog,choice)->openFilePicker(ozi,choice==1))
     .setNegativeButton("Отмена",null));

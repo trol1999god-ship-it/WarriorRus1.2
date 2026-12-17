@@ -10,7 +10,7 @@ public final class MapAndroidChecks extends Instrumentation {
  public void onCreate(Bundle a){super.onCreate(a);args=a;start();}
  void check(boolean ok,String name){if(!ok)throw new AssertionError(name);checks++;}
  Object call(Object object,String name,Class<?>[] types,Object...values)throws Exception{return object.getClass().getMethod(name,types).invoke(object,values);}
- public void onStart(){Bundle b=new Bundle();try{ClassLoader cl=getTargetContext().getClassLoader();codec=Class.forName("org.rabochaya.projects.KmlProject",true,cl);storeClass=Class.forName("org.rabochaya.projects.ProjectStore",true,cl);tilesClass=Class.forName("org.rabochaya.projects.OfflineTiles",true,cl);String mode=args.getString("mode","flow");Bundle status=new Bundle();status.putString("stream","START "+mode+"\n");sendStatus(0,status);if(mode.equals("acceptance")||mode.equals("acceptance-resume"))new AcceptanceChecks(this).run(mode.endsWith("resume"));else if(mode.equals("markerlifecycle"))new MarkerLifecycleChecks(this).run();else if(mode.equals("iconlibrary"))new MarkerLifecycleChecks(this).iconLibrary();else if(mode.equals("ozf2"))new OziChecks(this).ozf2();else if(mode.equals("ozidata"))oziObjects();else if(mode.equals("markerlifecyclereopen"))new MarkerLifecycleChecks(this).reopen();else if(mode.equals("mapfavorites"))mapFavorites();else if(mode.equals("maptargetmenu")){mapTargetMenu();viewportAndTerrain();}else if(mode.equals("mapapplywarning"))new CompositionPresetChecks(this,new MapLayersChecks(this)).applyWarning();else if(mode.equals("maplayers")||mode.equals("maplayersreopen"))new MapLayersChecks(this).run(mode.endsWith("reopen"));else if(mode.equals("geometrycloseconfirm"))new GeometryCloseConfirmationChecks(this).run();else if(mode.equals("mappartconfirm"))new MapPartConfirmationChecks(this).run();else if(mode.equals("mapundorotation"))new MapUndoRotationChecks(this).run();else if(mode.equals("mapholeconfirm"))new MapHoleConfirmationChecks(this).run();else if(mode.equals("mapvertexconfirm"))new MapVertexConfirmationChecks(this).run();else if(mode.equals("geometrynewholeguards"))new NewHoleIntentChecks(this).run(true);else if(mode.equals("geometrynewhole"))new NewHoleIntentChecks(this).run(false);else if(mode.equals("vertexinsertion"))new VertexInsertionChecks(this).run();else if(mode.equals("geometryvertexconfirm"))new GeometryConfirmationChecks(this).run(false);else if(mode.equals("geometryholeconfirm"))new GeometryConfirmationChecks(this).run(true);else if(mode.equals("vertexscroll"))new VertexScrollChecks(this).run();else if(mode.equals("vertexrotation"))new VertexRotationChecks(this).run();else if(mode.equals("managerchooser"))new ManagerChooserChecks(this).run();else if(mode.equals("managerpasteconfirm"))new ManagerConfirmationChecks(this).run(true);else if(mode.equals("managerconfirm"))new ManagerConfirmationChecks(this).run(false);else if(mode.equals("managermove"))new ManagerMoveChecks(this).run();else if(mode.equals("managerforms"))new ManagerFormChecks(this).run();else if(mode.equals("managerrotation"))new ManagerRotationChecks(this).run();else if(mode.equals("managervisual"))new ManagerVisualChecks(this).run();else if(mode.equals("managercontext"))managerContext();else if(mode.equals("managercontextreopen"))managerContextReopen();else if(mode.equals("managerdescription"))managerDescription();else if(mode.equals("managerdescriptionreopen"))managerDescriptionReopen();else if(mode.equals("managerdates"))managerDates();else if(mode.equals("managerdatesreopen"))managerDatesReopen();else if(mode.equals("managervisibility"))managerVisibility();else if(mode.equals("managervisibilityreopen"))managerVisibilityReopen();else if(mode.equals("mapmenugroups"))mapMenuGroups();else if(mode.equals("mapscreenoptions"))mapScreenOptions();else if(mode.equals("mapsettingsoverview"))mapSettingsOverview();else if(mode.equals("mainmapmenu"))mainMapMenu();else if(mode.equals("explorerpaths"))explorerPaths();else if(mode.equals("explorerpanes"))explorerPanes();else if(mode.equals("managerfilters"))managerFilters();else if(mode.equals("managerfiltersreopen"))managerFiltersReopen();else if(mode.equals("objectformats"))formatsBeforeRestart();else if(mode.equals("objectformatsreopen"))formatsAfterRestart();else if(mode.equals("clipboard"))clipboardScreen();else if(mode.equals("clipboardreopen"))clipboardReopen();else if(mode.equals("objectmanager"))objectManager();else if(mode.equals("objectmanagerreopen"))objectManagerReopen();else if(mode.equals("geometrymap"))geometryMapScreen();else if(mode.equals("geometrymapreopen"))geometryMapReopen();else if(mode.equals("geometryedit"))geometryScreen();else if(mode.equals("geometrysplit"))geometrySplit();else if(mode.equals("gridstyle"))gridStyle();else if(mode.equals("mapcompass"))mapCompassSettings();else if(mode.equals("barometer"))barometerSettings();else if(mode.equals("displayunits"))displayUnits();else if(mode.equals("northreference"))northReference();else if(mode.equals("mapappearance"))mapAppearance();else if(mode.equals("maptwist"))mapTwist();else if(mode.equals("tiledetail"))tileDetail();else if(mode.equals("mapsnapshot"))mapSnapshot();else if(mode.equals("mappanel"))mapLayersPanel();else if(mode.equals("mapmarkspanel"))mapMarksPanel();else if(mode.equals("routestroke"))new RouteStrokeChecks(this).run();else if(mode.equals("kmlexplorer"))kmlExplorer();else if(mode.equals("geometryungroup"))geometryUngroup();else if(mode.equals("coordinates"))coordinateScreen();else if(mode.equals("catalogscreen"))catalogScreen();else if(mode.equals("demcatalog"))new DemCatalogChecks(this).run();else if(mode.equals("tilearchives"))new RasterTileImportChecks(this).run();else if(mode.equals("independence"))independence();else if(mode.equals("offlineformats"))offlineFormats();else if(mode.equals("svg"))new SvgChecks(this).run();else if(mode.equals("cacheexport"))cacheExport();else if(mode.equals("cachewrites"))cacheWrites();else if(mode.equals("binary"))binary();else if(mode.equals("liveproxy"))liveProxy();else if(mode.equals("live"))live();else if(mode.equals("catalog"))catalog();else if(mode.equals("online"))online();else if(mode.equals("onlinereopen"))onlineReopen();else if(mode.equals("launcher"))launcher();else if(mode.equals("flow"))flow();else if(mode.equals("editor"))editor();else if(mode.equals("stale"))stale();else if(mode.equals("videoprobe"))videoProbe();else if(mode.equals("drawing"))drawing();else if(mode.equals("drawingreopen"))drawingReopen();else if(mode.equals("media"))media();else if(mode.equals("mediareopen"))mediaReopen();else if(mode.equals("mediadelete"))mediaDelete();else if(mode.equals("reopen"))reopen();else if(mode.equals("delete"))delete();else throw new AssertionError("mode");capture(mode);b.putString("stream","PASS "+mode+": "+checks+" assertions\n");finish(Activity.RESULT_OK,b);}catch(Throwable t){StringWriter sw=new StringWriter();t.printStackTrace(new PrintWriter(sw));b.putString("stream","FAIL\n"+sw);finish(Activity.RESULT_CANCELED,b);}}
+ public void onStart(){Bundle b=new Bundle();try{ClassLoader cl=getTargetContext().getClassLoader();codec=Class.forName("org.rabochaya.projects.KmlProject",true,cl);storeClass=Class.forName("org.rabochaya.projects.ProjectStore",true,cl);tilesClass=Class.forName("org.rabochaya.projects.OfflineTiles",true,cl);String mode=args.getString("mode","flow");Bundle status=new Bundle();status.putString("stream","START "+mode+"\n");sendStatus(0,status);if(mode.equals("acceptance")||mode.equals("acceptance-resume"))new AcceptanceChecks(this).run(mode.endsWith("resume"));else if(mode.equals("markerlifecycle"))new MarkerLifecycleChecks(this).run();else if(mode.equals("iconlibrary"))new MarkerLifecycleChecks(this).iconLibrary();else if(mode.equals("ozf2"))new OziChecks(this).ozf2();else if(mode.equals("ozidata"))oziObjects();else if(mode.equals("markerlifecyclereopen"))new MarkerLifecycleChecks(this).reopen();else if(mode.equals("mapfavorites"))mapFavorites();else if(mode.equals("localmarks"))localMarksStorage();else if(mode.equals("maptargetmenu")){mapTargetMenu();viewportAndTerrain();}else if(mode.equals("mapapplywarning"))new CompositionPresetChecks(this,new MapLayersChecks(this)).applyWarning();else if(mode.equals("maplayers")||mode.equals("maplayersreopen"))new MapLayersChecks(this).run(mode.endsWith("reopen"));else if(mode.equals("geometrycloseconfirm"))new GeometryCloseConfirmationChecks(this).run();else if(mode.equals("mappartconfirm"))new MapPartConfirmationChecks(this).run();else if(mode.equals("mapundorotation"))new MapUndoRotationChecks(this).run();else if(mode.equals("mapholeconfirm"))new MapHoleConfirmationChecks(this).run();else if(mode.equals("mapvertexconfirm"))new MapVertexConfirmationChecks(this).run();else if(mode.equals("geometrynewholeguards"))new NewHoleIntentChecks(this).run(true);else if(mode.equals("geometrynewhole"))new NewHoleIntentChecks(this).run(false);else if(mode.equals("vertexinsertion"))new VertexInsertionChecks(this).run();else if(mode.equals("geometryvertexconfirm"))new GeometryConfirmationChecks(this).run(false);else if(mode.equals("geometryholeconfirm"))new GeometryConfirmationChecks(this).run(true);else if(mode.equals("vertexscroll"))new VertexScrollChecks(this).run();else if(mode.equals("vertexrotation"))new VertexRotationChecks(this).run();else if(mode.equals("managerchooser"))new ManagerChooserChecks(this).run();else if(mode.equals("managerpasteconfirm"))new ManagerConfirmationChecks(this).run(true);else if(mode.equals("managerconfirm"))new ManagerConfirmationChecks(this).run(false);else if(mode.equals("managermove"))new ManagerMoveChecks(this).run();else if(mode.equals("managerforms"))new ManagerFormChecks(this).run();else if(mode.equals("managerrotation"))new ManagerRotationChecks(this).run();else if(mode.equals("managervisual"))new ManagerVisualChecks(this).run();else if(mode.equals("managercontext"))managerContext();else if(mode.equals("managercontextreopen"))managerContextReopen();else if(mode.equals("managerdescription"))managerDescription();else if(mode.equals("managerdescriptionreopen"))managerDescriptionReopen();else if(mode.equals("managerdates"))managerDates();else if(mode.equals("managerdatesreopen"))managerDatesReopen();else if(mode.equals("managervisibility"))managerVisibility();else if(mode.equals("managervisibilityreopen"))managerVisibilityReopen();else if(mode.equals("mapmenugroups"))mapMenuGroups();else if(mode.equals("mapscreenoptions"))mapScreenOptions();else if(mode.equals("mapsettingsoverview"))mapSettingsOverview();else if(mode.equals("mainmapmenu"))mainMapMenu();else if(mode.equals("explorerpaths"))explorerPaths();else if(mode.equals("explorerpanes"))explorerPanes();else if(mode.equals("managerfilters"))managerFilters();else if(mode.equals("managerfiltersreopen"))managerFiltersReopen();else if(mode.equals("objectformats"))formatsBeforeRestart();else if(mode.equals("objectformatsreopen"))formatsAfterRestart();else if(mode.equals("clipboard"))clipboardScreen();else if(mode.equals("clipboardreopen"))clipboardReopen();else if(mode.equals("objectmanager"))objectManager();else if(mode.equals("objectmanagerreopen"))objectManagerReopen();else if(mode.equals("geometrymap"))geometryMapScreen();else if(mode.equals("geometrymapreopen"))geometryMapReopen();else if(mode.equals("geometryedit"))geometryScreen();else if(mode.equals("geometrysplit"))geometrySplit();else if(mode.equals("gridstyle"))gridStyle();else if(mode.equals("mapcompass"))mapCompassSettings();else if(mode.equals("barometer"))barometerSettings();else if(mode.equals("displayunits"))displayUnits();else if(mode.equals("northreference"))northReference();else if(mode.equals("mapappearance"))mapAppearance();else if(mode.equals("maptwist"))mapTwist();else if(mode.equals("tiledetail"))tileDetail();else if(mode.equals("mapsnapshot"))mapSnapshot();else if(mode.equals("mappanel"))mapLayersPanel();else if(mode.equals("mapmarkspanel"))mapMarksPanel();else if(mode.equals("routestroke"))new RouteStrokeChecks(this).run();else if(mode.equals("kmlexplorer"))kmlExplorer();else if(mode.equals("geometryungroup"))geometryUngroup();else if(mode.equals("coordinates"))coordinateScreen();else if(mode.equals("catalogscreen"))catalogScreen();else if(mode.equals("demcatalog"))new DemCatalogChecks(this).run();else if(mode.equals("tilearchives"))new RasterTileImportChecks(this).run();else if(mode.equals("independence"))independence();else if(mode.equals("offlineformats"))offlineFormats();else if(mode.equals("svg"))new SvgChecks(this).run();else if(mode.equals("cacheexport"))cacheExport();else if(mode.equals("cachewrites"))cacheWrites();else if(mode.equals("binary"))binary();else if(mode.equals("liveproxy"))liveProxy();else if(mode.equals("live"))live();else if(mode.equals("catalog"))catalog();else if(mode.equals("online"))online();else if(mode.equals("onlinereopen"))onlineReopen();else if(mode.equals("launcher"))launcher();else if(mode.equals("flow"))flow();else if(mode.equals("editor"))editor();else if(mode.equals("stale"))stale();else if(mode.equals("videoprobe"))videoProbe();else if(mode.equals("drawing"))drawing();else if(mode.equals("drawingreopen"))drawingReopen();else if(mode.equals("media"))media();else if(mode.equals("mediareopen"))mediaReopen();else if(mode.equals("mediadelete"))mediaDelete();else if(mode.equals("reopen"))reopen();else if(mode.equals("delete"))delete();else throw new AssertionError("mode");capture(mode);b.putString("stream","PASS "+mode+": "+checks+" assertions\n");finish(Activity.RESULT_OK,b);}catch(Throwable t){StringWriter sw=new StringWriter();t.printStackTrace(new PrintWriter(sw));b.putString("stream","FAIL\n"+sw);finish(Activity.RESULT_CANCELED,b);}}
  AccessibilityNodeInfo find(AccessibilityNodeInfo n,String text,boolean exact){if(n==null)return null;CharSequence s=n.getText();if(UiText.matches(s,n.getClassName(),text,exact,Locale.getDefault()))return n;for(int i=0;i<n.getChildCount();i++){AccessibilityNodeInfo r=find(n.getChild(i),text,exact);if(r!=null)return r;}return null;}
  AccessibilityNodeInfo waitText(String text)throws Exception{long end=System.currentTimeMillis()+45000;while(System.currentTimeMillis()<end){AccessibilityNodeInfo n=find(getUiAutomation().getRootInActiveWindow(),text,false);if(n!=null)return n;Thread.sleep(250);}reportActiveWindow(text);try{capture("missing-text");}catch(Exception ignored){}throw new AssertionError("UI missing "+text);}
  String diagnosticText(CharSequence text){if(text==null)return "null";String value=text.toString();return value.length()>200?value.substring(0,200)+"…":value;}
@@ -5365,10 +5365,95 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
   ActivityMonitor picker=addMonitor(local,new ActivityResult(Activity.RESULT_OK,result),true);
   try{
    click(label);
-   click("Файлы Android");
+   if(label.equals("Выбрать файл карты")){
+    waitText("Карты на устройстве");
+    clickDescription("Действия папки");clickDescription("Файлы Android");
+   }else click("Файлы Android");
    waitText("Добавить как слой");
    check(picker.getHits()==1,"catalogue receives a document chosen through Android storage");
   }finally{removeMonitor(picker);}
+ }
+
+ void localMarksStorage()throws Exception{
+  Context context=getTargetContext();
+  Object store=storeClass.getConstructor(Context.class).newInstance(context);
+  long id=-1;
+  Activity library=null;
+  try{
+   Object document=codec.getMethod("parse",byte[].class).invoke(null,(Object)XML.getBytes("UTF-8"));
+   id=(Long)call(store,"insert",new Class[]{codec,String.class},document,"QA_LOCAL_MARKS_LIBRARY");
+   Activity owner=new MapLayersChecks(this).main(id);
+   double[] viewport;
+   ActivityMonitor marks=addMonitor("org.rabochaya.projects.LocalMarksActivity",null,false);
+   try{
+    clickDescription("Метки");click("Метки на экране");waitText("Метки на экране");
+    viewport=(double[])call(map(),"viewport",new Class[]{});
+    clickDescription("Локальные метки");
+    library=waitForMonitorWithTimeout(marks,15000);
+   }finally{removeMonitor(marks);}
+   check(library!=null,"the on-screen marks panel opens the native local marks library");
+   waitText("Несортированные метки");waitText("Импортированные метки");waitText("Экспортированные метки");
+   mapEvidence("local-marks-root","after","Локальные метки","app-owned mark folders");
+   ActivityMonitor tree=addMonitor(new IntentFilter(Intent.ACTION_OPEN_DOCUMENT_TREE),
+     new ActivityResult(Activity.RESULT_CANCELED,null),true);
+   try{
+    click("АКТИВИРОВАТЬ");waitText("Импортированные метки");
+    check(tree.getHits()==1,"device folder access requires an explicit Android grant");
+   }finally{removeMonitor(tree);}
+
+   click("Импортированные метки");
+   createLocalMarksFolder("QA исходная");
+   click("QA исходная");
+   createLocalMarksFolder("QA вложенная");
+   click("QA вложенная");
+   byte[] content=XML.getBytes("UTF-8");
+   writeDeviceFixture(LifecycleFixtureProvider.KML,content);
+   IntentFilter open=new IntentFilter(Intent.ACTION_OPEN_DOCUMENT);
+   open.addCategory(Intent.CATEGORY_OPENABLE);open.addDataType("*/*");
+   ActivityMonitor importFile=addMonitor(open,new ActivityResult(Activity.RESULT_OK,
+     new Intent().setData(LifecycleFixtureProvider.KML)),true);
+   String file="lifecycle-explorer.kml";
+   try{
+    clickDescription("Действия папки");clickDescription("Импортировать");waitText(file);
+    check(importFile.getHits()==1,"library import uses the explicitly selected document");
+   }finally{removeMonitor(importFile);}
+   File folder=new File(context.getFilesDir(),"local-marks/Импортированные метки/QA исходная");
+   File source=new File(folder,"QA вложенная/"+file);
+   File destination=new File(folder,file);
+   check(source.isFile(),"the file was saved in the selected nested app folder");
+   check(waitText(file).performAction(AccessibilityNodeInfo.ACTION_LONG_CLICK),"the file has its own action menu");
+   clickDescription("Вырезать");
+   sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK);waitText("QA вложенная");
+   click("Вставить здесь");waitText(file);
+   File expected=new File(context.getFilesDir(),"qa-local-marks-original.kml");
+   try(FileOutputStream fileOutput=new FileOutputStream(expected)){fileOutput.write(content);}
+   check(!source.exists()&&destination.isFile()&&Arrays.equals(hash(expected),hash(destination)),
+     "moving a local file keeps every byte and removes its old copy");
+   mapEvidence("local-marks-moved","after","Вставить здесь","verified file in its new folder");
+
+   library.getPreferences(0).edit().putString("deviceTree",LifecycleFixtureProvider.MAP_TREE.toString()).commit();
+   clickDescription("Закрыть локальные метки");
+   activity=owner;stableMainMap();
+   check(Arrays.equals(viewport,(double[])call(map(),"viewport",new Class[]{})),"the native library returns to the same map viewport");
+   openDeviceMapCatalogue();
+   click("Память устройства");click("Выбрать файл карты");
+   waitText("Карты на устройстве");waitText("device-map.mbtiles");waitText("readme.txt");
+   mapEvidence("device-map-library","after","Память устройства","embedded browser shows all sibling files from its remembered folder");
+   click("QA-folder");waitText("second-map.mbtiles");
+   sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK);waitText("device-map.mbtiles");
+   click("device-map.mbtiles");waitText("Добавить как слой");click("Отмена");
+   check(waitText("Выбрать файл карты")!=null,"the selected file returns directly to the existing map import flow");
+  }finally{
+   Activity child=library;
+   if(child!=null)runOnMainSync(child::finish);
+   if(activity!=null){Activity current=activity;runOnMainSync(current::finish);}
+   if(id>0)call(store,"remove",new Class[]{long.class},id);
+   call(store,"close",new Class[]{});
+  }
+ }
+
+ private void createLocalMarksFolder(String name)throws Exception{
+  clickDescription("Действия папки");clickDescription("Создать папку");inputs(name);click("OK");waitText(name);
  }
 
  void assertDeviceMapLayer(MapLayersChecks composition,long project,int index,String name)throws Exception{

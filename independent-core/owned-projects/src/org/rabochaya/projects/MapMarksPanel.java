@@ -33,6 +33,7 @@ final class MapMarksPanel extends LinearLayout {
 
  interface Actions {
   void close();
+  void localMarks();
   boolean hidden(KmlProject.Feature feature);
   void toggle(KmlProject.Feature feature);
   void showAll();
@@ -82,6 +83,7 @@ final class MapMarksPanel extends LinearLayout {
   title.setTypeface(WorkspaceUi.font(owner),Typeface.ITALIC);
   title.setSingleLine(true);
   header.addView(title,new LayoutParams(0,-2,1));
+  header.addView(control("files","Локальные метки",actions::localMarks),new LayoutParams(dp(36),dp(36)));
   if(!rows.isEmpty())header.addView(control("clear_marks","Убрать все",this::confirmClear),new LayoutParams(dp(36),dp(36)));
   header.addView(control("close","Закрыть панель меток",actions::close),new LayoutParams(dp(36),dp(36)));
   addView(header,new LayoutParams(-1,-2));
