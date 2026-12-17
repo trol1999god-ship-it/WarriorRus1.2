@@ -315,6 +315,7 @@ public final class WorkspaceUi {
    if(item.checked!=null){
     CheckBox checkable=new CheckBox(a);
     checkable.setChecked(item.checked);
+    checkable.setEnabled(item.action!=null);
     checkable.setButtonTintList(android.content.res.ColorStateList.valueOf(ink));
     row=checkable;
    }else if(item.kind==Item.Kind.HEADING&&item.action!=null)row=new Button(a);

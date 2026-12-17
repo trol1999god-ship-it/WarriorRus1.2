@@ -25,7 +25,10 @@ public final class MapAndroidChecks extends Instrumentation {
  }
  boolean scrollNode(AccessibilityNodeInfo n,int action){if(n==null)return false;for(int i=0;i<n.getChildCount();i++)if(scrollNode(n.getChild(i),action))return true;return n.isScrollable()&&n.performAction(action);}
  boolean visibleText(String text){AccessibilityNodeInfo node=find(getUiAutomation().getRootInActiveWindow(),text,false);return node!=null&&node.isVisibleToUser();}
- void click(String text)throws Exception{if(find(getUiAutomation().getRootInActiveWindow(),text,false)==null){AccessibilityNodeInfo icon=findDescription(getUiAutomation().getRootInActiveWindow(),text);if(icon!=null){clickDescription(text);return;}if(text.equals("Создать")||text.equals("Все объекты"))clickDescription("Метки");else if(text.equals("Подложка")||text.equals("Кеш / онлайн")){
+ void click(String text)throws Exception{if(find(getUiAutomation().getRootInActiveWindow(),text,false)==null){AccessibilityNodeInfo icon=findDescription(getUiAutomation().getRootInActiveWindow(),text);if(icon!=null){clickDescription(text);return;}if(text.equals("Создать")||text.equals("Все объекты")){
+ if(!visibleText("Все метки"))clickDescription("Метки");
+ click("Опции");
+}else if(text.equals("Подложка")||text.equals("Кеш / онлайн")){
  if(!visibleText("Доступные карты"))clickDescription("Карты");
  click("Опции");
 }else if(text.equals("Компас"))clickDescription("Ориентирование");else if(text.equals("К списку")){clickDescription("Меню");text="Выход";}}for(int i=0;i<16&&!visibleText(text);i++){if(!scrollNode(getUiAutomation().getRootInActiveWindow(),i<8?AccessibilityNodeInfo.ACTION_SCROLL_FORWARD:AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD))break;Thread.sleep(300);}AccessibilityNodeInfo n=waitText(text),exact=find(getUiAutomation().getRootInActiveWindow(),text,true);if(exact!=null)n=exact;boolean accepted=false;for(int attempt=0;attempt<12;attempt++){if(n!=null&&n.refresh()&&n.isEnabled()&&n.isVisibleToUser()&&n.performAction(AccessibilityNodeInfo.ACTION_CLICK)){accepted=true;break;}waitForIdleSync();Thread.sleep(150);AccessibilityNodeInfo root=getUiAutomation().getRootInActiveWindow();n=find(root,text,true);if(n==null)n=find(root,text,false);}if(!accepted)capture("click-failure");check(accepted,"click "+text);Thread.sleep(600);}
@@ -3013,6 +3016,7 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
    android.view.View viewport=stableMainMap();
    int width=viewport.getWidth(),height=viewport.getHeight();
    double[] camera=(double[])call(map(),"viewport",new Class[]{});
+   verifyMarksDock(viewport,camera);
    clickDescription("Метки");click("Метки на экране");waitText("3 элем.");
    check(viewport==map()&&owner==activity,"marks panel stays in the same map activity");
    check(width>height?viewport.getWidth()*2==width&&viewport.getHeight()==height:
@@ -3107,6 +3111,46 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
   }
  }
 
+ private void verifyMarksDock(View viewport,double[] camera)throws Exception{
+  clickDescription("Метки");
+  int bottom=Integer.MIN_VALUE;
+  for(String row:new String[]{"Все метки","Метки на экране","Новая метка","Поиск на карте","Опции"}){
+   Rect bounds=new Rect();
+   waitText(row).getBoundsInScreen(bounds);
+   check(bounds.top>=bottom,"order of the collapsed marks menu: "+row);
+   bottom=bounds.bottom;
+  }
+  mapEvidence("marks-dock","after","Метки","collapsed mark actions and their recorded order");
+  click("Опции");
+  check(!waitText("Линия до цели").isEnabled()&&!waitText("Статус цели").isEnabled(),
+    "target settings are inactive until a target is set");
+  click("Названия меток");
+  Field labels=viewport.getClass().getDeclaredField("labelsVisible");labels.setAccessible(true);
+  check(!labels.getBoolean(viewport)&&!waitText("Названия меток").isChecked(),
+    "label visibility changes while the marks menu stays open");
+  click("Названия меток");
+  sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK);
+  clickDescription("Метки");click("Метки на экране");
+  click("QA_MAP_POINT");click("Задать цель");
+  double[] target=(double[])editorField("localTarget");
+  check(Arrays.equals(target,new double[]{10,10})&&Arrays.equals(camera,(double[])call(map(),"viewport",new Class[]{})),
+    "the mark acts as the target and the camera stays put");
+  clickDescription("Закрыть панель меток");waitFullMarksMap(viewport);
+  clickDescription("Метки");click("Опции");
+  click("Линия до цели");click("Статус цели");
+  Field line=viewport.getClass().getDeclaredField("localTargetLine");line.setAccessible(true);
+  check(!line.getBoolean(viewport)&&((View)editorField("targetStatus")).getVisibility()==View.GONE,
+    "both target settings control their own visible element and leave the target set");
+  check(editorField("localTarget")!=null,"the switches retain the selected target");
+  mapEvidence("marks-dock-options","after","Метки","live label, target line and target status controls");
+  click("Линия до цели");click("Статус цели");
+  sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK);
+  clickDescription("Метки");click("Метки на экране");
+  click("QA_MAP_POINT");click("Убрать цель");
+  check(editorField("localTarget")==null,"the same mark action removes its target");
+  clickDescription("Закрыть панель меток");waitFullMarksMap(viewport);
+ }
+
  private void verifyOnScreenMarkEditing(Activity previous,long id,Object store,byte[] original)throws Exception{
   runOnMainSync(previous::finish);
   Activity owner=new MapLayersChecks(this).main(id);
@@ -3119,7 +3163,8 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
   check(!visibleText("WGS 84: широта долгота"),"properties open with coordinates collapsed");
   mapEvidence("onscreen-mark-properties","after","Изменить свойства","point name, coordinate disclosure and property actions");
   clickDescription("Координаты метки");
-  inputs("QA_CANCELLED_POINT","21 31 88","draft description");
+  click("Ещё…");click("Комментарий");
+  inputs("QA_CANCELLED_POINT","21 31 88","draft comment","draft description");
   click("Отмена");
   check(Arrays.equals(original,(byte[])call(call(store,"load",new Class[]{long.class},id),"xml",new Class[]{})),
     "cancelling mark properties keeps the exact KML");
@@ -3140,13 +3185,18 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
   byte[] colored=(byte[])call(call(store,"load",new Class[]{long.class},id),"xml",new Class[]{});
   check(new String(colored,"UTF-8").contains("ff0000ff"),"the chosen red is written to KML");
   click("QA_MAP_POINT");click("Изменить свойства");clickDescription("Координаты метки");
-  inputs("QA_EDITED_POINT","21 31 88","edited description");
+  click("Ещё…");click("Комментарий");click("Ещё…");click("Ключевые слова");
+  inputs("QA_EDITED_POINT","21 31 88","QA comment","QA keywords","edited description");
+  mapEvidence("onscreen-mark-extra-fields","after","Изменить свойства","comment and keywords as independent fields");
   click("OK");
   waitText("QA_EDITED_POINT");
   byte[] edited=(byte[])call(call(store,"load",new Class[]{long.class},id),"xml",new Class[]{});
   String xml=new String(edited,"UTF-8");
   check(xml.contains("31.0,21.0,88.0")&&xml.contains("edited description")&&xml.contains("ff0000ff"),
     "name, coordinates and description persist alongside the saved color");
+  check(xml.contains("name=\"comment\"><value>QA comment")&&xml.contains("name=\"keywords\"><value>QA keywords"),
+    "comment and keywords are written as separate KML properties");
+  click("QA_EDITED_POINT");click("Изменить свойства");waitText("QA comment");waitText("QA keywords");click("Отмена");
   click("QA_MAP_ROUTE");
   ActivityMonitor geometry=addMonitor("org.rabochaya.projects.GeometryEditorActivity",null,false);
   try{

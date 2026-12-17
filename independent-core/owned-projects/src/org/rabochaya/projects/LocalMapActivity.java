@@ -39,19 +39,31 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
  private boolean drawingFromCenter;
  private static final class EditForm {
   final AlertDialog dialog;final String id,type,token;final EditText name,note,coords;
-  EditForm(AlertDialog dialog,String id,String type,String token,EditText name,EditText note,EditText coords){
+  final Map<String,EditText> extra;
+  EditForm(AlertDialog dialog,String id,String type,String token,EditText name,EditText note,EditText coords,Map<String,EditText> extra){
    this.dialog=dialog;this.id=id;this.type=type;this.token=token;this.name=name;this.note=note;this.coords=coords;
+   this.extra=extra;
   }
   Bundle snapshot(long project){
    String title=name.getText().toString(),description=note.getText().toString();
    String positions=coords==null?null:coords.getText().toString();
    // Keep the activity state comfortably below the Binder transaction limit.
-   if((long)title.length()+description.length()+(positions==null?0:positions.length())>200000)return null;
+   long size=(long)title.length()+description.length()+(positions==null?0:positions.length());
+   if(size>200000)return null;
    Bundle state=new Bundle();
    state.putLong("project",project);state.putString("id",id);state.putString("type",type);state.putString("token",token);
    state.putString("name",title);state.putString("note",description);state.putString("coords",positions);
    state.putBoolean("note_open",note.isShown());
    state.putBoolean("coords_open",coords!=null&&coords.isShown());
+   Bundle extraState=new Bundle();
+   for(Map.Entry<String,EditText> field:extra.entrySet()){
+    String value=field.getValue().getText().toString();
+    size+=value.length();
+    if(size>200000)return null;
+    extraState.putString(field.getKey(),value);
+    extraState.putBoolean(field.getKey()+"_open",field.getValue().isShown());
+   }
+   state.putBundle("extra",extraState);
    return state;
   }
  }
@@ -1268,14 +1280,39 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
   if(visible)refreshCoordinates();
  }
  private void marksMenu(){
-  menu("Метки",item("Все метки",()->manager(false)),item(MapMarksPanel.TITLE,this::showMapMarksPanel),
-    item("Новая метка",()->{
+  if(popup!=null)popup.dismiss();
+  SharedPreferences prefs=getPreferences(0);
+  List<WorkspaceUi.Item> rows=new ArrayList<>();
+  rows.add(WorkspaceUi.Item.withIcon("Все метки","mark_set",()->manager(false)));
+  if(localTarget!=null||hasMarksOnScreen())
+   rows.add(WorkspaceUi.Item.withIcon(MapMarksPanel.TITLE,"marks_list",this::showMapMarksPanel));
+  Collections.addAll(rows,WorkspaceUi.Item.withIcon("Новая метка","center_new_mark",()->{
      if(!canLeave())return;
      double[] viewport=map.viewport();
      centerMarks(MapMath.lat(viewport[1]),MapMath.lon(viewport[0]));
-    }),item("Создать",this::newObject),item("Поиск на карте",this::search),
+    }),WorkspaceUi.Item.withIcon("Поиск на карте","center_search",this::search),WorkspaceUi.Item.options(),
+    WorkspaceUi.Item.heading("Опции",null,null),
+    WorkspaceUi.Item.inlineToggle("Названия меток",prefs.getBoolean("show_labels",true),
+      ()->setMarkLabelsVisible(!prefs.getBoolean("show_labels",true))),
+    WorkspaceUi.Item.inlineToggle("Линия до цели",prefs.getBoolean("show_target_line",true),
+      localTarget==null?null:()->toggleTargetOption("show_target_line",true)),
+    WorkspaceUi.Item.heading("Информеры",null,null),
+    WorkspaceUi.Item.inlineToggle("Статус цели",prefs.getBoolean("show_target_status",true),
+      localTarget==null?null:()->toggleTargetOption("show_target_status",true)),
+    item("Создать",this::newObject),
     item("Время движения по треку",this::trackMovementTime),
     item("Стиль треков",this::trackStyle),item("Все объекты",()->map.fit()));
+  popup=WorkspaceUi.recordedDockMenu(this,(View)mapDock.getParent(),mapDock,"Метки",rows.toArray(new WorkspaceUi.Item[0]));
+ }
+
+ private boolean hasMarksOnScreen(){
+  for(KmlProject.Feature feature:features)if(!marksPresentation.removed.contains(markId(feature)))return true;
+  return false;
+ }
+
+ private void setMarkLabelsVisible(boolean visible){
+  getPreferences(0).edit().putBoolean("show_labels",visible).apply();
+  map.setLabelsVisible(visible);
  }
 
  private String markId(KmlProject.Feature feature){return feature.element.getAttribute("id");}
@@ -1313,6 +1350,12 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
     map.showFeatures(visibleMapFeatures());
    }
    public void center(KmlProject.Feature feature){if(canMoveMap())map.focus(feature);}
+   public WorkspaceUi.Item target(KmlProject.Feature feature){
+    double[] point=singleMarkPoint(feature);
+    if(point==null)return null;
+    if(localTarget!=null&&point[0]==localTarget[0]&&point[1]==localTarget[1])return item("Убрать цель",LocalMapActivity.this::clearTarget);
+    return item("Задать цель",()->setTarget(point[1],point[0]));
+   }
    public void details(KmlProject.Feature feature){picked(feature);}
    public void properties(KmlProject.Feature feature){editObject(feature,null);}
    public void color(KmlProject.Feature feature){changeMarkColor(feature);}
@@ -1325,10 +1368,9 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
    }
    public void delete(KmlProject.Feature feature){confirmMarkDeletion(feature);}
    public String distance(KmlProject.Feature feature){
-    if(feature.shapes.size()!=1)return "";
-    KmlProject.Geometry shape=feature.shapes.get(0);
-    if(!"Point".equals(shape.type)||shape.rings.isEmpty()||shape.rings.get(0).isEmpty())return "";
-    double[] point=shape.rings.get(0).get(0),center=map.viewport();
+    double[] point=singleMarkPoint(feature);
+    if(point==null)return "";
+    double[] center=map.viewport();
     return DisplayUnits.marksDistance(DemProfile.metres(MapMath.lon(center[0]),MapMath.lat(center[1]),point[0],point[1]),
       DisplayUnits.distanceMode(LocalMapActivity.this));
    }
@@ -1343,6 +1385,12 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
   root.addView(marksPanel,new LinearLayout.LayoutParams(-1,-2));
   layoutMapPanels();
   marksPanel.setVisibility(mapOnly?View.GONE:View.VISIBLE);
+ }
+
+ private static double[] singleMarkPoint(KmlProject.Feature feature){
+  if(feature.shapes.size()!=1)return null;
+  KmlProject.Geometry shape=feature.shapes.get(0);
+  return "Point".equals(shape.type)&&!shape.rings.isEmpty()&&!shape.rings.get(0).isEmpty()?shape.rings.get(0).get(0):null;
  }
 
  private void closeMapMarksPanel(){
@@ -1645,8 +1693,7 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
        mapDock.layoutControls();
        break;
       case 3:
-       preferences.edit().putBoolean(keys[item],visible).apply();
-       map.setLabelsVisible(visible);
+       setMarkLabelsVisible(visible);
        break;
       case 4:
        setPrimaryGridVisible(visible);
@@ -2577,16 +2624,22 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
    coordinateFields.setVisibility(state!=null&&state.getBoolean("coords_open")?View.VISIBLE:View.GONE);
   }
   if(coords!=null)form.addView(coordinateFields);
+  final Map<String,EditText> extra=new LinkedHashMap<>();
+  final Map<String,Runnable> moreActions=new LinkedHashMap<>();
+  if(point){
+   addMarkTextProperty(form,feature,state,extra,moreActions,"Комментарий","comment");
+   addMarkTextProperty(form,feature,state,extra,moreActions,"Ключевые слова","keywords");
+  }
   if(properties){
    form.addView(noteFields);
    noteFields.setVisibility(state!=null?state.getBoolean("note_open")?View.VISIBLE:View.GONE:
      note.length()>0?View.VISIBLE:View.GONE);
+   moreActions.put("Описание",()->{noteFields.setVisibility(View.VISIBLE);note.requestFocus();});
    form.addView(markPropertyAction("Ещё…","layer_handle",()->{
+    String[] choices=moreActions.keySet().toArray(new String[0]);
     AlertDialog more=WorkspaceUi.recordedSettingsDialog(this,WorkspaceUi.recordedSettingsBuilder(this)
-      .setTitle("Ещё…").setItems(new String[]{"Описание"},(dialog,choice)->{
-       noteFields.setVisibility(View.VISIBLE);
-       note.requestFocus();
-      }).setNegativeButton("Отмена",null));
+      .setTitle("Ещё…").setItems(choices,(dialog,choice)->moreActions.get(choices[choice]).run())
+      .setNegativeButton("Отмена",null));
     WorkspaceUi.showDialog(this,more);
    }));
   }
@@ -2596,7 +2649,7 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
     .setPositiveButton(properties?"OK":"Сохранить",null).setNegativeButton("Отмена",null);
   final AlertDialog dialog=properties?WorkspaceUi.recordedSettingsDialog(this,builder):builder.create();
   activeEdit=new EditForm(dialog,feature==null?null:feature.element.getAttribute("id"),createType,
-    feature==null?null:ObjectTree.nodeToken(feature.element),name,note,coords);
+    feature==null?null:ObjectTree.nodeToken(feature.element),name,note,coords,extra);
   dialog.setOnDismissListener(d->{if(activeEdit!=null&&activeEdit.dialog==dialog)activeEdit=null;});
   WorkspaceUi.showDialog(this,dialog);
   if(properties)WorkspaceUi.fitRecordedDialogOnWideMap(this,dialog);
@@ -2605,6 +2658,13 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
    final String title=name.getText().toString().trim(),description=note.getText().toString();
    if(title.isEmpty()||title.length()>1000){name.setError("Название: от 1 до 1000 символов");return;}
    if(description.length()>100000){note.setError("Описание: до 100 000 символов");return;}
+   Map<String,String> changedProperties=new LinkedHashMap<>();
+   for(Map.Entry<String,EditText> property:extra.entrySet()){
+    String value=property.getValue().getText().toString();
+    if(value.length()>100000){property.getValue().setError("Не более 100 000 символов");return;}
+    if(!value.equals(FeatureEdits.property(feature.element,property.getKey())))
+     changedProperties.put(property.getKey(),value);
+   }
    final List<double[]> points;
    try{points=coords==null||point&&originalCoordinates.contentEquals(coords.getText())?null:
       FeatureEdits.coordinates(coords.getText().toString(),feature==null?createType:"Point");}
@@ -2615,7 +2675,7 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
    dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setEnabled(false);
    worker.execute(()->{ProjectStore store=new ProjectStore(this);try{
     final KmlProject snapshot=ObjectTreeWrites.saveMapFeature(
-      store,projectId,feature==null?null:feature.element,createType,title,description,points);
+      store,projectId,feature==null?null:feature.element,createType,title,description,points,changedProperties);
     final List<KmlProject.Feature> updated=snapshot.features(true);
     final KmlSymbolAssets icons=new KmlSymbolAssets(snapshot.root().getOwnerDocument(),snapshot.entry,snapshot.assets);
     runOnUiThread(()->{if(!disposed){dialog.dismiss();if(map!=null&&map.drawingType()!=null)map.cancelDrawing();drawingFromCenter=false;features=updated;symbolAssets=icons;busy=false;show(true);Toast.makeText(this,"Объект сохранён",Toast.LENGTH_SHORT).show();}});
@@ -2628,6 +2688,20 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
     error("Не удалось сохранить: "+failure.getMessage());
    }});}finally{store.close();}});
   });
+ }
+
+ private void addMarkTextProperty(LinearLayout form,KmlProject.Feature feature,Bundle state,Map<String,EditText> extra,
+     Map<String,Runnable> actions,String caption,String key){
+  Bundle previous=state==null?null:state.getBundle("extra");
+  String current=FeatureEdits.property(feature.element,key);
+  LinearLayout slot=editFields();
+  form.addView(slot);
+  LinearLayout fields=editFields();
+  EditText input=field(fields,caption,previous==null?current:previous.getString(key,current),false,true);
+  input.setHint("Необязательно");
+  if(previous==null?!current.isEmpty():previous.getBoolean(key+"_open"))slot.addView(fields);
+  extra.put(key,input);
+  actions.put(caption,()->{if(fields.getParent()==null)slot.addView(fields);input.requestFocus();});
  }
  @Override public void tileError(String message){
   tileIssue=message;

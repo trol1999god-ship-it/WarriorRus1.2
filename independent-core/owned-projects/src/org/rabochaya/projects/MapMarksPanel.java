@@ -38,6 +38,7 @@ final class MapMarksPanel extends LinearLayout {
   void showAll();
   void hideAll();
   void center(KmlProject.Feature feature);
+  WorkspaceUi.Item target(KmlProject.Feature feature);
   void details(KmlProject.Feature feature);
   void properties(KmlProject.Feature feature);
   void color(KmlProject.Feature feature);
@@ -245,6 +246,8 @@ final class MapMarksPanel extends LinearLayout {
    actions.center(feature);
    adapter.notifyDataSetChanged();
   });
+  WorkspaceUi.Item target=actions.target(feature);
+  if(target!=null)menuAction(items,dialog,target.title,"Убрать цель".equals(target.title)?"close":"center_target",target.action);
   menuAction(items,dialog,"Детали","layer_details",()->actions.details(feature));
   menuAction(items,dialog,"Убрать","close",()->actions.removeFromMap(feature));
   boolean hidden=actions.hidden(feature);

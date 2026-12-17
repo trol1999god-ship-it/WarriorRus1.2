@@ -44,6 +44,10 @@ public final class ObjectTreeWrites {
  public static KmlProject saveMapFeature(ProjectStore store, long id, Element original,
                                          String type, String title, String description,
                                          List<double[]> points) throws IOException {
+  return saveMapFeature(store,id,original,type,title,description,points,Collections.emptyMap());
+ }
+ static KmlProject saveMapFeature(ProjectStore store,long id,Element original,String type,String title,
+                                  String description,List<double[]> points,Map<String,String> properties)throws IOException {
   SQLiteDatabase db = store.getWritableDatabase();
   db.beginTransaction();
   try {
@@ -59,6 +63,8 @@ public final class ObjectTreeWrites {
     }
     FeatureEdits.metadata(current, title, description);
     if (points != null) FeatureEdits.movePoint(current, points);
+    for(Map.Entry<String,String> property:properties.entrySet())
+     FeatureEdits.editProperty(current,property.getKey(),property.getValue());
    }
    ProjectWrites.savePreservingAssets(store, id, project);
    KmlProject saved = store.load(id);

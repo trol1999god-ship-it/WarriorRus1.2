@@ -21,6 +21,26 @@ public final class FeatureEdits {
   if(name.length()>1000||description.length()>100000)throw new IllegalArgumentException("Слишком длинное название или описание");
   put(feature,"name",name.trim());MediaLinks.setNote(feature,description);
  }
+ static String property(Element feature,String key){
+  Map<String,String> values=ObjectExchange.data(feature);
+  String value=values.get(key);
+  if(value==null&&"comment".equals(key))value=values.get("cmt");
+  return value==null?"":value;
+ }
+ static void editProperty(Element feature,String key,String value){
+  Element ext=KmlProject.child(feature,"ExtendedData");
+  boolean updated=false;
+  if(ext!=null)for(Node node=ext.getFirstChild();node!=null;node=node.getNextSibling()){
+   if(!(node instanceof Element)||!"Data".equals(node.getLocalName()))continue;
+   Element data=(Element)node;
+   String name=data.getAttribute("name");
+   if(name.equals(key)||"comment".equals(key)&&"cmt".equals(name)){
+    put(data,"value",value);
+    updated=true;
+   }
+  }
+  if(!updated&&!value.isEmpty())ObjectExchange.data(feature,key,value);
+ }
  public static void movePoint(Element feature,List<double[]> points){
   Element point=KmlProject.child(feature,"Point");
   if(point==null||points.size()!=1)throw new IllegalArgumentException("Редактирование координат доступно для отдельной метки");
