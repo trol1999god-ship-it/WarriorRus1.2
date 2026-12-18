@@ -27,6 +27,9 @@ public final class ObjectManagerActivity extends Activity {
  private AlertDialog breadcrumbDialog;
  private static final String FAST_SCROLL="manager_fast_scroll";
  private boolean busy,disposed,refreshOnResume;private String initialFolderId;private TextView status,path;private Button actions,up;private ListView list;private Rows adapter;
+ private String kmzSource,kmzName;
+ private byte[] kmzRevision;
+ private Button saveKmz;
  public static void open(Activity parent,long project){parent.startActivity(new Intent(parent,ObjectManagerActivity.class).putExtra("project",project));}
  static void openFileManager(Activity parent,long project){
   parent.startActivity(new Intent(parent,ObjectManagerActivity.class).putExtra("project",project)
@@ -37,6 +40,9 @@ public final class ObjectManagerActivity extends Activity {
     .putExtra("initialFolderId",folderId));
  }
  protected void onCreate(Bundle state){setTheme((getResources().getConfiguration().uiMode&android.content.res.Configuration.UI_MODE_NIGHT_MASK)==android.content.res.Configuration.UI_MODE_NIGHT_YES?android.R.style.Theme_Material_NoActionBar:android.R.style.Theme_Material_Light_NoActionBar);super.onCreate(state);project=getIntent().getLongExtra("project",-1);
+  kmzSource=getIntent().getStringExtra("kmzSource");
+  kmzName=getIntent().getStringExtra("kmzName");
+  kmzRevision=state==null?getIntent().getByteArrayExtra("kmzRevision"):state.getByteArray("kmzRevision");
   initialFolderId=state==null?getIntent().getStringExtra("initialFolderId"):state.getString("initialFolderId");
   dual=viewPrefs().getBoolean("dual",false);
   rightActive=dual&&state!=null&&state.getBoolean("rightActive");
@@ -65,8 +71,41 @@ public final class ObjectManagerActivity extends Activity {
   moveAcross=button(transferBar,"Перенести →",()->transfer(true));
   copyAcross=button(transferBar,"Копировать →",()->transfer(false));
   updatePaneControls();
+  if(kmzSource!=null)saveKmz=button(root,"Сохранить в KMZ",this::confirmKmzSave);
   button(root,"Проекты, импорт и экспорт",()->{refreshOnResume=true;getSharedPreferences("org.rabochaya.projects.ProjectsActivity",0).edit().putLong("project",project).putString("folder","").commit();startActivity(new Intent().setClassName(this,"org.rabochaya.projects.ProjectsActivity"));});
   load();
+ }
+
+ private void confirmKmzSave(){
+  dialog().setTitle("Сохранить в исходный KMZ?").setMessage(kmzName)
+    .setNegativeButton("Отмена",null).setPositiveButton("Сохранить",(d,w)->saveSourceKmz()).show();
+ }
+
+ private void saveSourceKmz(){
+  if(busy||snapshot==null)return;
+  byte[] revision=kmzRevision;
+  enabled(false);
+  status.setText("Сохранение KMZ…");
+  worker.execute(()->{
+   ProjectStore store=new ProjectStore(this);
+   try{
+    LocalMarksStorage files=new LocalMarksStorage(this);
+    byte[] saved=files.saveKmz(files.restore(kmzSource),revision,store.load(project));
+    runOnUiThread(()->{
+     if(disposed)return;
+     kmzRevision=saved;
+     enabled(true);
+     status.setText("KMZ сохранён");
+    });
+   }catch(IOException|RuntimeException failure){
+    runOnUiThread(()->{
+     if(disposed)return;
+     enabled(true);
+     status.setText("KMZ не сохранён. Правки остались в проекте.");
+     notice(failure.getMessage());
+    });
+   }finally{store.close();}
+  });
  }
  private final class Pane {
   final LinearLayout body;
@@ -281,7 +320,7 @@ public final class ObjectManagerActivity extends Activity {
  }
  private AlertDialog.Builder dialog(){return new AlertDialog.Builder(this){public AlertDialog create(){AlertDialog dialog=super.create();dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);return dialog;}public AlertDialog show(){AlertDialog dialog=super.show();styleDialog(dialog);return dialog;}};}
  private Button button(LinearLayout parent,String title,Runnable action){Button b=new Button(this);b.setText(title);b.setAllCaps(false);parent.addView(b);b.setOnClickListener(v->{if(!busy)action.run();});return b;}
- private void enabled(boolean yes){busy=!yes;actions.setEnabled(yes&&snapshot!=null);up.setEnabled(yes&&!folder.isEmpty());list.setEnabled(yes);searchButton.setEnabled(yes&&listing!=null);dateButton.setEnabled(yes&&listing!=null);if(adapter!=null){adapter.notifyDataSetChanged();otherPane().cells.notifyDataSetChanged();otherPane().files.setEnabled(yes);updatePaneControls();}}
+ private void enabled(boolean yes){busy=!yes;actions.setEnabled(yes&&snapshot!=null);if(saveKmz!=null)saveKmz.setEnabled(yes&&snapshot!=null);up.setEnabled(yes&&!folder.isEmpty());list.setEnabled(yes);searchButton.setEnabled(yes&&listing!=null);dateButton.setEnabled(yes&&listing!=null);if(adapter!=null){adapter.notifyDataSetChanged();otherPane().cells.notifyDataSetChanged();otherPane().files.setEnabled(yes);updatePaneControls();}}
  private void load(){if(busy)return;final boolean needsClipboard=pendingConfirmation!=null&&pendingConfirmation.paste();enabled(false);status.setText("Чтение локального проекта…");worker.execute(()->{ProjectStore store=new ProjectStore(this);try{KmlProject p=store.load(project);final Element root=p.root();final List<ObjectTree.Row> data=ObjectTree.rows(root);final String token=ObjectTree.token(root);final ObjectListing index=ObjectListing.build(root,data);final String clipboard=needsClipboard?clipboardStamp(store):"";runOnUiThread(()->{if(disposed)return;if(expected==null||!expected.equals(token))folder="";snapshot=root;rows=data;listing=index;expected=token;applyInitialFolder(data);if(!folder.isEmpty()&&(listing.get(folder)==null||!listing.get(folder).row.folder))folder="";selected.clear();restoreSelection();restoreOtherPane();rememberView();render();enabled(true);status.setText("Флажки — выбор, долгое нажатие — действия, «Открыть» — вход в папку");restoreEditor();restoreForm();restoreMove();restoreConfirmation(clipboard);restoreChooser();applySelectedSvg();restoreBreadcrumbs();});}catch(Exception error){runOnUiThread(()->{if(disposed)return;enabled(true);status.setText(error.getMessage());dialog().setMessage("Не удалось открыть менеджер: "+error.getMessage()).setPositiveButton("Повторить",(d,w)->load()).setNegativeButton("Закрыть",(d,w)->finish()).show();});}finally{store.close();}});}
  private void applyInitialFolder(List<ObjectTree.Row> data) {
   if (initialFolderId == null) return;
@@ -753,7 +792,7 @@ public final class ObjectManagerActivity extends Activity {
  }
 
  private void notice(String text){dialog().setMessage(text).setPositiveButton("Понятно",null).show();}
- protected void onSaveInstanceState(Bundle out){out.putString("breadcrumbRevision",breadcrumbRevision);out.putBoolean("rightActive",rightActive);out.putBundle("otherPane",saveOtherPane());out.putString("initialFolderId",initialFolderId);super.onSaveInstanceState(out);out.putLong("viewProject",project);out.putString("folder",folder);out.putString("token",expected);out.putBundle("svg",pendingSvg);out.putBundle("iconLibrary",pendingIconLibrary);out.putBundle("editor",saveEditor());out.putBundle("selection",saveSelection());out.putBundle("form",saveForm());out.putBundle("move",saveMove());out.putBundle("chooser",saveChooser());out.putBundle("confirmation",saveConfirmation());rememberView();}
+ protected void onSaveInstanceState(Bundle out){out.putByteArray("kmzRevision",kmzRevision);out.putString("breadcrumbRevision",breadcrumbRevision);out.putBoolean("rightActive",rightActive);out.putBundle("otherPane",saveOtherPane());out.putString("initialFolderId",initialFolderId);super.onSaveInstanceState(out);out.putLong("viewProject",project);out.putString("folder",folder);out.putString("token",expected);out.putBundle("svg",pendingSvg);out.putBundle("iconLibrary",pendingIconLibrary);out.putBundle("editor",saveEditor());out.putBundle("selection",saveSelection());out.putBundle("form",saveForm());out.putBundle("move",saveMove());out.putBundle("chooser",saveChooser());out.putBundle("confirmation",saveConfirmation());rememberView();}
  protected void onResume(){super.onResume();if(refreshOnResume&&!busy){refreshOnResume=false;load();}}
  public void onBackPressed(){if(busy)return;if(viewOptions.filtered()){viewOptions=new ObjectListing.Options("",0,0,viewOptions.sort,false,viewOptions.foldersFirst);rememberView();render();return;}if(!folder.isEmpty())parent();else super.onBackPressed();}
  protected void onDestroy(){disposed=true;if(breadcrumbDialog!=null)breadcrumbDialog.dismiss();if(editorDialog!=null)editorDialog.dismiss();if(activeForm!=null)activeForm.dialog.dismiss();if(moveDialog!=null)moveDialog.dismiss();if(chooserDialog!=null)chooserDialog.dismiss();if(confirmationDialog!=null)confirmationDialog.dismiss();worker.shutdown();super.onDestroy();}

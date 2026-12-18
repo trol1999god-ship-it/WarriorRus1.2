@@ -13,6 +13,7 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.io.RandomAccessFile;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
@@ -26,8 +27,10 @@ final class LocalMarksStorage {
  static final String IMPORTED="Импортированные метки";
  static final String EXPORTED="Экспортированные метки";
  private static final long LIMIT=32L*1024*1024;
+ private static final long KMZ_LIMIT=64L*1024*1024;
  private static final String[] COLUMNS={Document.COLUMN_DOCUMENT_ID,Document.COLUMN_DISPLAY_NAME,Document.COLUMN_MIME_TYPE};
  private final File root;
+ private final File cache;
  private final ContentResolver resolver;
 
  static final class Entry {
@@ -41,8 +44,18 @@ final class LocalMarksStorage {
   String address(){return file==null?document.toString():file.getPath();}
  }
 
+ static final class OpenedKmz {
+  final KmlProject project;
+  final byte[] revision;
+
+  OpenedKmz(KmlProject project,byte[] revision){
+   this.project=project;this.revision=revision;
+  }
+ }
+
  LocalMarksStorage(Context context)throws IOException{
   resolver=context.getContentResolver();
+  cache=context.getCacheDir();
   root=new File(context.getFilesDir(),"local-marks").getCanonicalFile();
   if(!root.isDirectory()&&!root.mkdirs())throw new IOException("Не удалось открыть папки приложения");
   for(String name:new String[]{UNSORTED,IMPORTED,EXPORTED}){
@@ -135,6 +148,96 @@ final class LocalMarksStorage {
   return input;
  }
 
+ OpenedKmz openKmz(Entry entry)throws IOException{
+  File snapshot=File.createTempFile("local-marks-", ".kmz", cache);
+  try{
+   byte[] revision=copyKmz(entry,snapshot);
+   try(InputStream input=new FileInputStream(snapshot)){
+    return new OpenedKmz(KmlProject.read(input,true),revision);
+   }
+  }finally{snapshot.delete();}
+ }
+
+ byte[] saveKmz(Entry entry,byte[] revision,KmlProject project)throws IOException{
+  if(entry.folder||!isKmz(entry.name)||revision==null)throw new IOException("Исходный KMZ недоступен.");
+  File directory=entry.file==null?cache:inside(entry.file).getParentFile();
+  File staged=File.createTempFile(".local-marks-", ".kmz", directory);
+  try{
+   KmzArchive.write(project,project.xml(),new FileOutputStream(staged));
+   byte[] saved;
+   try(InputStream input=new FileInputStream(staged)){saved=checksum(input,null,KMZ_LIMIT);}
+   try(InputStream input=new FileInputStream(staged)){
+    KmlProject reopened=KmlProject.read(input,true);
+    if(!project.entry.equals(reopened.entry)||!project.assets.keySet().equals(reopened.assets.keySet()))
+     throw new IOException("Состав KMZ изменился при проверке. Исходный файл сохранён.");
+   }
+   try(RandomAccessFile synced=new RandomAccessFile(staged,"rw")){synced.getFD().sync();}
+   synchronized(LocalMarksStorage.class){
+    byte[] current=kmzRevision(entry);
+    if(MessageDigest.isEqual(saved,current))return saved;
+    requireRevision(revision,current);
+    if(entry.file!=null){
+     if(!staged.renameTo(inside(entry.file)))throw new IOException("Не удалось заменить исходный KMZ.");
+    }else{
+     saveDocumentKmz(entry,revision,staged,saved);
+    }
+   }
+   return saved;
+  }finally{staged.delete();}
+ }
+
+ private void saveDocumentKmz(Entry entry,byte[] revision,File staged,byte[] saved)throws IOException{
+  try(Cursor data=resolver.query(entry.document,new String[]{Document.COLUMN_FLAGS},null,null,null)){
+   if(data==null||!data.moveToFirst()||(data.getInt(0)&Document.FLAG_SUPPORTS_WRITE)==0)
+    throw new IOException("Папка предоставлена только для чтения. Откройте KMZ из папки с разрешённой записью.");
+  }
+  File backup=File.createTempFile("Резервная копия KMZ-", ".kmz",new File(root,EXPORTED));
+  boolean keepBackup=false;
+  try{
+   requireRevision(revision,copyKmz(entry,backup));
+   requireRevision(revision,kmzRevision(entry));
+   try{
+    replaceDocument(entry,staged,saved);
+   }catch(IOException|RuntimeException failure){
+    try{
+     boolean intact;
+     try{intact=MessageDigest.isEqual(revision,kmzRevision(entry));}
+     catch(IOException|RuntimeException unavailable){intact=false;}
+     if(!intact)replaceDocument(entry,backup,revision);
+    }catch(IOException|RuntimeException restoreFailure){
+     keepBackup=true;
+     failure.addSuppressed(restoreFailure);
+     throw new IOException("Не удалось восстановить исходный файл. Его копия в папке «"+EXPORTED+"»: "+backup.getName(),failure);
+    }
+    throw new IOException("Не удалось записать KMZ. Исходный файл сохранён.",failure);
+   }
+  }finally{if(!keepBackup)backup.delete();}
+ }
+
+ private void replaceDocument(Entry entry,File file,byte[] revision)throws IOException{
+  try(InputStream input=new FileInputStream(file);OutputStream output=resolver.openOutputStream(entry.document,"rwt")){
+   if(output==null)throw new IOException("Не удалось записать KMZ.");
+   checksum(input,output,KMZ_LIMIT);
+  }
+  if(!MessageDigest.isEqual(revision,kmzRevision(entry)))throw new IOException("Запись KMZ не прошла проверку.");
+ }
+
+ private byte[] copyKmz(Entry entry,File target)throws IOException{
+  try(InputStream input=open(entry);FileOutputStream output=new FileOutputStream(target)){
+   byte[] revision=checksum(input,output,KMZ_LIMIT);
+   output.getFD().sync();
+   return revision;
+  }
+ }
+
+ private byte[] kmzRevision(Entry entry)throws IOException{
+  try(InputStream input=open(entry)){return checksum(input,null,KMZ_LIMIT);}
+ }
+
+ private static void requireRevision(byte[] expected,byte[] actual)throws IOException{
+  if(!MessageDigest.isEqual(expected,actual))throw new IOException("Исходный KMZ изменился. Откройте его заново.");
+ }
+
  private OutputStream output(Entry entry)throws IOException{
   OutputStream stream=entry.file==null?resolver.openOutputStream(entry.document,"wt"):new FileOutputStream(inside(entry.file));
   if(stream==null)throw new IOException("Не удалось записать файл");
@@ -169,13 +272,17 @@ final class LocalMarksStorage {
  }
 
  private static byte[] checksum(InputStream stream,OutputStream output)throws IOException{
+  return checksum(stream,output,LIMIT);
+ }
+
+ private static byte[] checksum(InputStream stream,OutputStream output,long limit)throws IOException{
   try{
    MessageDigest digest=MessageDigest.getInstance("SHA-256");
    byte[] buffer=new byte[32768];
    long bytes=0;
    for(int count;(count=stream.read(buffer))!=-1;){
     bytes+=count;
-    if(bytes>LIMIT)throw new IOException("Файл больше 32 МиБ");
+    if(bytes>limit)throw new IOException("Файл больше "+(limit/(1024*1024))+" МиБ");
     digest.update(buffer,0,count);
     if(output!=null)output.write(buffer,0,count);
    }

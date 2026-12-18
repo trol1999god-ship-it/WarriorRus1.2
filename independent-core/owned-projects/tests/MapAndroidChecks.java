@@ -3790,6 +3790,10 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
  }
 
  private void waypointExportFlow()throws Exception{
+  waypointExportFlow(false);
+ }
+
+ private void waypointExportFlow(boolean fromKmz)throws Exception{
   Context context=getTargetContext();
   Object store=storeClass.getConstructor(Context.class).newInstance(context);
   long id=-1;
@@ -3812,6 +3816,11 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
    staticCall("MediaLinks","add",new Class[]{codec,Element.class,String.class,String.class,byte[].class},
      document,centerMarkElement(document,"QA_OTHER_POINT"),"Другой.txt","text/plain",new byte[]{9});
    id=(Long)call(store,"insert",new Class[]{codec,String.class},document,"QA_WAYPOINT_EXPORT");
+   if(fromKmz){
+    Object reopened=localKmzWriteBack(document,id,icon,href,attachment);
+    call(store,"remove",new Class[]{long.class},id);
+    id=(Long)call(store,"insert",new Class[]{codec,String.class},reopened,"QA_UPDATED_KMZ");
+   }
    byte[] original=(byte[])call(call(store,"load",new Class[]{long.class},id),"xml",new Class[]{});
    Activity owner=new MapLayersChecks(this).main(id);
    View surface=stableMainMap();
@@ -3841,7 +3850,7 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
     check(((List<?>)call(output,"features",new Class[]{boolean.class},false)).size()==1,
       "the resulting KMZ contains exactly one point");
     Element point=centerMarkElement(output,"QA_EXPORT_POINT");
-    check(point.getTextContent().contains("7.2,0,148")&&point.getTextContent().contains("Выбранная метка")
+    check(point.getTextContent().contains("7.2,0,148")&&point.getTextContent().contains(fromKmz?"Описание после правки KMZ":"Выбранная метка")
         &&point.getTextContent().contains("2026-01-02T03:04:05+03:00")&&point.getTextContent().contains("#chosen"),
       "the KMZ retains the selected position, altitude, description, creation time and style reference");
     Element exportedRoot=(Element)call(output,"root",new Class[]{});
@@ -3874,6 +3883,7 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
       "plain KML contains only the chosen unadorned waypoint");
    }
    setViewport(viewport[0],viewport[1],viewport[2]);
+   if(fromKmz)return;
    Activity manager=openNativeFileManager();
    mapEvidence("native-file-manager","after","Работа в формате файлового менеджера","native manager with a separate KML/KMZ entry");
    ActivityMonitor explorer=addMonitor("org.rabochaya.projects.KmlExplorerActivity",null,false);
@@ -3889,6 +3899,108 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
    if(activity!=null){Activity owner=activity;runOnMainSync(owner::finish);}
    if(id>0)call(store,"remove",new Class[]{long.class},id);
    call(store,"close",new Class[]{});
+  }
+ }
+
+ private Object localKmzWriteBack(Object document,long project,byte[] icon,String mediaPath,byte[] attachment)throws Exception{
+  Context context=getTargetContext();
+  String name="qa-roundtrip.kmz";
+  Activity owner=new MapLayersChecks(this).main(project);
+  clickDescription("Метки");click("Метки на экране");waitText("Метки на экране");
+  clickDescription("Локальные метки");waitText("Несортированные метки");
+  File source=new File(context.getFilesDir(),"local-marks/Несортированные метки/"+name);
+  Activity manager=null;
+  try{
+   byte[] xml=(byte[])call(document,"xml",new Class[]{});
+   Method archiveWrite=owned("KmzArchive").getDeclaredMethod("write",codec,byte[].class,OutputStream.class);
+   archiveWrite.setAccessible(true);
+   try(OutputStream output=new FileOutputStream(source)){
+    archiveWrite.invoke(null,document,xml,output);
+   }
+   byte[] original=hash(source);
+   byte[] originalArchive=new byte[(int)source.length()];
+   try(DataInputStream input=new DataInputStream(new FileInputStream(source))){input.readFully(originalArchive);}
+   click("Несортированные метки");
+   ActivityMonitor opening=addMonitor("org.rabochaya.projects.ObjectManagerActivity",null,false);
+   try{click(name);manager=waitForMonitorWithTimeout(opening,15000);}finally{removeMonitor(opening);}
+   check(manager!=null,"local KMZ opens in the project editor with its original file attached");
+   activity=manager;geometryReady();
+   openManagerFolder("QA_EXPORT_FOLDER");
+   click("QA_EXPORT_POINT");managerAction("Изменить описание");inputs("Описание после правки KMZ");click("Сохранить");geometryReady();
+   check(Arrays.equals(original,hash(source)),"an edit changes the project while the KMZ remains byte-identical until explicit save");
+   click("Сохранить в KMZ");waitText("Сохранить в исходный KMZ?");click("Отмена");
+   check(Arrays.equals(original,hash(source)),"cancel leaves the original KMZ byte-identical");
+   click("Сохранить в KMZ");click("Сохранить");waitText("KMZ сохранён");
+   mapEvidence("local-kmz-saved","after","Сохранить в KMZ","existing KMZ saved from its linked editor");
+   Object reopened;
+   try(InputStream input=new FileInputStream(source)){
+    reopened=codec.getMethod("read",InputStream.class,boolean.class).invoke(null,input,true);
+   }
+   Element point=centerMarkElement(reopened,"QA_EXPORT_POINT");
+   check(point.getTextContent().contains("Описание после правки KMZ")&&point.getTextContent().contains("7.2,0,148")
+       &&point.getTextContent().contains("2026-01-02T03:04:05+03:00")&&point.getTextContent().contains("#chosen"),
+       "reopened original KMZ retains the edited description, point position, height, date and style reference");
+   check("QA_EXPORT_FOLDER".equals(directElement((Element)point.getParentNode(),"name").getTextContent())
+       &&((List<?>)call(reopened,"features",new Class[]{boolean.class},false)).size()==3,
+       "save retains the original folder and other points");
+   check(Arrays.equals(assets(reopened).get("icons/point.svg"),icon)
+       &&Arrays.equals(assets(reopened).get(mediaPath),attachment),"reopened KMZ retains exact icon and attachment bytes");
+   kmzProviderRollback(originalArchive,reopened);
+   byte[] saved=hash(source);
+   click("Сохранить в KMZ");click("Сохранить");waitText("KMZ сохранён");
+   check(Arrays.equals(saved,hash(source)),"retry with the same project leaves the saved file byte-identical");
+   // Simulate another editor replacing the original after this screen opened it.
+   assets(document).put("changed-by-other-editor.txt",new byte[]{7,8,9});
+   try(OutputStream output=new FileOutputStream(source)){
+    archiveWrite.invoke(null,document,xml,output);
+   }
+   byte[] external=hash(source);
+   click("Сохранить в KMZ");click("Сохранить");waitText("Исходный KMZ изменился.");
+   check(Arrays.equals(external,hash(source)),"save refuses to overwrite an externally modified KMZ");
+   click("Понятно");click("Закрыть");waitText(name);
+   clickDescription("Закрыть локальные метки");activity=owner;stableMainMap();
+   return reopened;
+  }finally{
+   source.delete();
+   if(manager!=null){
+    Activity opened=manager;
+    runOnMainSync(opened::finish);
+    Object store=storeClass.getConstructor(Context.class).newInstance(context);
+    try{call(store,"remove",new Class[]{long.class},opened.getIntent().getLongExtra("project",-1));}
+    finally{call(store,"close",new Class[]{});}
+   }
+   runOnMainSync(owner::finish);
+  }
+ }
+
+ private void kmzProviderRollback(byte[] original,Object edited)throws Exception{
+  Uri target=LifecycleFixtureProvider.KMZ_INTERRUPT;
+  writeDeviceFixture(target,original);
+  Class<?> storage=owned("LocalMarksStorage"),entry=owned("LocalMarksStorage$Entry");
+  Constructor<?> constructor=storage.getDeclaredConstructor(Context.class);
+  Method restore=storage.getDeclaredMethod("restore",String.class);
+  Method open=storage.getDeclaredMethod("openKmz",entry);
+  Method save=storage.getDeclaredMethod("saveKmz",entry,byte[].class,codec);
+  constructor.setAccessible(true);restore.setAccessible(true);open.setAccessible(true);save.setAccessible(true);
+  Object files=constructor.newInstance(getTargetContext()),document=restore.invoke(files,target.toString());
+  Object snapshot=open.invoke(files,document);
+  Field revision=snapshot.getClass().getDeclaredField("revision");revision.setAccessible(true);
+  byte[] version=(byte[])revision.get(snapshot);
+  try{
+   save.invoke(files,document,version,edited);
+   throw new AssertionError("The provider should have failed after truncating its document");
+  }catch(InvocationTargetException failure){
+   check(failure.getCause().getMessage().contains("Исходный файл сохранён"),"failed provider write reports successful rollback");
+  }
+  try(DataInputStream input=new DataInputStream(getTargetContext().getContentResolver().openInputStream(target))){
+   byte[] restored=new byte[original.length];input.readFully(restored);
+   check(Arrays.equals(restored,original)&&input.read()==-1,"rollback restores every byte of the original document");
+  }
+  save.invoke(files,document,version,edited);
+  try(InputStream input=getTargetContext().getContentResolver().openInputStream(target)){
+   Object saved=codec.getMethod("read",InputStream.class,boolean.class).invoke(null,input,true);
+   check(centerMarkElement(saved,"QA_EXPORT_POINT").getTextContent().contains("Описание после правки KMZ"),
+     "retry saves the edited KMZ through the same provider");
   }
  }
 
@@ -5453,6 +5565,7 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
    if(id>0)call(store,"remove",new Class[]{long.class},id);
    call(store,"close",new Class[]{});
   }
+  waypointExportFlow(true);
  }
 
  private void createLocalMarksFolder(String name)throws Exception{

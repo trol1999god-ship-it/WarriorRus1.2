@@ -251,13 +251,22 @@ public final class LocalMarksActivity extends Activity {
 
  private void openFile(LocalMarksStorage.Entry file){
   run(()->{
-   try(InputStream input=storage.open(file)){
-    KmlProject document=ObjectExchange.read(input,LocalMarksStorage.isKmz(file.name));
-    ProjectStore store=new ProjectStore(this);
-    try{return store.insert(document,file.name);}
-    finally{store.close();}
+   ProjectStore store=new ProjectStore(this);
+   try{
+    Intent editor=new Intent(this,ObjectManagerActivity.class);
+    if(LocalMarksStorage.isKmz(file.name)){
+     LocalMarksStorage.OpenedKmz source=storage.openKmz(file);
+     editor.putExtra("project",store.insert(source.project,file.name));
+     return editor.putExtra("kmzSource",file.address()).putExtra("kmzName",file.name)
+       .putExtra("kmzRevision",source.revision);
+    }
+    try(InputStream input=storage.open(file)){
+     return editor.putExtra("project",store.insert(ObjectExchange.read(input,false),file.name));
+    }
+   }finally{
+    store.close();
    }
-  },id->ObjectManagerActivity.open(this,id));
+  },this::startActivity);
  }
 
  private LocalMarksStorage.Entry current(){return path.get(path.size()-1);}

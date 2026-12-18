@@ -26,6 +26,7 @@ public final class LifecycleFixtureProvider extends ContentProvider {
  static final Uri TEXT = uri("lifecycle-note.txt");
  static final Uri KML = uri("lifecycle-explorer.kml");
  static final Uri KMZ = uri("lifecycle-export.kmz");
+ static final Uri KMZ_INTERRUPT = uri("lifecycle-interrupted-save.kmz");
  static final Uri LDK = uri("lifecycle-linked-groups.ldk");
  static final Uri BROKEN_LDK = uri("lifecycle-cyclic-index.ldk");
  static final Uri TILES = uri("device-map.mbtiles");
@@ -36,6 +37,7 @@ public final class LifecycleFixtureProvider extends ContentProvider {
  static final Uri TILE_ARCHIVE = uri("QA/maps/nested/tile-archive.zip");
  static final Uri GEOPACKAGE = uri("raster-fixture.gpkg");
  static final Uri RMAPS = uri("rmaps-fixture.sqlitedb");
+ private boolean failNextKmzWrite;
 
  private static Uri uri(String name) {
   return Uri.parse("content://org.rabochaya.maptests.lifecycle/" + name);
@@ -50,7 +52,7 @@ public final class LifecycleFixtureProvider extends ContentProvider {
   if(AUDIO.equals(uri))return "audio/wav";
   if(TEXT.equals(uri))return "text/plain";
   if(KML.equals(uri))return "application/vnd.google-earth.kml+xml";
-  if(KMZ.equals(uri))return "application/vnd.google-earth.kmz";
+  if(KMZ.equals(uri)||KMZ_INTERRUPT.equals(uri))return "application/vnd.google-earth.kmz";
   if(LDK.equals(uri)||BROKEN_LDK.equals(uri)||TILES.equals(uri)||INVALID_MAP.equals(uri)||OZI.equals(uri))return "application/octet-stream";
   if(TIFF.equals(uri))return "image/tiff";
   if(OZI_IMAGE.equals(uri))return "image/png";
@@ -62,6 +64,15 @@ public final class LifecycleFixtureProvider extends ContentProvider {
  @Override public synchronized ParcelFileDescriptor openFile(Uri uri,String mode)throws FileNotFoundException {
   File file=new File(getContext().getCacheDir(),name(uri));
   try {
+   if(KMZ_INTERRUPT.equals(uri)){
+    if("wt".equals(mode))failNextKmzWrite=true;
+    if("rwt".equals(mode)&&failNextKmzWrite){
+     failNextKmzWrite=false;
+     try(FileOutputStream partial=new FileOutputStream(file)){partial.write(1);}
+     throw new FileNotFoundException("Synthetic interruption after truncation");
+    }
+    return ParcelFileDescriptor.open(file,ParcelFileDescriptor.parseMode(mode));
+   }
    if(KMZ.equals(uri)||KML.equals(uri)||TILES.equals(uri)||TIFF.equals(uri)||OZI.equals(uri)
        ||OZI_IMAGE.equals(uri)||INVALID_MAP.equals(uri)||TILE_ARCHIVE.equals(uri)||GEOPACKAGE.equals(uri)||RMAPS.equals(uri)){
     return ParcelFileDescriptor.open(file,ParcelFileDescriptor.parseMode(mode));
@@ -185,6 +196,9 @@ public final class LifecycleFixtureProvider extends ContentProvider {
   for(int i=0;i<fields.length;i++){
    if(OpenableColumns.DISPLAY_NAME.equals(fields[i]))values[i]=name;
    else if(OpenableColumns.SIZE.equals(fields[i]))values[i]=new File(getContext().getCacheDir(),name).length();
+   else if(android.provider.DocumentsContract.Document.COLUMN_MIME_TYPE.equals(fields[i]))values[i]=getType(uri);
+   else if(android.provider.DocumentsContract.Document.COLUMN_FLAGS.equals(fields[i])&&KMZ_INTERRUPT.equals(uri))
+    values[i]=android.provider.DocumentsContract.Document.FLAG_SUPPORTS_WRITE;
   }
   MatrixCursor cursor=new MatrixCursor(fields);
   cursor.addRow(values);

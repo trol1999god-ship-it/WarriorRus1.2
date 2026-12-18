@@ -4,9 +4,6 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
-import java.util.zip.ZipEntry;
-import java.util.zip.ZipOutputStream;
 
 /** Read-only snapshot of a selected waypoint and its local KML dependencies. */
 final class WaypointExport {
@@ -30,19 +27,7 @@ final class WaypointExport {
   }
   if(!"kmz".equals(format))throw new IOException("Неизвестный формат экспорта");
   ByteArrayOutputStream buffer=new ByteArrayOutputStream();
-  try(ZipOutputStream archive=new ZipOutputStream(buffer)){
-   entry(archive,point.entry,xml);
-   for(Map.Entry<String,byte[]> file:point.assets.entrySet())entry(archive,file.getKey(),file.getValue());
-  }
+  KmzArchive.write(point,xml,buffer);
   return buffer.toByteArray();
- }
-
- private static void entry(ZipOutputStream archive,String path,byte[] content)throws IOException{
-  ZipEntry entry=new ZipEntry(KmlProject.safePath(path));
-  // The same snapshot must pass the digest check after Android recreates the picker.
-  entry.setTime(0);
-  archive.putNextEntry(entry);
-  archive.write(content);
-  archive.closeEntry();
  }
 }
