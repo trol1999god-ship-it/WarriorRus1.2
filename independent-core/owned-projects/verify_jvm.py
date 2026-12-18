@@ -6,12 +6,13 @@ modules=['MapDisplayResolution','SvgPath','SvgIcon','KmlSymbolAssets','MapCompos
 tests=['MapDisplayResolutionTests','SvgPathTests','SvgIconTests','KmlSymbolAssetsTests','MapCompositionPresetsTests','KmlComponentStyleEditTests','KmlComponentStyleTests','HgtHillshadeTests','GifTests','BmpTests','OziTests','DemProfileTests','TrackStatisticsTests','TrackDisplayFilterTests','HgtTests','GeoTiffTests','CompositionDownloadJobTests','RasterExportFileTests','MapCompositionTests','GeometryCloseDraftTests','GeometryPartChoiceDraftTests','GeometryMapUndoDraftTests','GeometryConfirmationDraftTests','VertexEditDraftTests','ObjectConfirmationDraftTests','ObjectMoveDraftTests','ObjectFormDraftTests','ObjectSelectionStateTests','ObjectEditorDraftTests','KmlXmlTests','ObjectDescriptionTests','KmlTimeFilterTests','ObjectVisibilityTests','ObjectListingTests','ObjectClipboardTests','ObjectTreeTests','GeometryMapStateTests','GeometryVerticesTests','GeometryCoordinatesTests','GeometryEditsTests','CoordinateTests','CoordinateCatalogTests','MapMathTests','MapHitTestTests','CompassMathTests','TileRegionTests']
 with tempfile.TemporaryDirectory(prefix='rk-jvm-') as temp:
  w=Path(temp);compiler=w/'Compile.java';compiler.write_text('class Compile {public static void main(String[] args){int code=javax.tools.ToolProvider.getSystemJavaCompiler().run(null,System.out,System.err,args);if(code!=0)System.exit(code);}}')
- tests.append('UiTextTests')
- sources=[root/'src/org/rabochaya/projects'/f'{m}.java' for m in modules]+[root/'tests'/f'{m}.java' for m in tests]+[root/'tests/UiText.java',root/'tests/GeoTiffFixtures.java',root/'tests/OziFixtures.java',root/'tests/BmpFixtures.java',root/'tests/GifFixtures.java']
+ modules.extend(['PgdArchive','PgdProjection'])
+ tests.extend(['UiTextTests','PgdArchiveTests'])
+ sources=[root/'src/org/rabochaya/projects'/f'{m}.java' for m in modules]+[root/'tests'/f'{m}.java' for m in tests]+[root/'tests/UiText.java',root/'tests/GeoTiffFixtures.java',root/'tests/OziFixtures.java',root/'tests/BmpFixtures.java',root/'tests/GifFixtures.java',root/'tests/PgdFixture.java']
  subprocess.run(['java',str(compiler),'-d',str(w),*map(str,sources)],check=True)
  results=[]
  for test in tests:
-  name='org.rabochaya.projects.'+test if test in ('TileRegionTests','TrackStatisticsTests','TrackDisplayFilterTests','CoordinateCatalogTests') else test
+  name='org.rabochaya.projects.'+test if test in ('TileRegionTests','TrackStatisticsTests','TrackDisplayFilterTests','CoordinateCatalogTests','PgdArchiveTests') else test
   args=[]
   if test=='GifTests':args=[root/'tests/fixtures/gif']
   if test=='KmlComponentStyleEditTests':args=[root/'tests/fixtures/kml22-schema']

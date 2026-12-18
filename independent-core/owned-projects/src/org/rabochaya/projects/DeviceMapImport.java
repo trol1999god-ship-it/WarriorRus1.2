@@ -54,6 +54,7 @@ final class DeviceMapImport {
   boolean tiff=extension.endsWith(".tif")||extension.endsWith(".tiff");
   boolean ozi=isOzi(mapName);
   boolean tileZip=isTileZip(mapName),geopackage=extension.endsWith(".gpkg");
+  boolean pgd=extension.endsWith(".pgd");
   boolean rmaps=alternateRows&&isSQLiteFamily(mapName);
   if(ozi&&image==null)throw new IOException("Выберите .map вместе с его изображением");
   File source=null,companion=null,output=null;
@@ -64,12 +65,13 @@ final class DeviceMapImport {
     try(OfflineTiles verified=new OfflineTiles(source)){}
     catch(IOException unsupported){rmaps=true;}
    }
-   if(tiff||ozi||tileZip||geopackage||rmaps){
+   if(tiff||ozi||tileZip||geopackage||rmaps||pgd){
     output=File.createTempFile("device-map-",".mbtiles",context.getFilesDir());
     if(tiff)GeoTiffImport.write(source,output,(done,total)->cancellation.check());
     else if(tileZip)RasterTileImport.zip(source,output,alternateRows,cancellation);
     else if(geopackage)RasterTileImport.geopackage(source,output,cancellation);
     else if(rmaps)RasterTileImport.rmaps(source,output,cancellation);
+    else if(pgd)PgdMapImport.write(source,output,cancellation);
     else{
      companion=File.createTempFile("device-image-",".tmp",context.getFilesDir());
      copy(context,image,companion,OziRaster.MAX_IMAGE,cancellation);

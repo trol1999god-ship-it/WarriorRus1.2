@@ -171,7 +171,7 @@ final class RasterTileImport {
   if(z<0||z>23||x<0||y<0||x>=(1<<z)||y>=(1<<z))throw new IOException("Координаты тайла вне допустимого уровня");
  }
 
- private static final class Writer implements AutoCloseable{
+ static final class Writer implements AutoCloseable{
   final SQLiteDatabase db;
   final SQLiteStatement insert;
   int count;
@@ -211,6 +211,11 @@ final class RasterTileImport {
    cancellation.check();
    if(count==0)throw new IOException("В файле нет тайлов z/x/y");
    db.setTransactionSuccessful();
+  }
+
+  void bounds(double west,double south,double east,double north){
+   db.execSQL("INSERT INTO metadata VALUES('bounds',?)",new Object[]{
+      String.format(Locale.US,"%.12f,%.12f,%.12f,%.12f",west,south,east,north)});
   }
 
   @Override public void close(){
