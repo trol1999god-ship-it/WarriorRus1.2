@@ -5596,7 +5596,7 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
    context.getSharedPreferences("online-map",0).edit().putBoolean("network",false).commit();
    layers.fill(staticCall("MapCatalog","find",new Class[]{String.class},"ESRI_WORLD_STREETS"),Color.BLUE);
    Activity mapActivity=layers.main(owner);
-   setViewport(.625,.375,2);layers.pixel(Color.BLUE);
+   setViewport(.625,.375,2);layers.pixelNearCenter(Color.BLUE);
 
    PgdFixture.write(fixture,pgdPng(Color.MAGENTA),false);
    byte[] source=GeoTiffChecks.read(fixture);
@@ -5604,7 +5604,6 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
    openDeviceMapCatalogue();click("Память устройства");
    pickDeviceMap("Выбрать файл карты",new Intent().setData(LifecycleFixtureProvider.PGD));
    click("Добавить как слой");stableMainMap(owner,15000);
-   setViewport(.625,.375,2);layers.pixel(Color.MAGENTA);
    assertDeviceMapLayer(layers,owner,1,"device-map.pgd");
    List stack=(List)layers.f(layers.f(layers.stored(owner),"composition"),"layers");
    check("ESRI_WORLD_STREETS".equals(layers.f(stack.get(0),"key")),"PGD preserves the cached online basemap");
@@ -5616,12 +5615,16 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
     check(detail!=null&&detail.getPixel(120,120)==Color.MAGENTA,"same raster is stored at the finer PGD zoom and its own address");
     detail.recycle();
     check(call(reader,"tile",new Class[]{int.class,int.class,int.class},2,2,2)==null,"the image is not mirrored into the row below");
+    Bitmap coarse=(Bitmap)call(reader,"tile",new Class[]{int.class,int.class,int.class},2,2,1);
+    check(coarse!=null&&coarse.getPixel(120,120)==Color.MAGENTA,"coarse tile is stored at the expected north-origin address");
+    coarse.recycle();
    }finally{call(reader,"close",new Class[]{});}
+   setViewport(.625,.375,2);layers.pixelNearCenter(Color.MAGENTA);
 
    clickDescription("Карты");click("Карты на экране");waitText("Карты на экране");
    mapEvidence("pgd-map-layer","after","device-map.pgd","PGD overlay on a cached online basemap");
-   clickDescription("Скрыть слой · device-map.pgd");layers.pixel(Color.BLUE);
-   clickDescription("Показать слой · device-map.pgd");layers.pixel(Color.MAGENTA);
+   clickDescription("Скрыть слой · device-map.pgd");layers.pixelNearCenter(Color.BLUE);
+   clickDescription("Показать слой · device-map.pgd");layers.pixelNearCenter(Color.MAGENTA);
    sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK);
    activity=mapActivity;stableMainMap(owner,15000);
 
@@ -5636,7 +5639,7 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
    pickDeviceMap("Выбрать файл карты",new Intent().setData(LifecycleFixtureProvider.PGD));
    click("Добавить как слой");stableMainMap(owner,15000);
    setViewport((12.128+180)/360d,(Double)staticCall("MapMath","y",new Class[]{double.class},44.872d),11);
-   layers.pixel(Color.CYAN);
+   layers.pixelNearCenter(Color.CYAN);
    assertDeviceMapLayer(layers,owner,2,"device-map.pgd");
 
    writeDeviceFixture(LifecycleFixtureProvider.PGD,new byte[48]);

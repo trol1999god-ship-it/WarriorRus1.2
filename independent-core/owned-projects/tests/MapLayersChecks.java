@@ -33,7 +33,36 @@ final class MapLayersChecks {
   m.check((Integer)f(layer(key),"opacity")==result[0],"keyboard opacity is persisted before leaving the screen");
  }
  void fill(Object source,int color)throws Exception{Object cache=m.onlineCache(source);Field field=m.owned("OnlineTiles").getDeclaredField("db");field.setAccessible(true);SQLiteDatabase db=(SQLiteDatabase)field.get(cache);Bitmap image=Bitmap.createBitmap(256,256,Bitmap.Config.ARGB_8888);image.eraseColor(color);ByteArrayOutputStream out=new ByteArrayOutputStream();image.compress(Bitmap.CompressFormat.PNG,100,out);image.recycle();db.beginTransaction();try{for(int x=0;x<4;x++)for(int y=0;y<4;y++){ContentValues row=new ContentValues();row.put("zoom_level",2);row.put("tile_column",x);row.put("tile_row",3-y);row.put("tile_data",out.toByteArray());row.put("expires",System.currentTimeMillis()+86400000L);db.insertWithOnConflict("tiles",null,row,SQLiteDatabase.CONFLICT_REPLACE);}db.setTransactionSuccessful();}finally{db.endTransaction();m.call(cache,"close",new Class[]{});}}
- void pixel(int expected)throws Exception{long end=System.currentTimeMillis()+15000;int actual=0;while(System.currentTimeMillis()<end){final int[] color={0};m.runOnMainSync(()->{try{View view=(View)m.map();if(view.getWidth()>80&&view.getHeight()>80){Bitmap b=Bitmap.createBitmap(view.getWidth(),view.getHeight(),Bitmap.Config.ARGB_8888);view.draw(new Canvas(b));color[0]=b.getPixel(35,45);b.recycle();}}catch(Exception e){throw new RuntimeException(e);}});actual=color[0];if(Math.abs(Color.red(actual)-Color.red(expected))<=3&&Math.abs(Color.green(actual)-Color.green(expected))<=3&&Math.abs(Color.blue(actual)-Color.blue(expected))<=3){m.check(true,"actual renderer pixel matches composition order/opacity "+Integer.toHexString(actual));return;}Thread.sleep(150);}throw new AssertionError("composition pixel actual="+Integer.toHexString(actual)+" expected="+Integer.toHexString(expected));}
+ void pixel(int expected)throws Exception{pixel(expected,false);}
+
+ void pixelNearCenter(int expected)throws Exception{pixel(expected,true);}
+
+ private void pixel(int expected,boolean nearCenter)throws Exception{
+  long end=System.currentTimeMillis()+15000;
+  int actual=0;
+  while(System.currentTimeMillis()<end){
+   final int[] color={0};
+   m.runOnMainSync(()->{
+    try{
+     View view=(View)m.map();
+     int width=view.getWidth(),height=view.getHeight();
+     if(width<=80||height<=80)return;
+     Bitmap bitmap=Bitmap.createBitmap(width,height,Bitmap.Config.ARGB_8888);
+     try{
+      view.draw(new Canvas(bitmap));
+      color[0]=bitmap.getPixel(nearCenter?width/2+24:35,nearCenter?height/2+24:45);
+     }finally{bitmap.recycle();}
+    }catch(Exception e){throw new RuntimeException(e);}
+   });
+   actual=color[0];
+   if(Math.abs(Color.red(actual)-Color.red(expected))<=3&&Math.abs(Color.green(actual)-Color.green(expected))<=3&&Math.abs(Color.blue(actual)-Color.blue(expected))<=3){
+    m.check(true,"actual renderer pixel matches composition order/opacity "+Integer.toHexString(actual));
+    return;
+   }
+   Thread.sleep(150);
+  }
+  throw new AssertionError("composition pixel actual="+Integer.toHexString(actual)+" expected="+Integer.toHexString(expected));
+ }
  int blend(int below,int above,int opacity){int a=Math.round(opacity*255f/100f);return Color.rgb((Color.red(above)*a+Color.red(below)*(255-a)+127)/255,(Color.green(above)*a+Color.green(below)*(255-a)+127)/255,(Color.blue(above)*a+Color.blue(below)*(255-a)+127)/255);}
  void capture(String tag)throws Exception{m.capture("mvisual-layers-"+tag);Bundle b=new Bundle();b.putString("stream","MAP_LAYERS_VISUAL "+tag+"\n");m.sendStatus(0,b);}
  void unchanged(Object store,long id,byte[] xml,Map<String,byte[]> assets)throws Exception{m.check(Arrays.equals(xml,r.xml(r.load(store,id))),"layer actions never rewrite KML");r.sameAssets(r.load(store,id),assets);}
