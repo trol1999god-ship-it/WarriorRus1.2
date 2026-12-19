@@ -1,0 +1,107 @@
+package org.rabochaya.projects;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.graphics.Typeface;
+import android.graphics.drawable.Drawable;
+import android.view.Gravity;
+import android.view.View;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+
+/** Command list entered from the map's center marker. */
+final class CenterActionDialog {
+ private static final int INK=0xffedf1e8;
+ private final Activity activity;
+ private final LinearLayout list;
+ private LinearLayout commands;
+ private final AlertDialog dialog;
+
+ CenterActionDialog(Activity activity,String title){
+  this.activity=activity;
+  list=new LinearLayout(activity);
+  list.setOrientation(LinearLayout.VERTICAL);
+  commands=list;
+  ScrollView scroll=new ScrollView(activity);
+  scroll.addView(list);
+  dialog=WorkspaceUi.recordedSettingsDialog(activity,WorkspaceUi.recordedSettingsBuilder(activity)
+    .setTitle(title).setView(scroll).setNegativeButton("Отмена",null));
+ }
+
+ void heading(String title){
+  TextView heading=text(title,11,Typeface.NORMAL);
+  heading.setPadding(dp(16),dp(6),dp(16),dp(4));
+  list.addView(heading);
+ }
+
+ void section(String title,String preference){
+  TextView heading=text("",13,Typeface.NORMAL);
+  heading.setGravity(Gravity.CENTER_VERTICAL);
+  heading.setMinHeight(dp(42));
+  heading.setPadding(dp(16),0,dp(16),0);
+  heading.setBackgroundResource(android.R.drawable.list_selector_background);
+  heading.setContentDescription(title);
+  list.addView(heading,new LinearLayout.LayoutParams(-1,-2));
+  LinearLayout group=new LinearLayout(activity);
+  group.setOrientation(LinearLayout.VERTICAL);
+  list.addView(group,new LinearLayout.LayoutParams(-1,-2));
+  commands=group;
+  android.content.SharedPreferences prefs=activity.getPreferences(0);
+  setExpanded(heading,group,title,prefs.getBoolean(preference,false));
+  heading.setOnClickListener(v->{
+   boolean expanded=group.getVisibility()!=View.VISIBLE;
+   prefs.edit().putBoolean(preference,expanded).apply();
+   setExpanded(heading,group,title,expanded);
+  });
+ }
+
+ private void setExpanded(TextView heading,LinearLayout group,String title,boolean expanded){
+  heading.setText((expanded?"▾  ":"▸  ")+title);
+  group.setVisibility(expanded?View.VISIBLE:View.GONE);
+ }
+
+ View command(String title,String description,String icon,Runnable action){
+  return command(title,description,icon,false,action);
+ }
+
+ void subcommand(String title,String icon,Runnable action){
+  command(title,null,icon,true,action);
+ }
+
+ private View command(String title,String description,String icon,boolean nested,Runnable action){
+  LinearLayout row=new LinearLayout(activity);
+  row.setGravity(Gravity.CENTER_VERTICAL);
+  row.setMinimumHeight(dp(48));
+  row.setPadding(dp(nested?44:16),dp(5),dp(16),dp(5));
+  row.setBackgroundResource(android.R.drawable.list_selector_background);
+  android.widget.ImageView image=new android.widget.ImageView(activity);
+  Drawable glyph=MapHud.controlIcon(activity,icon);
+  image.setImageDrawable(glyph);
+  LinearLayout.LayoutParams imageLayout=new LinearLayout.LayoutParams(dp(18),dp(18));
+  imageLayout.rightMargin=dp(12);
+  row.addView(image,imageLayout);
+  LinearLayout copy=new LinearLayout(activity);
+  copy.setOrientation(LinearLayout.VERTICAL);
+  copy.addView(text(title,15,nested?Typeface.ITALIC:Typeface.NORMAL));
+  if(description!=null)copy.addView(text(description,11,Typeface.ITALIC));
+  row.addView(copy,new LinearLayout.LayoutParams(0,-2,1));
+  row.setContentDescription(title);
+  row.setFocusable(true);
+  row.setOnClickListener(v->{dialog.dismiss();action.run();});
+  commands.addView(row,new LinearLayout.LayoutParams(-1,-2));
+  return row;
+ }
+
+ void show(){WorkspaceUi.showDialog(activity,dialog);}
+
+ private TextView text(String value,int size,int style){
+  TextView text=new TextView(activity);
+  text.setText(value);
+  text.setTextSize(size);
+  text.setTextColor(INK);
+  text.setTypeface(WorkspaceUi.font(activity),style);
+  return text;
+ }
+ private int dp(int value){return WorkspaceUi.dp(activity,value);}
+}
