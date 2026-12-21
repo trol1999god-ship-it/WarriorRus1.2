@@ -11,6 +11,7 @@ import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
 import android.text.TextUtils;
 import android.view.Gravity;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
@@ -104,7 +105,29 @@ final class WaypointMapCard {
   card.requestWindowFeature(Window.FEATURE_NO_TITLE);
   LinearLayout layout=column();
   layout.setBackgroundColor(PANEL);
-  ScrollView scroll=new ScrollView(owner);
+  Window window=card.getWindow();
+  int fullHeight=Math.max(dp(100),map.getHeight()-dp(16));
+  boolean wide=map.getWidth()>map.getHeight();
+  int initialHeight=wide?Math.min(fullHeight,Math.max(dp(260),map.getHeight()/2)):fullHeight;
+  ScrollView scroll=new ScrollView(owner){
+   private boolean compact=initialHeight<fullHeight;
+   private float downY;
+
+   @Override public boolean dispatchTouchEvent(MotionEvent event){
+    if(event.getActionMasked()==MotionEvent.ACTION_DOWN)downY=event.getRawY();
+    if(compact&&event.getActionMasked()==MotionEvent.ACTION_MOVE&&downY-event.getRawY()>dp(12)){
+     compact=false;
+     window.setLayout(ViewGroup.LayoutParams.MATCH_PARENT,fullHeight);
+     // Keep the content at its top when the gesture first expands the sheet.
+     MotionEvent cancel=MotionEvent.obtain(event);
+     cancel.setAction(MotionEvent.ACTION_CANCEL);
+     super.dispatchTouchEvent(cancel);
+     cancel.recycle();
+     return true;
+    }
+    return super.dispatchTouchEvent(event);
+   }
+  };
   LinearLayout body=column();
   scroll.addView(body,new ScrollView.LayoutParams(-1,-2));
   layout.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
@@ -173,15 +196,15 @@ final class WaypointMapCard {
   close.setOnClickListener(v->card.dismiss());
   LinearLayout.LayoutParams closeSize=new LinearLayout.LayoutParams(-2,dp(44));
   closeSize.gravity=Gravity.END;
-  layout.addView(close,closeSize);
+  if(wide)body.addView(close,closeSize);
+  else layout.addView(close,closeSize);
   card.setContentView(layout);
-  Window window=card.getWindow();
   window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
   window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
   window.setDimAmount(.35f);
   window.setGravity(Gravity.BOTTOM);
   card.show();
-  window.setLayout(ViewGroup.LayoutParams.MATCH_PARENT,Math.max(dp(100),map.getHeight()-dp(16)));
+  window.setLayout(ViewGroup.LayoutParams.MATCH_PARENT,initialHeight);
   return card;
  }
 
