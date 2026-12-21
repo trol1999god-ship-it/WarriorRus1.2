@@ -1593,7 +1593,15 @@
             "qa_apk_sha256": "45a8543e7ce182b8a248cd094d8167b1662aa60ba2fa92da883a95967cd2c3c3"
           }
         },
-        "open": "Источник и масштаб предпросмотра, раскрытие по жесту, полный состав быстрых действий и вариантов буфера, «Ещё», отправка, остальные форматы и открытие в v26.1."
+        "wide_sheet_followup": {
+          "source_sha": "5421b9968ba17bedd213201af79fc567bd12b5bc",
+          "reference_evidence": "035806 00:07.70–00:07.96",
+          "implemented": "В широком окне карточка открывается у середины карты, свайп вверх раскрывает её, кнопка «Закрыть» находится в конце содержимого.",
+          "reference_frame_pair": "OPEN",
+          "ci": "https://github.com/trol1999god-ship-it/WarriorRus1.2/actions/runs/50922823753",
+          "wide_window_gesture_qa": {"api": 35, "window_px": "900×720", "artifact": 17489922442}
+        },
+        "open": "Источник и масштаб предпросмотра, узкое окно и точная парная сверка, полный состав быстрых действий и вариантов буфера, «Ещё», отправка, остальные форматы и открытие в v26.1."
       },
       "marks_dock_and_properties": {
         "reference_evidence": "RECORDINGS_040324_040403_035806_AND_VERIFIED_HANDLER_TRACE",
@@ -1704,6 +1712,15 @@
         "https://github.com/trol1999god-ship-it/WarriorRus1.2/actions/runs/50151250625/artifacts/17162620274",
         "https://github.com/trol1999god-ship-it/WarriorRus1.2/actions/runs/50151250625/artifacts/17159644838"
       ],
+      "kmz_writeback_qa": {
+        "source_sha": "5421b9968ba17bedd213201af79fc567bd12b5bc",
+        "mode": "kmzwriteback",
+        "ci": "https://github.com/trol1999god-ship-it/WarriorRus1.2/actions/runs/50922823753",
+        "23": {"window_px": "320×640", "assertions": 59, "artifact": 17490768121},
+        "35": {"window_px": "900×720", "assertions": 63, "artifact": 17489922442},
+        "qa_apk_artifact": 17488988599,
+        "qa_apk_sha256": "547c874030cc1de9cda69bc3e4d8bdbaa32b6177a784d617a7f726a9643fb140"
+      },
       "visual_difference": "Парная сверка компоновки штатного проводника и вложенных режимов открыта.",
       "functional_difference": "Открыты сверка записи KMZ и повторного чтения файла в v26.1, наполнение служебных папок штатными операциями и очная проверка выдачи постоянного разрешения Android.",
       "priority": "P1",
