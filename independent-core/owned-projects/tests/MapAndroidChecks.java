@@ -3087,6 +3087,7 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
   String binary="application/octet-stream";
   Uri kml=LifecycleFixtureProvider.KML,kmz=LifecycleFixtureProvider.KMZ,ldk=LifecycleFixtureProvider.LDK;
   for(String mime:new String[]{"application/vnd.google-earth.kml+xml","application/vnd.google-earth.kmz",
+    "application/kml","application/kmz","application/vnd.google-earth.gpx+xml",
     "application/gpx+xml","application/geo+json","application/xml","application/zip",binary,"image/tiff",
     "application/vnd.geopackage+sqlite3","application/x-pgd"}){
    Intent view=new Intent(Intent.ACTION_VIEW).setDataAndType(kmz,mime).setPackage(pkg);
@@ -3128,14 +3129,14 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
   File map=tiles("open-with.mbtiles",true,true);
   try{writeDeviceFixture(LifecycleFixtureProvider.TILES,GeoTiffChecks.read(map));}
   finally{map.delete();}
-  getContext().startActivity(externalView(LifecycleFixtureProvider.TILES,binary));
+  context.startActivity(externalView(LifecycleFixtureProvider.TILES,binary));
   waitText("device-map.mbtiles");click("Добавить как слой");
   stableMainMap(owner,30000);
   MapLayersChecks layers=new MapLayersChecks(this);
   assertDeviceMapLayer(layers,owner,1,"device-map.mbtiles");
   mapEvidence("open-with-raster","after","MBTiles","an external raster is added as a layer");
 
-  getContext().startActivity(externalView(LifecycleFixtureProvider.TEXT,binary));
+  context.startActivity(externalView(LifecycleFixtureProvider.TEXT,binary));
   waitText("Неподдерживаемый формат");
   click("Закрыть");
  }
@@ -3146,7 +3147,7 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
  }
 
  private long openExternalFile(Uri uri,String mime,long previous)throws Exception{
-  getContext().startActivity(externalView(uri,mime));
+  getTargetContext().startActivity(externalView(uri,mime));
   long end=SystemClock.uptimeMillis()+15000;
   while(SystemClock.uptimeMillis()<end){
    long current=getTargetContext().getSharedPreferences("workspace-session",0).getLong("last_project",-1);
