@@ -122,7 +122,7 @@ public final class LocalMapView extends View {
  private final LruCache<String,RenderTile> cache=new LruCache<String,RenderTile>(16*1024*1024){
   protected int sizeOf(String key,RenderTile tile){return tile.bitmap.getByteCount();}
  };
- private final long frameTileBudget=Math.min(64L*1024*1024,Runtime.getRuntime().maxMemory()/5);
+ private final long frameTileBudget=Math.min(64L*1024*1024,Runtime.getRuntime().maxMemory()/3);
  private volatile Map<String,RenderTile> lastFrameTiles=Collections.emptyMap();
  private Map<String,RenderTile> frameTiles;
  private long frameTileBytes;

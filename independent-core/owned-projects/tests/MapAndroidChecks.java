@@ -3175,6 +3175,7 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
     if(!moved)Thread.sleep(100);
    }while(!moved&&SystemClock.uptimeMillis()<until);
    check(moved,"moving a route from the map uses the intended destination folder");
+   waitText("Изменения сохранены");
    sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK);
    stableMainMap(owner,15000);
    waitText("QA_MAP_ROUTE");click("QA_MAP_ROUTE");click("Экспортировать как…");
@@ -3183,9 +3184,13 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
    stableMainMap(owner,15000);
    Element root=(Element)call(project,"root",new Class[]{});
    List<?> rows=(List<?>)staticCall("ObjectTree","rows",new Class[]{Element.class},root);
+   Field rowElement=owned("ObjectTree$Row").getDeclaredField("element");
+   Field rowKey=owned("ObjectTree$Row").getDeclaredField("key");
+   rowElement.setAccessible(true);
+   rowKey.setAccessible(true);
    String key=null;
-   for(Object row:rows)if("qa_route".equals(((Element)row.getClass().getField("element").get(row)).getAttribute("id")))
-    key=(String)value(row,"key");
+   for(Object row:rows)if("qa_route".equals(((Element)rowElement.get(row)).getAttribute("id")))
+    key=(String)rowKey.get(row);
    check(key!=null,"export selection identifies the moved route");
    String token=(String)staticCall("ObjectTree","token",new Class[]{Element.class},root);
    Method write=owned("MarkExport").getDeclaredMethod("write",codec,String.class,String.class,String.class);
