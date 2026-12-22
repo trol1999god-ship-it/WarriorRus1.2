@@ -8,6 +8,12 @@
     "sha256_status": "VERIFIED"
   },
   "evidence": {
+    "android_open_with": {
+      "matrix_ids": ["FILES-01", "IO-01", "LAYERS-01"],
+      "scope": "Системная регистрация файлов, открытие KML, KMZ и LDK с сохранением вложения KMZ, добавление растрового MBTiles как слоя.",
+      "android": {"qa_commit": "1e5bd783d22c256c73ab54b4d9688ad896ff6b2a", "api": 35, "assertions": 24, "run_id": 50981531394, "evidence_artifact_id": 17515302030},
+      "open": "Файловый менеджер владельца и форматы без декодера."
+    },
     "cached_zoom_and_pgd_utm": {
       "matrix_ids": ["MAP-01", "MAP-03", "LAYERS-01", "POINTS-01", "SET-01"],
       "scope": "Подстановка кэшированного растра до загрузки точного тайла или при отсутствии данных, максимальный масштаб 23, быстрые Опции, подписи действий карточки и импорт PGD UTM.",
