@@ -430,7 +430,7 @@ final class LocalMarksStorage {
 
  static boolean supported(String name){return name!=null&&name.toLowerCase(Locale.ROOT).matches(".+\\.(kml|kmz|gpx|ldk|geojson|xml)");}
  static boolean isKmz(String name){return name.toLowerCase(Locale.ROOT).endsWith(".kmz");}
- private static String mime(String name){
+ static String mime(String name){
   if(isKmz(name))return "application/vnd.google-earth.kmz";
   String lower=name.toLowerCase(Locale.ROOT);
   if(lower.endsWith(".kml"))return "application/vnd.google-earth.kml+xml";

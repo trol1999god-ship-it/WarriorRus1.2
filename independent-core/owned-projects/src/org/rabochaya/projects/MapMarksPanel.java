@@ -50,10 +50,14 @@ final class MapMarksPanel extends LinearLayout {
   void hideAll();
   void center(KmlProject.Feature feature);
   WorkspaceUi.Item target(KmlProject.Feature feature);
+  void share(KmlProject.Feature feature);
+  WorkspaceUi.Item openWith(KmlProject.Feature feature);
   void details(KmlProject.Feature feature);
   void properties(KmlProject.Feature feature);
   void color(KmlProject.Feature feature);
   void points(KmlProject.Feature feature);
+  void export(KmlProject.Feature feature);
+  void moveToFolder(KmlProject.Feature feature);
   void removeFromMap(KmlProject.Feature feature);
   void delete(KmlProject.Feature feature);
   void exportSet(Element folder);
@@ -421,6 +425,10 @@ final class MapMarksPanel extends LinearLayout {
   });
   WorkspaceUi.Item target=actions.target(feature);
   if(target!=null)menuAction(items,dialog,target.title,"Убрать цель".equals(target.title)?"close":"center_target",target.action);
+  menuAction(items,dialog,"Поделиться","center_copy",()->actions.share(feature));
+  WorkspaceUi.Item openWith=actions.openWith(feature);
+  if(openWith!=null)menuAction(items,dialog,openWith.title,"center_open_with",openWith.action);
+  menuAction(items,dialog,"Экспортировать как…","center_open_with",()->actions.export(feature));
   menuAction(items,dialog,"Детали","layer_details",()->actions.details(feature));
   menuAction(items,dialog,"Убрать","close",()->actions.removeFromMap(feature));
   boolean hidden=actions.hidden(feature);
@@ -430,6 +438,7 @@ final class MapMarksPanel extends LinearLayout {
   menuAction(items,dialog,"Изменить свойства","layer_details",()->actions.properties(feature));
   if(WorkspaceUi.canEditManagerPoints(feature.element))
    menuAction(items,dialog,"Изменить точки","mark_line",()->actions.points(feature));
+  menuAction(items,dialog,"Перенести в папку","files",()->actions.moveToFolder(feature));
   menuAction(items,dialog,"Удалить","mark_delete",()->actions.delete(feature));
   showMenu(dialog);
  }

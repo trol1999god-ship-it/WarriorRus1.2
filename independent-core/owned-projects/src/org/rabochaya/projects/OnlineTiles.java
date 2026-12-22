@@ -36,15 +36,16 @@ public final class OnlineTiles implements Closeable {
   return tile(z,x,y,network,KEEP);
  }
  synchronized Bitmap tile(int z,int x,int y,boolean network,Request request)throws IOException{
-  return db==null?null:decode(bytes(z,x,y,network&&!readOnly,false,request),worldImagery(source.url(z,x,y)));
+  return db==null?null:decode(bytes(z,x,y,network&&!readOnly,false,request),esriBlankTile(source.url(z,x,y)));
  }
  private static Bitmap decode(byte[] data,boolean worldImagery){
   Bitmap bitmap=OfflineTiles.decode(data);
   if(bitmap!=null&&worldImagery&&ArcGisBlankTile.matches(bitmap)){bitmap.recycle();return null;}
   return bitmap;
  }
- private static boolean worldImagery(String url){
-  return url.regionMatches(true,0,WORLD_IMAGERY_TILE,0,WORLD_IMAGERY_TILE.length());
+ private static boolean esriBlankTile(String url){
+  return url.regionMatches(true,0,WORLD_IMAGERY_TILE,0,WORLD_IMAGERY_TILE.length())
+    ||url.startsWith("https://services.arcgisonline.com/ArcGIS/rest/services/Reference/");
  }
  public synchronized boolean contains(int z,int x,int y){String[] key=args(z,x,y);try(Cursor c=db.rawQuery("SELECT 1 FROM tiles WHERE zoom_level=? AND tile_column=? AND tile_row=? AND typeof(tile_data)='blob' AND length(tile_data) BETWEEN 1 AND 1048576 LIMIT 1",key)){return c.moveToFirst();}}
  synchronized boolean fresh(int z,int x,int y){
@@ -60,8 +61,8 @@ public final class OnlineTiles implements Closeable {
   requireActive(guard);network=network&&!source.cacheOnly();String[] key=args(z,x,y);byte[] old=null;long expires=0;String etag=null,modified=null;int pinned=0;
   try(Cursor c=db.rawQuery("SELECT tile_data,expires,etag,modified,pinned FROM tiles WHERE zoom_level=? AND tile_column=? AND tile_row=?",key)){if(c.moveToFirst()){old=c.getBlob(0);expires=c.getLong(1);etag=c.getString(2);modified=c.getString(3);pinned=c.getInt(4);}}
   String address=source.url(z,x,y);
-  boolean imagery=worldImagery(address);
-  if(network&&imagery&&old!=null){
+  boolean rejectsBlank=esriBlankTile(address);
+  if(network&&rejectsBlank&&old!=null){
    Bitmap cached=decode(old,true);
    if(cached==null){
     old=null;
@@ -85,14 +86,14 @@ public final class OnlineTiles implements Closeable {
    }
    int code=connectTile(request,etag,modified,guard);
    HttpsURLConnection connection=active;
-   if("true".equalsIgnoreCase(connection.getHeaderField("blank-tile"))||imagery&&code==404){
+   if("true".equalsIgnoreCase(connection.getHeaderField("blank-tile"))||rejectsBlank&&code==404){
     if(pin)throw new IOException("На этом уровне у карты нет тайла");
     return old;
    }
    if(code!=200&&!(code==304&&old!=null))throw new IOException("Сервер карты: HTTP "+code+". Повторите позже или проверьте источник");
    String control=connection.getHeaderField("Cache-Control");boolean noStore=control!=null&&control.toLowerCase(Locale.US).contains("no-store");if(pin&&noStore)throw new IOException("Сервер запрещает сохранять эти тайлы");byte[] result=old;
    if(code==200){long size=connection.getContentLength();if(size>MAX_TILE)throw new IOException("Тайл больше 1 МиБ");try(InputStream in=connection.getInputStream();ByteArrayOutputStream out=new ByteArrayOutputStream()){byte[] buffer=new byte[16384];int n;while((n=in.read(buffer))!=-1){requireActive(guard);if(out.size()+n>MAX_TILE)throw new IOException("Тайл больше 1 МиБ");out.write(buffer,0,n);}result=out.toByteArray();}Bitmap checked=OfflineTiles.decode(result);if(checked==null)throw new IOException("Источник вернул не растровый тайл PNG/JPEG/WebP");
-    boolean blank=imagery&&ArcGisBlankTile.matches(checked);
+    boolean blank=rejectsBlank&&ArcGisBlankTile.matches(checked);
     checked.recycle();
     if(blank){
      if(pin)throw new IOException("На этом уровне у карты нет тайла");
@@ -101,7 +102,10 @@ public final class OnlineTiles implements Closeable {
    }
    requireActive(guard);if(noStore){db.delete("tiles","zoom_level=? AND tile_column=? AND tile_row=?",key);return result;}
    long now=System.currentTimeMillis(),until=expiry(control,connection.getExpiration(),now);ContentValues v=new ContentValues();v.put("zoom_level",z);v.put("tile_column",x);v.put("tile_row",MapMath.tmsRow(z,y));v.put("tile_data",result);v.put("expires",until);String newEtag=connection.getHeaderField("ETag"),newModified=connection.getHeaderField("Last-Modified");v.put("etag",newEtag!=null?newEtag:(code==304?etag:null));v.put("modified",newModified!=null?newModified:(code==304?modified:null));v.put("pinned",pin?1:pinned);
-   db.beginTransaction();try{long[] totals=stats();long replaced=0;try(Cursor c=db.rawQuery("SELECT length(tile_data) FROM tiles WHERE zoom_level=? AND tile_column=? AND tile_row=?",key)){if(c.moveToFirst())replaced=c.getLong(0);}if(totals[1]-replaced+result.length>MAX_BYTES)throw new IOException("Кеш источника заполнен (256 МиБ). Очистите его или уменьшите область");requireActive(guard);if(db.insertWithOnConflict("tiles",null,v,SQLiteDatabase.CONFLICT_REPLACE)<0)throw new IOException("Не удалось записать тайл в кеш. Проверьте свободное место и повторите загрузку");db.setTransactionSuccessful();}finally{db.endTransaction();}return result;
+   db.beginTransaction();try{long[] totals=stats();long replaced=0;try(Cursor c=db.rawQuery("SELECT length(tile_data) FROM tiles WHERE zoom_level=? AND tile_column=? AND tile_row=?",key)){if(c.moveToFirst())replaced=c.getLong(0);}if(totals[1]-replaced+result.length>MAX_BYTES){
+    if(!pin)return result;
+    throw new IOException("Кеш источника заполнен (256 МиБ). Очистите его или уменьшите область");
+   }requireActive(guard);if(db.insertWithOnConflict("tiles",null,v,SQLiteDatabase.CONFLICT_REPLACE)<0)throw new IOException("Не удалось записать тайл в кеш. Проверьте свободное место и повторите загрузку");db.setTransactionSuccessful();}finally{db.endTransaction();}return result;
   }catch(IOException e){if(old!=null&&!pin&&!guard.cancelled())return old;throw e;}finally{HttpsURLConnection connection=active;active=null;if(connection!=null)connection.disconnect();}
  }
  // Retain the catalogue URL as the cache key. Only the transport host can change.
@@ -109,7 +113,7 @@ public final class OnlineTiles implements Closeable {
   boolean hasEsriMirror=source.isCatalogueLeaf()&&"services.arcgisonline.com".equalsIgnoreCase(url.getHost())
     &&ARCGIS_TILE.matcher(url.getPath()).matches()
     &&url.getQuery()==null;
-  if(url.getQuery()==null&&worldImagery(url.toExternalForm()))url=new URL(url.toExternalForm()+"?blankTile=false");
+  if(url.getQuery()==null&&esriBlankTile(url.toExternalForm()))url=new URL(url.toExternalForm()+"?blankTile=false");
   if(!hasEsriMirror)return connect(url,etag,modified,guard);
   long now=android.os.SystemClock.elapsedRealtime();
   if(now>=esriDnsRetryAt){

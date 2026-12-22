@@ -122,11 +122,23 @@ public final class LocalMapView extends View {
  private final LruCache<String,RenderTile> cache=new LruCache<String,RenderTile>(16*1024*1024){
   protected int sizeOf(String key,RenderTile tile){return tile.bitmap.getByteCount();}
  };
- private final Set<String> missing=new HashSet<>();
+ private final long frameTileBudget=Math.min(64L*1024*1024,Runtime.getRuntime().maxMemory()/5);
+ private volatile Map<String,RenderTile> lastFrameTiles=Collections.emptyMap();
+ private Map<String,RenderTile> frameTiles;
+ private long frameTileBytes;
+ private final Paint rasterPaint=new Paint(Paint.FILTER_BITMAP_FLAG);
+ private final Set<String> missing=new LinkedHashSet<>();
+ private final LruCache<String,TileRetry> tileRetries=new LruCache<>(1024);
+ private final Runnable retryVisibleTiles=this::invalidate;
  private final LruCache<String,Boolean> checkedDisk=new LruCache<>(1024);
  private final LinkedHashMap<String,TileRequest> visibleRequests=new LinkedHashMap<>();
  private final LinkedHashMap<String,TileRequest> queuedDownloads=new LinkedHashMap<>();
  private TileRequest activeTile;
+ private static final class TileRetry {
+  final int attempt;
+  final long at;
+  TileRetry(int attempt,long at){this.attempt=attempt;this.at=at;}
+ }
  private final float[] tileCorners=new float[8];private OfflineTiles tiles;private BundledTiles bundled;private volatile OnlineTiles[] online;private final TileSource onlineSource;private final boolean useNetwork;private volatile boolean paused;private volatile boolean disposed;
  private volatile RasterLayer[] compositionLayers;
  private String opacityPreviewLayer;
@@ -266,30 +278,42 @@ public final class LocalMapView extends View {
 
  private void syncTileRequests(){
   if(disposed||paused)return;
+  long now=android.os.SystemClock.uptimeMillis();
   for(TileRequest visible:visibleRequests.values()){
-   if(visible.network&&!missing.contains(visible.failureKey())&&(activeTile==null||!activeTile.key.equals(visible.key)))
+   if(visible.network&&canRequest(visible,now)&&(activeTile==null||!activeTile.key.equals(visible.key)))
     queuedDownloads.put(visible.key,visible);
   }
   if(activeTile!=null)return;
-  TileRequest next=nextTile();
+  mainHandler.removeCallbacks(retryVisibleTiles);
+  TileRequest next=nextTile(now);
   if(next!=null){
    activeTile=next;
    worker.execute(()->loadTile(next));
   }
  }
 
- private TileRequest nextTile(){
+ private boolean canRequest(TileRequest request,long now){
+  String key=request.failureKey();
+  TileRetry retry=tileRetries.get(key);
+  return !missing.contains(key)&&(retry==null||retry.at<=now);
+ }
+
+ private TileRequest nextTile(long now){
   TileRequest disk=null;
   for(TileRequest visible:visibleRequests.values()){
-   if(visible.network&&!visible.terrain()&&checkedDisk.get(visible.key)==null&&
+   if(visible.network&&!visible.terrain()&&canRequest(visible,now)&&checkedDisk.get(visible.key)==null&&
       (disk==null||visible.priority<disk.priority))disk=visible;
   }
   if(disk!=null)return disk.diskProbe();
   TileRequest closest=null;
+  long nextRetry=Long.MAX_VALUE;
   for(TileRequest visible:visibleRequests.values()){
-   if(!missing.contains(visible.failureKey())&&(closest==null||visible.priority<closest.priority))
+   if(canRequest(visible,now)&&(closest==null||visible.priority<closest.priority))
     closest=visible;
+   TileRetry retry=tileRetries.get(visible.failureKey());
+   if(retry!=null&&retry.at>now)nextRetry=Math.min(nextRetry,retry.at);
   }
+  if(nextRetry!=Long.MAX_VALUE)mainHandler.postAtTime(retryVisibleTiles,nextRetry);
   if(closest!=null){
    queuedDownloads.remove(closest.key);
    return closest;
@@ -298,7 +322,7 @@ public final class LocalMapView extends View {
   while(queued.hasNext()){
    TileRequest next=queued.next();
    queued.remove();
-   if(!missing.contains(next.failureKey()))return next;
+   if(canRequest(next,now))return next;
   }
   return null;
  }
@@ -329,7 +353,8 @@ public final class LocalMapView extends View {
      else if(bundled!=null)bitmap=bundled.tile(job.z,job.x,job.y);
      stored=bitmap!=null;
     }
-    if(bitmap==null&&!job.network&&!job.terrain())loadParent(job);
+    if(bitmap==null&&!job.network&&!job.terrain()
+      &&(job.storage==null||!job.storage.source.labelOverlay()))loadParent(job);
    }
   }catch(java.net.UnknownHostException failure){
    error="Не удалось найти сервер карты. Проверьте сеть или попробуйте позже.";
@@ -350,12 +375,12 @@ public final class LocalMapView extends View {
     if(job.probe)checkedDisk.put(job.key,Boolean.TRUE);
     if(skipDownload)queuedDownloads.remove(job.key);
     if(result!=null){
+     tileRetries.remove(job.failureKey());
      cache.put(job.key,result);
      if(result.stored&&job.group!=null&&job.group.model.terrainStyle()!=null)
       listener.terrainTileAvailable(job.z,job.x,job.y);
     }else if(!job.probe){
-     if(missing.size()>512)missing.clear();
-     missing.add(job.failureKey());
+     rememberFailure(job,message!=null);
     }
     if(visible&&message!=null&&!job.probe)listener.tileError(message);
    }
@@ -363,12 +388,39 @@ public final class LocalMapView extends View {
   });
  }
 
+ private void rememberFailure(TileRequest job,boolean failed){
+  String key=job.failureKey();
+  TileRetry previous=tileRetries.get(key);
+  if(job.network&&failed&&(previous==null||previous.attempt<2)){
+   int attempt=previous==null?1:previous.attempt+1;
+   long delay=attempt==1?600:2400;
+   tileRetries.put(key,new TileRetry(attempt,android.os.SystemClock.uptimeMillis()+delay));
+   return;
+  }
+  tileRetries.remove(key);
+  if(missing.size()>=1024)missing.remove(missing.iterator().next());
+  missing.add(key);
+ }
+
+ private RenderTile renderedTile(String key){
+  RenderTile tile=cache.get(key);
+  if(tile==null)tile=lastFrameTiles.get(key);
+  if(tile!=null&&frameTiles!=null&&!frameTiles.containsKey(key)){
+   long nextBytes=frameTileBytes+tile.bitmap.getByteCount();
+   if(nextBytes<=frameTileBudget){
+    frameTiles.put(key,tile);
+    frameTileBytes=nextBytes;
+   }
+  }
+  return tile;
+ }
+
  private void loadParent(TileRequest job)throws IOException{
   OfflineTiles local=job.group==null?tiles:job.group.offline;
   for(int z=job.z-1;z>=0;z--){
    int shift=job.z-z,x=job.x>>shift,y=job.y>>shift;
    String key=job.prefix+z+"/"+x+"/"+y;
-   if(cache.get(key)!=null)break;
+   if(cache.get(key)!=null||lastFrameTiles.containsKey(key))break;
    Bitmap parent;
    if(job.storage!=null){
     if(z<job.storage.source.minZoom)break;
@@ -400,9 +452,17 @@ public final class LocalMapView extends View {
   syncProjection();
   canvas.concat(projection);
   int visibleWidth=visibleWidth(),visibleHeight=visibleHeight();
-  if(!capturingSnapshot)visibleRequests.clear();
+  if(!capturingSnapshot){
+   visibleRequests.clear();
+   frameTiles=new LinkedHashMap<>();
+   frameTileBytes=0;
+  }
   if(mapReady)drawRasters(canvas,new RasterViewport(cx,cy,world(),getWidth(),getHeight(),visibleWidth,visibleHeight,false));
-  if(!capturingSnapshot)syncTileRequests();
+  if(!capturingSnapshot){
+   lastFrameTiles=frameTiles;
+   frameTiles=null;
+   syncTileRequests();
+  }
   if(nightRaster)canvas.drawColor(0x99091826);
   if(capturingSnapshot?snapshotGrid:(geographicGridVisible||secondaryGridVisible||radiusRulerVisible)) {
    int gridCanvas=canvas.save();
@@ -960,6 +1020,8 @@ public final class LocalMapView extends View {
   boolean elliptical=source!=null&&source.ellipsoid;
   int requested=requestedTileZoom(zoom,tileDetail);
   int z=sourceTileZoom(source,local,fallback,requested);
+  boolean labels=source!=null&&source.labelOverlay();
+  if(labels&&z!=requested)return;
   TileWindow window=tileWindow(z,elliptical,view);
   if(source==null&&tileDetail>0&&window.size()>32){
    z=sourceTileZoom(source,local,fallback,requestedTileZoom(zoom,0));
@@ -972,20 +1034,20 @@ public final class LocalMapView extends View {
       ||autoTerrain&&group.model.terrainStyle()!=HgtHillshade.Style.COVERAGE);
   int n=1<<z,left=window.left,right=window.right,top=window.top,bottom=window.bottom;
   double tileSize=view.world/n;
+  String tilePrefix=(group==null?"":group.model.id+"/")+layer+"/";
   for(int y=Math.max(0,top);y<=Math.min(n-1,bottom);y++)for(int x=left;x<=right;x++){
    float px=(float)(view.width/2.0+(x-view.x*n)*tileSize);
+   float rightX=(float)(view.width/2.0+(x+1-view.x*n)*tileSize);
    double y0=elliptical?MapMath.y(TileProjection.latitude(y/(double)n,true)):y/(double)n;
    double y1=elliptical?MapMath.y(TileProjection.latitude((y+1d)/n,true)):(y+1d)/n;
    float py=(float)(view.height/2.0+(y0-view.y)*view.world),bottomY=(float)(view.height/2.0+(y1-view.y)*view.world);
-   if(!view.preview&&!tileIntersectsScreen(px,py,(float)(px+tileSize),bottomY))continue;
+   if(!view.preview&&!tileIntersectsScreen(px,py,rightX,bottomY))continue;
    int tx=((x%n)+n)%n;
-   String tilePrefix=(group==null?"":group.model.id+"/")+layer+"/";
    String key=tilePrefix+z+"/"+tx+"/"+y;
-   RenderTile tile=cache.get(key);
+   RenderTile tile=renderedTile(key);
    Bitmap b=tile==null?null:tile.bitmap;
    if(b==null){
-    float rightX=(float)(px+tileSize);
-    boolean drawn=(group==null||group.model.terrainStyle()==null)
+    boolean drawn=!labels&&(group==null||group.model.terrainStyle()==null)
       &&drawAvailableParent(canvas,tilePrefix,z,tx,y,elliptical,px,py,rightX,bottomY,view);
     if(!view.preview&&!capturingSnapshot){
      double dx=Math.max(px-view.width/2.0,view.width/2.0-rightX);
@@ -998,7 +1060,7 @@ public final class LocalMapView extends View {
     continue;
    }
    if(!view.preview&&tileIndicators){visibleReady++;if(tile.stored)visibleStored++;}
-   drawTileBitmap(canvas,b,elliptical,y,n,px,py,bottomY,tileSize,view);
+   drawTileBitmap(canvas,b,elliptical,y,n,px,py,rightX,bottomY,view);
   }
  }
 
@@ -1006,7 +1068,7 @@ public final class LocalMapView extends View {
                                      float left,float top,float right,float bottom,RasterViewport view){
   for(int z=zoom-1;z>=0;z--){
    int shift=zoom-z,n=1<<z,parentX=x>>shift,parentY=y>>shift;
-   RenderTile tile=cache.get(prefix+z+"/"+parentX+"/"+parentY);
+   RenderTile tile=renderedTile(prefix+z+"/"+parentX+"/"+parentY);
    if(tile==null||tile.bitmap==null)continue;
    double size=view.world/n;
    int slot=x-(parentX<<shift);
@@ -1016,11 +1078,9 @@ public final class LocalMapView extends View {
    float parentTop=(float)(view.height/2.0+(y0-view.y)*view.world);
    float parentBottom=(float)(view.height/2.0+(y1-view.y)*view.world);
    int saved=canvas.save();
-   boolean filtered=paint.isFilterBitmap();
    canvas.clipRect(left,top,right,bottom);
-   paint.setFilterBitmap(true);
-   drawTileBitmap(canvas,tile.bitmap,elliptical,parentY,n,parentXPixel,parentTop,parentBottom,size,view);
-   paint.setFilterBitmap(filtered);
+   drawTileBitmap(canvas,tile.bitmap,elliptical,parentY,n,parentXPixel,parentTop,
+     (float)(parentXPixel+size),parentBottom,view);
    canvas.restoreToCount(saved);
    return true;
   }
@@ -1028,11 +1088,8 @@ public final class LocalMapView extends View {
  }
 
  private void drawTileBitmap(Canvas canvas,Bitmap b,boolean elliptical,int y,int n,float px,float py,
-                             float bottomY,double tileSize,RasterViewport view){
-   boolean filtered=paint.isFilterBitmap();
-   if(tileSize>b.getWidth()||bottomY-py>b.getHeight())paint.setFilterBitmap(true);
-   paint.setColor(-1);paint.setAlpha(255);paint.setStyle(Paint.Style.FILL);
-   if(!elliptical)canvas.drawBitmap(b,null,new RectF(px,py,(float)(px+tileSize+.5),bottomY+.5f),paint);
+                             float right,float bottom,RasterViewport view){
+   if(!elliptical)canvas.drawBitmap(b,null,new RectF(px,py,right,bottom),rasterPaint);
    else { // Warp horizontal strips from EPSG:3395 to the shared WGS84/Web Mercator scene.
     int strip=Math.max(1,b.getHeight()/16);
     for(int row=0;row<b.getHeight();row+=strip){
@@ -1041,10 +1098,9 @@ public final class LocalMapView extends View {
      double stripY1=MapMath.y(TileProjection.latitude((y+end/(double)b.getHeight())/n,true));
      float stripTop=(float)(view.height/2.0+(stripY0-view.y)*view.world);
      float stripBottom=(float)(view.height/2.0+(stripY1-view.y)*view.world);
-     canvas.drawBitmap(b,new Rect(0,row,b.getWidth(),end),new RectF(px,stripTop,(float)(px+tileSize+.5),stripBottom+.5f),paint);
+     canvas.drawBitmap(b,new Rect(0,row,b.getWidth(),end),new RectF(px,stripTop,right,stripBottom),rasterPaint);
     }
    }
-   paint.setFilterBitmap(filtered);
  }
  private boolean tileIntersectsScreen(float left,float top,float right,float bottom){
   tileCorners[0]=tileCorners[6]=left;
@@ -1469,17 +1525,20 @@ public final class LocalMapView extends View {
   if(layers!=null)for(RasterLayer layer:layers)if(layer.online!=null)
    for(OnlineTiles reader:layer.online)reader.retryDns();
   missing.clear();
+  tileRetries.evictAll();
   invalidate();
  }
  public void suspend(boolean value){
   paused=value;
   if(value){
    cancelPendingTap();
+   mainHandler.removeCallbacks(retryVisibleTiles);
    if(activeTile!=null)activeTile.cancel();
   }else{
    missing.clear();
+   tileRetries.evictAll();
    invalidate();
   }
  }
- public void close(){if(disposed)return;disposed=true;cancelPendingTap();queuedDownloads.clear();if(activeTile!=null)activeTile.cancel();RasterLayer[] stack=compositionLayers;if(stack!=null)for(RasterLayer layer:stack)layer.cancel();OnlineTiles[] sources=online;if(sources!=null)for(OnlineTiles source:sources)source.cancel();worker.execute(new Runnable(){public void run(){if(compositionLayers!=null)for(RasterLayer layer:compositionLayers)layer.close();if(tiles!=null)tiles.close();if(online!=null)for(OnlineTiles source:online)source.close();}});worker.shutdown();cache.evictAll();for(Bitmap bitmap:symbolBitmaps.values())bitmap.recycle();symbolBitmaps.clear();symbolImages.clear();}
+ public void close(){if(disposed)return;disposed=true;cancelPendingTap();queuedDownloads.clear();mainHandler.removeCallbacks(retryVisibleTiles);lastFrameTiles=Collections.emptyMap();if(activeTile!=null)activeTile.cancel();RasterLayer[] stack=compositionLayers;if(stack!=null)for(RasterLayer layer:stack)layer.cancel();OnlineTiles[] sources=online;if(sources!=null)for(OnlineTiles source:sources)source.cancel();worker.execute(new Runnable(){public void run(){if(compositionLayers!=null)for(RasterLayer layer:compositionLayers)layer.close();if(tiles!=null)tiles.close();if(online!=null)for(OnlineTiles source:online)source.close();}});worker.shutdown();cache.evictAll();for(Bitmap bitmap:symbolBitmaps.values())bitmap.recycle();symbolBitmaps.clear();symbolImages.clear();}
 }

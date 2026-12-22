@@ -1393,6 +1393,15 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
    public void properties(KmlProject.Feature feature){editObject(feature,null);}
    public void color(KmlProject.Feature feature){changeMarkColor(feature);}
    public void points(KmlProject.Feature feature){editMarkPoints(feature);}
+   public void share(KmlProject.Feature feature){shareMark(feature);}
+   public WorkspaceUi.Item openWith(KmlProject.Feature feature){
+    double[] point=singleMarkPoint(feature);
+    if(point==null)return null;
+    return item("Открыть с помощью…",()->new CenterLocationActions(LocalMapActivity.this,
+      point[1],point[0],map.viewport()[2]).openWith());
+   }
+   public void export(KmlProject.Feature feature){exportMark(feature);}
+   public void moveToFolder(KmlProject.Feature feature){moveMarkToFolder(feature);}
    public void removeFromMap(KmlProject.Feature feature){
     marksPresentation.removed.add(markId(feature));
     marksPresentation.hidden.remove(markId(feature));
@@ -1645,14 +1654,7 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
  private void ldkSaved(String name){
   WorkspaceUi.showDialog(this,WorkspaceUi.recordedSettingsDialog(this,WorkspaceUi.recordedSettingsBuilder(this)
    .setTitle("Данные успешно сохранены.").setMessage(name)
-   .setNegativeButton("Поделиться",(dialog,which)->{
-    Uri uri=MarksExportProvider.uri(this,name);
-    Intent send=new Intent(Intent.ACTION_SEND).setType("application/octet-stream")
-      .putExtra(Intent.EXTRA_STREAM,uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-    send.setClipData(ClipData.newRawUri(name,uri));
-    try{startActivity(Intent.createChooser(send,"Поделиться"));}
-    catch(ActivityNotFoundException unavailable){error("Android не нашёл приложение для отправки");}
-   })
+   .setNegativeButton("Поделиться",(dialog,which)->shareSavedMarks(name))
    .setNeutralButton("Открыть",(dialog,which)->startActivityForResult(LocalMarksActivity.library(this,projectId)
      .putExtra("exports",true).putExtra("open_export",name),LOCAL_MARKS))
    .setPositiveButton("OK",null)));
@@ -2724,8 +2726,7 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
     WorkspaceUi.Item.withIcon("Центрировать","mark_center",()->{if(canMoveMap())map.focus(feature);}),
     WorkspaceUi.Item.withIcon(isTarget?"Убрать цель":"Задать цель",isTarget?"close":"center_target",
       ()->{if(isTarget)clearTarget();else setTarget(point[1],point[0]);}),
-    WorkspaceUi.Item.withIcon("Экспортировать как…","center_open_with",
-      ()->{if(canLeave())FormatExportActivity.openWaypoint(this,projectId,feature);}),
+    WorkspaceUi.Item.withIcon("Экспортировать как…","center_open_with",()->exportMark(feature)),
     WorkspaceUi.Item.withIcon("Детали","layer_details",()->picked(feature)),
     WorkspaceUi.Item.withIcon("Убрать","close",()->{
      marksPresentation.removed.add(id);
@@ -2743,6 +2744,7 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
   List<WorkspaceUi.Item> edits=Arrays.asList(
     WorkspaceUi.Item.withIcon("Изменить цвет","mark_color",()->changeMarkColor(feature)),
     WorkspaceUi.Item.withIcon("Изменить свойства","mark_edit",edit),
+    WorkspaceUi.Item.withIcon("Перенести в папку","files",()->moveMarkToFolder(feature)),
     delete);
   Dialog opened=card.sheet(actions,edits,edit,delete);
   waypointCard=opened;
@@ -2777,7 +2779,62 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
    card.dismiss();
    changeMarkColor(feature);
   }));
+  content.addView(WorkspaceUi.button(this,"Экспортировать как…",()->{
+   card.dismiss();
+   exportMark(feature);
+  }));
+  content.addView(WorkspaceUi.button(this,"Поделиться",()->{
+   card.dismiss();
+   shareMark(feature);
+  }));
+  content.addView(WorkspaceUi.button(this,"Перенести в папку",()->{
+   card.dismiss();
+   moveMarkToFolder(feature);
+  }));
   WorkspaceUi.showDialog(this,card);
+ }
+ private void exportMark(KmlProject.Feature feature){
+  if(canLeave())FormatExportActivity.openMark(this,projectId,feature);
+ }
+ private void shareMark(KmlProject.Feature feature){
+  if(busy||!canLeave())return;
+  Element root=KmlProject.child(feature.element.getOwnerDocument().getDocumentElement(),"Document");
+  if(root==null)root=feature.element.getOwnerDocument().getDocumentElement();
+  for(ObjectTree.Row row:ObjectTree.rows(root))if(row.element==feature.element){
+   String revision=ObjectTree.token(root);
+   String name=feature.name.replace('/','_').replace('\\','_').replaceAll("\\p{Cntrl}","_");
+   if(name.isEmpty()||name.startsWith("."))name="Метка"+name;
+   String filename=name.substring(0,Math.min(name.length(),100));
+   busy=true;
+   worker.execute(()->{
+    ProjectStore store=new ProjectStore(this);
+    try{
+     KmlProject mark=MarkExport.selected(store.load(projectId),row.key,revision);
+     LocalMarksStorage.Entry saved=new LocalMarksStorage(this).exportedKmz(filename,mark);
+     runOnUiThread(()->{
+      busy=false;
+      if(!disposed)shareSavedMarks(saved.name);
+     });
+    }catch(Exception failure){
+     runOnUiThread(()->{busy=false;if(!disposed)error(failure.getMessage());});
+    }finally{store.close();}
+   });
+   return;
+  }
+  error("Выбранный объект больше не доступен");
+ }
+ private void shareSavedMarks(String name){
+  Uri uri=MarksExportProvider.uri(this,name);
+  Intent send=new Intent(Intent.ACTION_SEND).setType(LocalMarksStorage.mime(name))
+    .putExtra(Intent.EXTRA_STREAM,uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+  send.setClipData(ClipData.newRawUri(name,uri));
+  try{startActivity(Intent.createChooser(send,"Поделиться"));}
+  catch(ActivityNotFoundException unavailable){error("Android не нашёл приложение для отправки");}
+ }
+ private void moveMarkToFolder(KmlProject.Feature feature){
+  if(busy||!canLeave())return;
+  refreshOnResume=true;
+  ObjectManagerActivity.moveMark(this,projectId,feature.element);
  }
  private void editMarkPoints(KmlProject.Feature feature){
   if(!canLeave())return;
@@ -2961,6 +3018,11 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
      "mark_center",()->coordinateFields.setVisibility(coordinateFields.getVisibility()==View.VISIBLE?View.GONE:View.VISIBLE));
    position.setContentDescription("Координаты метки");
    form.addView(position);
+   coordinateFields.addView(markPropertyAction("Переместить в центр","mark_center",()->{
+    double[] center=map.viewport();
+    String altitude=coordinate.length>2?" "+coordinate[2]:"";
+    coords.setText(String.format(Locale.US,"%.8f %.8f%s",MapMath.lat(center[1]),MapMath.lon(center[0]),altitude));
+   }));
    coordinateFields.setVisibility(state!=null&&state.getBoolean("coords_open")?View.VISIBLE:View.GONE);
   }
   if(coords!=null)form.addView(coordinateFields);

@@ -70,10 +70,24 @@ final class ObjectProjectTransfer {
   List<String> keys=new ArrayList<>();
   for(ObjectTree.Row row:ObjectTree.rows(sourceRoot))if(row.depth==0)keys.add(row.key);
   if(keys.isEmpty()||source.features(false).isEmpty())throw new IOException("В файле нет меток для карты");
-  Element folder=ObjectTree.createChildFolder(targetRoot,"",name,System.currentTimeMillis());
-  ObjectExchange.data(folder,MAP_ARCHIVE,"1");
+  createArchiveFolder(targetRoot,name);
   List<ObjectTree.Row> targetRows=ObjectTree.rows(targetRoot);
   append(source,destination,keys,ObjectTree.token(sourceRoot),targetRows.get(targetRows.size()-1).key);
+ }
+
+ static void groupArchive(KmlProject project,String name)throws IOException{
+  Element root=project.root();
+  List<Element> direct=new ArrayList<>();
+  for(ObjectTree.Row row:ObjectTree.rows(root))if(row.depth==0)direct.add(row.element);
+  if(direct.isEmpty()||project.features(false).isEmpty())throw new IOException("В файле нет меток для карты");
+  Element folder=createArchiveFolder(root,name);
+  for(Element item:direct)folder.appendChild(item);
+ }
+
+ private static Element createArchiveFolder(Element root,String name){
+  Element folder=ObjectTree.createChildFolder(root,"",name,System.currentTimeMillis());
+  ObjectExchange.data(folder,MAP_ARCHIVE,"1");
+  return folder;
  }
 
  private void append(List<String> keys, String token, String targetKey) throws IOException {

@@ -74,6 +74,7 @@ public final class OwnedHomeActivity extends Activity {
     if(input==null)throw new IOException("Документ недоступен");
     project=ObjectExchange.read(input,LocalMarksStorage.isKmz(name));
    }
+   if(lower.endsWith(".ldk"))ObjectProjectTransfer.groupArchive(project,name);
    if(disposed||isFinishing())return;
    ProjectStore store=new ProjectStore(this);
    try{showProject(store.insert(project,name));}

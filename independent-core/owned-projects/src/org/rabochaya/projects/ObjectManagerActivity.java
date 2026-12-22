@@ -39,6 +39,10 @@ public final class ObjectManagerActivity extends Activity {
   parent.startActivity(new Intent(parent,ObjectManagerActivity.class).putExtra("project",project)
     .putExtra("initialFolderId",folderId));
  }
+ static void moveMark(Activity parent,long project,Element mark){
+  parent.startActivity(new Intent(parent,ObjectManagerActivity.class).putExtra("project",project)
+    .putExtra("moveMarkId",mark.getAttribute("id")).putExtra("moveMarkRevision",ObjectTree.nodeToken(mark)));
+ }
  protected void onCreate(Bundle state){setTheme((getResources().getConfiguration().uiMode&android.content.res.Configuration.UI_MODE_NIGHT_MASK)==android.content.res.Configuration.UI_MODE_NIGHT_YES?android.R.style.Theme_Material_NoActionBar:android.R.style.Theme_Material_Light_NoActionBar);super.onCreate(state);project=getIntent().getLongExtra("project",-1);
   kmzSource=getIntent().getStringExtra("kmzSource");
   kmzName=getIntent().getStringExtra("kmzName");
@@ -321,7 +325,7 @@ public final class ObjectManagerActivity extends Activity {
  private AlertDialog.Builder dialog(){return new AlertDialog.Builder(this){public AlertDialog create(){AlertDialog dialog=super.create();dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);return dialog;}public AlertDialog show(){AlertDialog dialog=super.show();styleDialog(dialog);return dialog;}};}
  private Button button(LinearLayout parent,String title,Runnable action){Button b=new Button(this);b.setText(title);b.setAllCaps(false);parent.addView(b);b.setOnClickListener(v->{if(!busy)action.run();});return b;}
  private void enabled(boolean yes){busy=!yes;actions.setEnabled(yes&&snapshot!=null);if(saveKmz!=null)saveKmz.setEnabled(yes&&snapshot!=null);up.setEnabled(yes&&!folder.isEmpty());list.setEnabled(yes);searchButton.setEnabled(yes&&listing!=null);dateButton.setEnabled(yes&&listing!=null);if(adapter!=null){adapter.notifyDataSetChanged();otherPane().cells.notifyDataSetChanged();otherPane().files.setEnabled(yes);updatePaneControls();}}
- private void load(){if(busy)return;final boolean needsClipboard=pendingConfirmation!=null&&pendingConfirmation.paste();enabled(false);status.setText("Чтение локального проекта…");worker.execute(()->{ProjectStore store=new ProjectStore(this);try{KmlProject p=store.load(project);final Element root=p.root();final List<ObjectTree.Row> data=ObjectTree.rows(root);final String token=ObjectTree.token(root);final ObjectListing index=ObjectListing.build(root,data);final String clipboard=needsClipboard?clipboardStamp(store):"";runOnUiThread(()->{if(disposed)return;if(expected==null||!expected.equals(token))folder="";snapshot=root;rows=data;listing=index;expected=token;applyInitialFolder(data);if(!folder.isEmpty()&&(listing.get(folder)==null||!listing.get(folder).row.folder))folder="";selected.clear();restoreSelection();restoreOtherPane();rememberView();render();enabled(true);status.setText("Флажки — выбор, долгое нажатие — действия, «Открыть» — вход в папку");restoreEditor();restoreForm();restoreMove();restoreConfirmation(clipboard);restoreChooser();applySelectedSvg();restoreBreadcrumbs();});}catch(Exception error){runOnUiThread(()->{if(disposed)return;enabled(true);status.setText(error.getMessage());dialog().setMessage("Не удалось открыть менеджер: "+error.getMessage()).setPositiveButton("Повторить",(d,w)->load()).setNegativeButton("Закрыть",(d,w)->finish()).show();});}finally{store.close();}});}
+ private void load(){if(busy)return;final boolean needsClipboard=pendingConfirmation!=null&&pendingConfirmation.paste();enabled(false);status.setText("Чтение локального проекта…");worker.execute(()->{ProjectStore store=new ProjectStore(this);try{KmlProject p=store.load(project);final Element root=p.root();final List<ObjectTree.Row> data=ObjectTree.rows(root);final String token=ObjectTree.token(root);final ObjectListing index=ObjectListing.build(root,data);final String clipboard=needsClipboard?clipboardStamp(store):"";runOnUiThread(()->{if(disposed)return;if(expected==null||!expected.equals(token))folder="";snapshot=root;rows=data;listing=index;expected=token;applyInitialFolder(data);if(!folder.isEmpty()&&(listing.get(folder)==null||!listing.get(folder).row.folder))folder="";selected.clear();restoreSelection();restoreOtherPane();rememberView();render();enabled(true);status.setText("Флажки — выбор, долгое нажатие — действия, «Открыть» — вход в папку");restoreEditor();restoreForm();restoreMove();restoreConfirmation(clipboard);restoreChooser();applySelectedSvg();restoreBreadcrumbs();openInitialMarkMove();});}catch(Exception error){runOnUiThread(()->{if(disposed)return;enabled(true);status.setText(error.getMessage());dialog().setMessage("Не удалось открыть менеджер: "+error.getMessage()).setPositiveButton("Повторить",(d,w)->load()).setNegativeButton("Закрыть",(d,w)->finish()).show();});}finally{store.close();}});}
  private void applyInitialFolder(List<ObjectTree.Row> data) {
   if (initialFolderId == null) return;
   folder = "";
@@ -335,6 +339,25 @@ public final class ObjectManagerActivity extends Activity {
   }
   initialFolderId = null;
   viewOptions = new ObjectListing.Options("",0,0,viewOptions.sort,false,viewOptions.foldersFirst);
+ }
+
+ private void openInitialMarkMove(){
+  Intent intent=getIntent();
+  String id=intent.getStringExtra("moveMarkId");
+  if(id==null)return;
+  String revision=intent.getStringExtra("moveMarkRevision");
+  intent.removeExtra("moveMarkId");
+  intent.removeExtra("moveMarkRevision");
+  for(ObjectTree.Row row:rows){
+   if(row.folder||!id.equals(row.element.getAttribute("id")))continue;
+   if(!ObjectTree.nodeToken(row.element).equals(revision))break;
+   selected.clear();
+   selected.add(row.key);
+   render();
+   destination();
+   return;
+  }
+  notice("Объект изменился. Откройте его заново");
  }
 
  private boolean previewRows() {

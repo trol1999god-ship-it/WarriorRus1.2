@@ -23,8 +23,8 @@ public final class MarksExportProvider extends ContentProvider {
  private File file(Uri uri){
   if(uri.getPathSegments().size()!=1)throw new IllegalArgumentException("Недопустимый адрес экспорта");
   String name=uri.getLastPathSegment();
-  if(name==null||name.startsWith(".")||name.contains("/")||name.contains("\\")
-      ||!name.toLowerCase(Locale.ROOT).endsWith(".ldk"))throw new IllegalArgumentException("Недопустимое имя экспорта");
+  if(name==null||name.startsWith(".")||name.contains("/")||name.contains("\\")||
+      !name.toLowerCase(Locale.ROOT).matches(".+\\.(ldk|kmz)"))throw new IllegalArgumentException("Недопустимое имя экспорта");
   File directory=new File(new File(getContext().getFilesDir(),"local-marks"),LocalMarksStorage.EXPORTED);
   try{
    File file=new File(directory.getCanonicalFile(),name);
@@ -36,7 +36,7 @@ public final class MarksExportProvider extends ContentProvider {
  }
 
  @Override public boolean onCreate(){return true;}
- @Override public String getType(Uri uri){file(uri);return "application/octet-stream";}
+ @Override public String getType(Uri uri){return LocalMarksStorage.mime(file(uri).getName());}
 
  @Override public ParcelFileDescriptor openFile(Uri uri,String mode)throws FileNotFoundException{
   if(!"r".equals(mode))throw new FileNotFoundException("Допускается только чтение экспорта");
