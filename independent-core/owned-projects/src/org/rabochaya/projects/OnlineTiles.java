@@ -47,6 +47,11 @@ public final class OnlineTiles implements Closeable {
   return url.regionMatches(true,0,WORLD_IMAGERY_TILE,0,WORLD_IMAGERY_TILE.length());
  }
  public synchronized boolean contains(int z,int x,int y){String[] key=args(z,x,y);try(Cursor c=db.rawQuery("SELECT 1 FROM tiles WHERE zoom_level=? AND tile_column=? AND tile_row=? AND typeof(tile_data)='blob' AND length(tile_data) BETWEEN 1 AND 1048576 LIMIT 1",key)){return c.moveToFirst();}}
+ synchronized boolean fresh(int z,int x,int y){
+  try(Cursor c=db.rawQuery("SELECT expires FROM tiles WHERE zoom_level=? AND tile_column=? AND tile_row=?",args(z,x,y))){
+   return c.moveToFirst()&&c.getLong(0)>System.currentTimeMillis();
+  }
+ }
  public synchronized void download(int z,int x,int y)throws IOException{if(source.cacheOnly())throw new IOException("Поставщик завершил онлайн-доступ. Доступен сохранённый кеш.");if(!source.canDownload(z))throw new IOException("Источник разрешает только просмотр; выберите источник с разрешённым скачиванием");bytes(z,x,y,true,true,KEEP);}
  private void requireActive(Request request)throws IOException{
   if(closed||request.cancelled())throw new InterruptedIOException("Загрузка отменена");

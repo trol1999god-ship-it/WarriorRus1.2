@@ -306,12 +306,16 @@ public final class LocalMapView extends View {
  private void loadTile(TileRequest job){
   Bitmap bitmap=null;
   boolean stored=false;
+  boolean fresh=false;
   String error=null;
   try{
    if(!disposed&&!paused&&!job.cancelled){
     if(job.storage!=null){
      bitmap=job.storage.tile(job.z,job.x,job.y,job.network,job);
-     if(bitmap!=null)try{stored=job.storage.contains(job.z,job.x,job.y);}
+     if(bitmap!=null)try{
+      stored=job.storage.contains(job.z,job.x,job.y);
+      if(job.probe&&stored)fresh=job.storage.fresh(job.z,job.x,job.y);
+     }
      catch(RuntimeException unavailable){/* A decoded tile is still usable. */}
      if(bitmap!=null&&job.group!=null&&job.group.model.terrainStyle()!=null){
       Bitmap raw=bitmap;
@@ -333,6 +337,7 @@ public final class LocalMapView extends View {
    error="Сервер карты не ответил вовремя.";
   }catch(Exception failure){error="Ошибка чтения тайла: "+failure.getMessage();}
   final RenderTile result=bitmap==null?null:new RenderTile(bitmap,stored);
+  final boolean skipDownload=job.probe&&fresh;
   final String message=error;
   mainHandler.post(()->{
    activeTile=null;
@@ -343,7 +348,7 @@ public final class LocalMapView extends View {
    }else if(!paused){
     boolean visible=visibleRequests.containsKey(job.key);
     if(job.probe)checkedDisk.put(job.key,Boolean.TRUE);
-    if(job.probe&&result!=null)queuedDownloads.remove(job.key);
+    if(skipDownload)queuedDownloads.remove(job.key);
     if(result!=null){
      cache.put(job.key,result);
      if(result.stored&&job.group!=null&&job.group.model.terrainStyle()!=null)

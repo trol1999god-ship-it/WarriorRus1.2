@@ -4570,6 +4570,12 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
    layers.pixelNearCenter(Color.rgb(25,90,220));
    mapEvidence("display-parent-at-max","after","Масштаб 23","previous real raster read from disk at maximum zoom");
 
+   fixtureDelay=2000;
+   setViewport(.57,.38,23);
+   layers.pixelNearCenter(Color.rgb(25,90,220));
+   layers.pixelNearCenter(Color.rgb(129,214,128));
+   fixtureDelay=0;
+
    clickDescription("Меню");click("Опции");waitText("Ночной режим");
    for(String removed:new String[]{"Настройки координат центра","Кеш / онлайн","Экран карты","Управление масштабом",
      "Долгое нажатие на карту","Вид координатных сеток","Единицы измерения","Стиль статус-панелей","Уровень детализации",
@@ -4580,15 +4586,18 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
    View surface=stableMainMap();
    double centreX=(50.4+180)/360d;
    double centreY=(Double)staticCall("MapMath","y",new Class[]{double.class},39.797d);
-   setViewport(centreX-74/(256d*4096),centreY,12);
-   float[] anchor=(float[])call(surface,"featureAnchor",new Class[]{double[].class},new double[]{50.4,39.797,120});
-   tapLocal(anchor[0],anchor[1]);
+   float offset=74;
+   setViewport(centreX-offset/(256d*4096),centreY,12);
+   tapLocal(surface.getWidth()/2f+offset,surface.getHeight()/2f);
    clickDescription("Открыть карточку · QA метка");
-   for(String title:new String[]{"Центрировать","Задать цель","Экспорт","Детали","Убрать","Скрыть","Удалить"})
-    check(waitText(title)!=null,"quick action has its visible label: "+title);
+   for(String title:new String[]{"Центрировать","Задать цель","Экспорт","Детали","Убрать","Скрыть","Удалить"}){
+    AccessibilityNodeInfo button=find(getUiAutomation().getRootInActiveWindow(),title,true);
+    check(button!=null&&button.isVisibleToUser(),"quick action has its visible label: "+title);
+   }
    mapEvidence("display-point-actions","after","Предпросмотр карты","large labelled waypoint actions");
    sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK);
   }finally{
+   fixtureDelay=0;
    fixtureMissingImagery=false;
    if(activity!=null){runOnMainSync(activity::finish);activity=null;}
    if(id>0)call(store,"remove",new Class[]{long.class},id);
@@ -5619,7 +5628,13 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
   public void connect()throws IOException{if(failNetwork)throw new IOException("QA_OFFLINE");if(allDnsFailure||(esriDnsFailure&&"services.arcgisonline.com".equals(url.getHost())))throw new java.net.UnknownHostException(url.getHost());if(!getRequestMethod().equals("GET")||getDoOutput())throw new AssertionError("only GET without body");if(getRequestProperty("User-Agent")==null||!getRequestProperty("User-Agent").startsWith("RabochayaKarta/26"))throw new AssertionError("identified user agent");if(url.toString().contains("QA_PRIVATE_NOTE")||url.toString().contains("QA_MAP_POINT"))throw new AssertionError("private object leaked");requested.add(url.toString());requests.incrementAndGet();try{if(fixtureDelay>0)Thread.sleep(fixtureDelay);}catch(InterruptedException e){throw new IOException(e);}connected=true;}
   public int getResponseCode()throws IOException{connect();String path=url.getPath();if(path.startsWith("/denied"))return 429;if(path.startsWith("/redirect"))return 302;if(path.startsWith("/revalidate")&&"qa-etag".equals(getRequestProperty("If-None-Match"))){conditionalSeen=true;return 304;}return 200;}
   public String getHeaderField(String name){if(name.equalsIgnoreCase("Cache-Control"))return url.getPath().startsWith("/no-store")?"no-store":url.getPath().startsWith("/revalidate")?"max-age=0":"max-age=604800";if(name.equalsIgnoreCase("ETag"))return "qa-etag";if(name.equalsIgnoreCase("Location"))return "https://leak.invalid/private";return null;}
-  byte[] raster(){if(fixtureMissingImagery&&url.getPath().contains("/World_Imagery/MapServer/tile/3/"))return noData;if(url.getPath().startsWith("/terrarium/"))return terrain;return url.getHost().contains("yandex")?gradient:url.getPath().contains("/Reference/")?overlay:png;}public int getContentLength(){return url.getPath().startsWith("/large")?1048577:raster().length;}
+  byte[] raster(){
+   if(fixtureMissingImagery&&url.getPath().contains("/World_Imagery/MapServer/tile/3/"))
+    return url.getPath().endsWith("/3/3/4")?terrain:noData;
+   if(url.getPath().startsWith("/terrarium/"))return terrain;
+   return url.getHost().contains("yandex")?gradient:url.getPath().contains("/Reference/")?overlay:png;
+  }
+  public int getContentLength(){return url.getPath().startsWith("/large")?1048577:raster().length;}
   public InputStream getInputStream(){return new ByteArrayInputStream(url.getPath().startsWith("/invalid")?new byte[]{1,2,3}:raster());}
   public void disconnect(){connected=false;}public boolean usingProxy(){return false;}public String getCipherSuite(){return "QA_FIXTURE";}public java.security.cert.Certificate[] getLocalCertificates(){return null;}public java.security.cert.Certificate[] getServerCertificates(){return new java.security.cert.Certificate[0];}
  };}};}});}
@@ -6067,7 +6082,7 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
      .newInstance(36,true,500000d,5200000d);
    Object position=staticCall("Coordinates","fromUtm",new Class[]{grid.getClass()},grid);
    double utmLat=position.getClass().getField("lat").getDouble(position);
-   setViewport((33+180)/360d,(Double)staticCall("MapMath","y",new Class[]{double.class},utmLat),12);
+   setViewport((33+180)/360d,(Double)staticCall("MapMath","y",new Class[]{double.class},utmLat),16);
    layers.pixelNearCenter(Color.GREEN);
    assertDeviceMapLayer(layers,owner,3,"device-map.pgd");
    mapEvidence("pgd-utm-layer","after","UTM_EPSG:7030","UTM raster over the original map");
