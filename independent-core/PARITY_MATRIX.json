@@ -8,6 +8,12 @@
     "sha256_status": "VERIFIED"
   },
   "evidence": {
+    "viewport_and_landmark_archive": {
+      "matrix_ids": ["MAP-01", "LAYERS-01", "POINTS-01", "FOLDER-01", "FILES-01", "IO-01"],
+      "scope": "Полное покрытие видимой области двумя слоями, переход подписей на новый масштаб, повтор загрузки краевого тайла, внешний LDK одной группой и отдельные команды метки.",
+      "android": {"qa_commit": "fcbfa5400ce88ae00f62fb89074fd252f7b0ec6c", "api": 35, "viewport": "900×720", "assertions": {"rasterstability": 11, "openwith": 52}, "run_id": 50987424122, "evidence_artifact_id": 17517955571},
+      "open": "Физический Fold5 и живой источник, индикатор после восстановления сети, полное поведение эталонной конвертации и папок, вложенные редакторы всех типов меток."
+    },
     "android_open_with": {
       "matrix_ids": ["FILES-01", "IO-01", "LAYERS-01"],
       "scope": "Системная регистрация файлов, открытие KML, KMZ и LDK с сохранением вложения KMZ, добавление растрового MBTiles как слоя.",
