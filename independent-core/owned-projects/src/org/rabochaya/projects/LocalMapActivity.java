@@ -133,7 +133,7 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
   map.setTrackPreprocessing(getPreferences(0).getBoolean("preprocess_gpx_tracks",false));
   applyTrackAnnotations();
   applyDisplayResolution();
-  int control=WorkspaceUi.dp(this,MapHud.TOUCH_DP),edge=WorkspaceUi.dp(this,4),dockHeight=control;
+  int control=MultiCam.dockSize(this),edge=MultiCam.edge(this),dockHeight=control;
   LinearLayout mapReadout=new LinearLayout(this);
   mapReadout.setOrientation(LinearLayout.VERTICAL);
   LinearLayout coordinateBar=new LinearLayout(this);
@@ -181,7 +181,7 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
   scaleValue.setVisibility(getPreferences(0).getBoolean("show_scale_value",false)?View.VISIBLE:View.GONE);
   mapReadout.addView(scaleValue,new LinearLayout.LayoutParams(-2,-2));
   setupMapNotes(source,composition,compositionError);
-  int bottom=WorkspaceUi.dp(this,2);
+  int bottom=MultiCam.bottom(this);
   FrameLayout.LayoutParams statusLayout=new FrameLayout.LayoutParams(-2,-2,Gravity.TOP|Gravity.LEFT);
   statusLayout.setMargins(edge,edge,edge,0);
   LinearLayout notes=mapNotes;
@@ -533,7 +533,7 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
   zoomButtons.removeAllViews();
   zoomSlider=null;
   draggingZoomSlider=false;
-  int width=WorkspaceUi.dp(this,MapHud.TOUCH_DP);
+  int width=MultiCam.dockSize(this);
   if(getPreferences(0).getBoolean("zoom_slider",false)){
    int length=width*4;
    FrameLayout sliderFrame=new FrameLayout(this);

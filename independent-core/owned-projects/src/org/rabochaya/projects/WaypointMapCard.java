@@ -159,7 +159,7 @@ final class WaypointMapCard {
   editButton.setOnClickListener(view->{card.dismiss();edit.run();});
   header.addView(editButton,new LinearLayout.LayoutParams(dp(44),dp(44)));
   body.addView(header,new LinearLayout.LayoutParams(-1,-2));
-  body.addView(mapPreview(),new LinearLayout.LayoutParams(-1,dp(112)));
+  body.addView(mapPreview(),new LinearLayout.LayoutParams(-1,dp(MultiCam.tablet(owner)?184:112)));
 
   addShortcuts(body,card,pointActions,delete);
 
@@ -218,7 +218,7 @@ final class WaypointMapCard {
   row.setCompoundDrawables(icon(MultiCam.action(item.title,item.icon),23),null,null,null);
   row.setCompoundDrawablePadding(dp(13));
   row.setOnClickListener(v->{if(item.dismissOnAction)dialog.dismiss();item.action.run();});
-  body.addView(row,new LinearLayout.LayoutParams(-1,dp(48)));
+  body.addView(row,new LinearLayout.LayoutParams(-1,dp(MultiCam.tablet(owner)?54:48)));
  }
 
  private void addShortcuts(LinearLayout body,Dialog card,List<WorkspaceUi.Item> actions,WorkspaceUi.Item delete){
@@ -265,7 +265,8 @@ final class WaypointMapCard {
  private LinearLayout section(LinearLayout body,String title){
   LinearLayout row=new LinearLayout(owner);
   row.setGravity(Gravity.CENTER_VERTICAL);
-  row.setPadding(dp(8),dp(8),dp(8),dp(4));
+  int gap=dp(MultiCam.tablet(owner)?18:8);
+  row.setPadding(gap,gap,gap,dp(4));
   TextView label=text(title,12,Typeface.BOLD);
   label.setLetterSpacing(.07f);
   label.setTextColor(MultiCam.GOLD);
@@ -285,6 +286,7 @@ final class WaypointMapCard {
 
  private void addValue(LinearLayout body,String heading,String value){
   LinearLayout row=new LinearLayout(owner);
+  if(MultiCam.tablet(owner))row.setPadding(dp(20),dp(6),0,dp(6));
   TextView label=text(heading,14,Typeface.NORMAL);
   label.setGravity(Gravity.RIGHT);
   label.setPadding(0,0,dp(8),0);

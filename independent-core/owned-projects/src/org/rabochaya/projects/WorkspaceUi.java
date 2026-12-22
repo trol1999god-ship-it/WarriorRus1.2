@@ -311,7 +311,7 @@ public final class WorkspaceUi {
    styleMenuRow(a,row,item,ink,recorded);
    if(centered){
     row.setTypeface(font(a),Typeface.BOLD);
-    row.setMinHeight(dp(a,54));
+    row.setMinHeight(dp(a,MultiCam.tablet(a)?62:54));
     if(list.getChildCount()==0)row.setBackground(MultiCam.header(a));
    }
    if(centered&&item.shortcuts!=null){
@@ -344,7 +344,7 @@ public final class WorkspaceUi {
 
   Runnable resize = () -> {
    int widthLimit = Math.max(1, Math.min(dp(a, 412), anchor.getWidth() - 2 * margin));
-   int width=widthLimit,xOffset=recorded?dp(a,4):margin;
+   int width=widthLimit,xOffset=MultiCam.tablet(a)?MultiCam.edge(a):(recorded?dp(a,4):margin);
    int clearance;
    if(centered){
     width=Math.min(Math.max(1,anchor.getWidth()-2*margin),dp(a,402));
@@ -404,6 +404,7 @@ public final class WorkspaceUi {
   int vertical=dp(a,recorded?(compact?3:6):10);
   row.setPadding(dp(a,recorded?8:12),vertical,dp(a,recorded?8:12),vertical);
   int height=dp(a,compact?(interactive?30:22):(recorded?46:MapHud.TOUCH_DP));
+  if(MultiCam.tablet(a))height+=dp(a,compact?6:5);
   row.setMinHeight(height);
   if(recorded&&row instanceof Button)row.setMinimumHeight(height);
   String visual=MultiCam.action(item.title,item.icon);

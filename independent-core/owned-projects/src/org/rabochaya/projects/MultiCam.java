@@ -129,6 +129,14 @@ final class MultiCam {
   view.setCompoundDrawablePadding(WorkspaceUi.dp(a,11));
  }
 
+ static boolean tablet(Activity a){
+  android.content.res.Configuration config=a.getResources().getConfiguration();
+  return config.screenWidthDp>=1100&&config.screenHeightDp>=700;
+ }
+ static int dockSize(Activity a){return WorkspaceUi.dp(a,tablet(a)?66:MapHud.TOUCH_DP);}
+ static int edge(Activity a){return WorkspaceUi.dp(a,tablet(a)?22:4);}
+ static int bottom(Activity a){return WorkspaceUi.dp(a,tablet(a)?20:2);}
+
  static CharSequence readout(String value){
   android.text.SpannableString styled=new android.text.SpannableString(value);
   for(int start=0;start<value.length();){

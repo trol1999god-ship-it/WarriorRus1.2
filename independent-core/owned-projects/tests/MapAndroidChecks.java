@@ -6344,7 +6344,11 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
    library.getPreferences(0).edit().putString("deviceTree",LifecycleFixtureProvider.MAP_TREE.toString()).commit();
    clickDescription("Закрыть локальные метки");
    activity=owner;stableMainMap();
-   check(Arrays.equals(viewport,(double[])call(map(),"viewport",new Class[]{})),"the native library returns to the same map viewport");
+   // LocalMapActivity.settled stores x and y as double strings and zoom as a float.
+   double[] returned=(double[])call(map(),"viewport",new Class[]{});
+   check(viewport[0]==returned[0]&&viewport[1]==returned[1],"the native library retains the exact map centre");
+   check(returned[2]==viewport[2]||returned[2]==(double)(float)viewport[2],
+     "restored zoom must match the saved precision: "+viewport[2]+" -> "+returned[2]);
    openDeviceMapCatalogue();
    click("Память устройства");click("Выбрать файл карты");
    waitText("Карты на устройстве");waitText("device-map.mbtiles");waitText("readme.txt");
