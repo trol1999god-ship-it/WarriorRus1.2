@@ -5,8 +5,8 @@ public final class DemProfileTests {
   try(DataOutputStream out=new DataOutputStream(new BufferedOutputStream(new FileOutputStream(file)))){for(int y=0;y<=1200;y++)for(int x=0;x<=1200;x++)out.writeShort(x==500&&y==500?Short.MIN_VALUE:2*x+y-1800);}
   byte[] original=Files.readAllBytes(file.toPath());List<double[]> route=Arrays.asList(new double[]{5.25,10.75,321},new double[]{5.75,10.25,-123});
   try(HgtRaster dem=new HgtRaster(file,"N10E005.hgt")){
-   DemProfile p=DemProfile.sample(dem,route,3);ck(p.valid==3);ck(Math.abs(p.height[0]+900)<1e-7&&Math.abs(p.height[1])<1e-7&&Math.abs(p.height[2]-900)<1e-7);ck(p.min==-900&&p.max==900);ck(p.gain==1800&&p.loss==0);ck(p.distance[0]==0&&p.distance[2]==p.length&&p.distance[1]==p.length/2);ck(route.get(0)[2]==321&&route.get(1)[2]==-123);
-   p=DemProfile.sample(dem,Arrays.asList(route.get(1),route.get(0)),3);ck(p.gain==0&&p.loss==1800);
+   DemProfile p=DemProfile.sample(dem,route,3);ck(p.valid==3);ck(p.angle()>0&&Math.abs(p.difference()-1800)<1e-6);ck(Math.abs(p.height[0]+900)<1e-7&&Math.abs(p.height[1])<1e-7&&Math.abs(p.height[2]-900)<1e-7);ck(p.min==-900&&p.max==900);ck(p.gain==1800&&p.loss==0);ck(p.distance[0]==0&&p.distance[2]==p.length&&p.distance[1]==p.length/2);ck(route.get(0)[2]==321&&route.get(1)[2]==-123);
+   p=DemProfile.sample(dem,Arrays.asList(route.get(1),route.get(0)),3);ck(p.gain==0&&p.loss==1800);ck(p.angle()<0&&p.difference()==-1800);
    p=DemProfile.sample(dem,Arrays.asList(new double[]{5+499.0/1200,11-500.0/1200},new double[]{5+501.0/1200,11-500.0/1200}),3);ck(p.valid==2&&Double.isNaN(p.height[1]));ck(p.gain==0&&p.loss==0);
    p=DemProfile.sample(dem,Arrays.asList(new double[]{0,0},new double[]{1,0}),9);ck(p.valid==0&&Double.isNaN(p.min)&&Double.isNaN(p.max));
    p=DemProfile.sample(dem,Arrays.asList(route.get(0),route.get(0),route.get(1),route.get(1)),512);ck(p.height.length==512&&p.valid==510);ck(Math.abs(p.height[511]-900)<1e-7);

@@ -2694,10 +2694,10 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
    }
    owner=new MapLayersChecks(this).main(project);
    double[] camera=(double[])call(map(),"viewport",new Class[]{});
-   manager=openNativeFileManager();
+   clickDescription("Файловый менеджер");
    ActivityMonitor child=addMonitor("org.rabochaya.projects.KmlExplorerActivity",null,false);
    try{
-    click("KML/KMZ");
+    click("Работа в формате файлового менеджера");
     host=waitForMonitorWithTimeout(child,15000);
    }finally{removeMonitor(child);}
    check(host!=null,"map opens the in-app explorer activity");
@@ -2774,7 +2774,6 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
    checkExplorerCreationDates(web,store,project);
    checkExplorerPanes(web,host);
    checkExplorerLdk(web,open,save);
-   sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK);waitText("Проводник");
    sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK);
    activity=owner;
    stableMainMap();
@@ -2798,7 +2797,7 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
   ActivityMonitor manager=addMonitor("org.rabochaya.projects.ObjectManagerActivity",null,false);
   try{
    clickDescription("Файловый менеджер");
-   click("Работа в формате файлового менеджера");
+   click("Объекты проекта");
    Activity opened=waitForMonitorWithTimeout(manager,15000);
    check(opened!=null&&"Проводник".contentEquals(waitText("Проводник").getText()),
      "the map opens the native file manager");
@@ -4365,9 +4364,9 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
    byte[] original=hash(source);
    byte[] originalArchive=new byte[(int)source.length()];
    try(DataInputStream input=new DataInputStream(new FileInputStream(source))){input.readFully(originalArchive);}
-   click("Несортированные метки");
+   libraryRow("Несортированные метки",false);
    ActivityMonitor opening=addMonitor("org.rabochaya.projects.ObjectManagerActivity",null,false);
-   try{click(name);manager=waitForMonitorWithTimeout(opening,15000);}finally{removeMonitor(opening);}
+   try{libraryRow(name,true);clickDescription("Редактировать исходный KMZ");manager=waitForMonitorWithTimeout(opening,15000);}finally{removeMonitor(opening);}
    check(manager!=null,"local KMZ opens in the project editor with its original file attached");
    activity=manager;geometryReady();
    openManagerFolder("QA_EXPORT_FOLDER");
@@ -6210,6 +6209,9 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
    setViewport(.5,.5,16);
    View surface=stableMainMap();
    float x=surface.getWidth()/2f,y=surface.getHeight()/2f;
+   Method shorten=owned("LocalMapView").getDeclaredMethod("shortName",String.class);
+   shorten.setAccessible(true);
+   check("12345678901234567🗺…".equals(shorten.invoke(null,"12345678901234567🗺ABC")),"long map text ends on a complete Unicode code point");
    mapEvidence("mc-01-map","after","Карта","local fixture at zoom 16");
    tapLocal(x,y);waitText("Новая метка…");
    mapEvidence("mc-02-center","after","Прицел","three primary actions");
@@ -6252,6 +6254,17 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
    id=(Long)call(store,"insert",new Class[]{codec,String.class},document,"QA_LOCAL_MARKS_LIBRARY");
    Activity owner=new MapLayersChecks(this).main(id);
    double[] viewport;
+   ActivityMonitor editor=addMonitor("org.rabochaya.projects.KmlExplorerActivity",null,false);
+   try{
+    clickDescription("Файловый менеджер");click("Работа в формате файлового менеджера");
+    activity=waitForMonitorWithTimeout(editor,15000);
+    check(activity!=null,"explicit utility entry opens the embedded two-pane editor directly");
+    android.webkit.WebView web=(android.webkit.WebView)editorField("explorer");
+    awaitExplorer(web,"document.querySelectorAll('section article').length===2");
+    mapEvidence("marks-utility","after","Проводник KML","isolated offline two-pane utility");
+    sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK);
+    activity=owner;stableMainMap();
+   }finally{removeMonitor(editor);}
    ActivityMonitor marks=addMonitor("org.rabochaya.projects.LocalMarksActivity",null,false);
    try{
     clickDescription("Метки");click("Метки на экране");waitText("Метки на экране");
@@ -6262,6 +6275,9 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
    check(library!=null,"the on-screen marks panel opens the native local marks library");
    waitText("Несортированные метки");waitText("Импортированные метки");waitText("Экспортированные метки");
    mapEvidence("local-marks-root","after","Локальные метки","app-owned mark folders");
+   click("Выбрать проводник");waitText("Файлы Android");waitText("Другой файловый менеджер");
+   mapEvidence("marks-storage-choice","after","Выбрать проводник","native tree or one explicit file");
+   sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK);waitText("Несортированные метки");
    ActivityMonitor tree=addMonitor(new IntentFilter(Intent.ACTION_OPEN_DOCUMENT_TREE),
      new ActivityResult(Activity.RESULT_CANCELED,null),true);
    try{
@@ -6274,7 +6290,7 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
    }finally{removeMonitor(tree);}
    library.getPreferences(0).edit().putString("mediaTree",LifecycleFixtureProvider.MAP_TREE.toString()).commit();
    clickDescription("Меню локальных меток");clickDescription("Медиафайлы");
-   waitText("QA-folder");waitText("readme.txt");
+   waitText("QA-folder");check(!visibleText("readme.txt")&&!visibleText("device-map.mbtiles"),"mark browser filters unsupported files");
    check(library.getPreferences(0).getString("deviceTree",null)==null,
      "the chosen media folder is separate from the device folder");
    clickDescription("Меню локальных меток");clickDescription("Мои метки");
@@ -6309,6 +6325,9 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
    File source=new File(folder,"QA вложенная/"+file);
    File destination=new File(folder,file);
    check(source.isFile(),"the file was saved in the selected nested app folder");
+   libraryRow(file,false);waitText("Открыть отдельно");waitText("Показать на карте");
+   mapEvidence("marks-open-choice","after","Показать на карте","a file opens without entering the two-pane utility");
+   sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK);waitText(file);
    libraryRow(file,true);
    waitText("Вырезать");mapEvidence("mc-09-file","after","Файл","separate copy and cut glyphs");
    clickDescription("Вырезать");
@@ -6351,7 +6370,7 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
      "restored zoom must match the saved precision: "+viewport[2]+" -> "+returned[2]);
    openDeviceMapCatalogue();
    click("Память устройства");click("Выбрать файл карты");
-   waitText("Карты на устройстве");waitText("device-map.mbtiles");waitText("readme.txt");
+   waitText("Карты на устройстве");waitText("device-map.mbtiles");check(!visibleText("readme.txt"),"map browser hides unrelated documents");
    mapEvidence("device-map-library","after","Память устройства","embedded browser shows all sibling files from its remembered folder");
    libraryRow("QA-folder",false);waitText("second-map.mbtiles");
    libraryRow("second-map.mbtiles",false);waitText("Добавить как слой");click("Отмена");
@@ -6457,12 +6476,22 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
    assertDeviceMapLayer(layers,owner,3,"device-map.pgd");
    mapEvidence("pgd-utm-layer","after","UTM_EPSG:7030","UTM raster over the original map");
 
+   openDeviceMapCatalogue();click("Память устройства");
+   mapEvidence("pgd-library","after","Память устройства","explicit file choices and imported maps");
+   pickDeviceMap("Выбрать файл карты",new Intent().setData(LifecycleFixtureProvider.PGD));
+   click("Открыть отдельно");stableMainMap(owner,15000);
+   setViewport((33+180)/360d,(Double)staticCall("MapMath","y",new Class[]{double.class},utmLat),16);
+   layers.pixelNearCenter(Color.GREEN);
+   List solo=(List)layers.f(layers.f(layers.stored(owner),"composition"),"layers");
+   int visible=0;
+   for(Object entry:solo)if(Boolean.TRUE.equals(layers.f(entry,"visible")))visible++;
+   check(visible==1&&solo.size()==5,"separate PGD view retains other maps and displays only one");
    writeDeviceFixture(LifecycleFixtureProvider.PGD,new byte[48]);
    openDeviceMapCatalogue();click("Память устройства");
    pickDeviceMap("Выбрать файл карты",new Intent().setData(LifecycleFixtureProvider.PGD));
    click("Добавить как слой");waitText("Неверная сигнатура");click("Закрыть");
    check(Arrays.equals(converted,hash(copied)),"invalid PGD leaves the previous layer intact");
-   check(((List)layers.f(layers.f(layers.stored(owner),"composition"),"layers")).size()==4,"invalid PGD does not create a layer");
+   check(((List)layers.f(layers.f(layers.stored(owner),"composition"),"layers")).size()==5,"invalid PGD does not create a layer");
    check(Arrays.equals(original,(byte[])call(call(store,"load",new Class[]{long.class},owner),"xml",new Class[]{})),
      "map import leaves the existing point and its properties unchanged");
   }finally{

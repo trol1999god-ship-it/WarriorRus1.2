@@ -351,8 +351,58 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
   for(KmlProject.Feature feature:features)names.add(feature.name);
   int number=1;
   while(names.contains(kind.label+" "+number))number++;
-  double elevation=kind==CenterMark.Kind.SLOPE?centerElevation(lon,lat):0;
+  double elevation=kind==CenterMark.Kind.SLOPE?slopeElevation(lon,lat):0;
   openCenterLine(new CenterMark(kind,kind.label+" "+number,"",null),new double[]{lon,lat,elevation},null);
+ }
+
+ private double slopeElevation(double lon,double lat){
+  double local=centerElevation(lon,lat);
+  return Double.isNaN(local)?onlineElevation(lat,lon):local;
+ }
+
+ void slopeProfile(List<double[]> vertices){
+  if(!DemActivity.usesHeights(this,projectId)){error("Включите использование данных высот");return;}
+  if(vertices.size()<2){error("Укажите конец линии");return;}
+  List<double[]> points=new ArrayList<>(vertices);
+  boolean network=DemActivity.autoHeights(this,projectId)&&OnlineMapSettings.network(this);
+  LinearLayout body=new LinearLayout(this);
+  body.setOrientation(LinearLayout.VERTICAL);
+  int margin=WorkspaceUi.dp(this,16);
+  body.setPadding(margin,margin,margin,margin);
+  TextView info=label("Чтение высот…",15);
+  info.setTextColor(MultiCam.INK);
+  body.addView(info);
+  ScrollView scroll=new ScrollView(this);
+  scroll.addView(body);
+  AlertDialog dialog=WorkspaceUi.recordedSettingsDialog(this,WorkspaceUi.recordedSettingsBuilder(this)
+    .setTitle("Профиль высот").setView(scroll).setPositiveButton("Закрыть",null));
+  java.util.concurrent.atomic.AtomicBoolean cancelled=new java.util.concurrent.atomic.AtomicBoolean();
+  dialog.setOnDismissListener(d->cancelled.set(true));
+  WorkspaceUi.showDialog(this,dialog);
+  worker.execute(()->{
+   try(SlopeHeights model=new SlopeHeights(this,projectId,network,cancelled)){
+    DemProfile profile=DemProfile.trace(model,points,257);
+    String sources=model.sources();
+    runOnUiThread(()->{
+     if(disposed||!dialog.isShowing())return;
+     int units=DisplayUnits.distanceMode(this);
+     double rise=profile.difference();
+     String slope=Double.isNaN(rise)?"Нет данных в начале или конце линии":
+      String.format(Locale.getDefault(),"Уклон %+.1f°    Перепад %s%s",profile.angle(),rise>0?"+":"",DisplayUnits.elevation(rise,units));
+     info.setText(profile.valid==0?"Нет высот вдоль линии. Проверьте кэш DEM или подключите HGT.":
+       slope+"\nДлина "+DisplayUnits.distance(profile.length,units)+"    Мин. "+DisplayUnits.elevation(profile.min,units)
+       +"    Макс. "+DisplayUnits.elevation(profile.max,units));
+     if(profile.valid>0){
+      body.addView(new DemProfileView(this,profile),new LinearLayout.LayoutParams(-1,WorkspaceUi.dp(this,182)));
+      TextView source=label(sources+(profile.valid<profile.height.length?" · Пробелы на графике — нет данных":""),13);
+      source.setTextColor(MultiCam.SUB);
+      body.addView(source);
+     }
+    });
+   }catch(IOException|RuntimeException failure){
+    runOnUiThread(()->{if(!disposed&&dialog.isShowing())info.setText(failure.getMessage());});
+   }
+  });
  }
 
  private double centerElevation(double lon,double lat){
@@ -444,7 +494,7 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
   if(map==null||!canLeave()||!canMoveMap())return;
   closeMapMarksPanel();
   closeMapLayersPanel();
-  centerLine=new CenterLineDraft(this,map,mark,positions,waypoints,this::centerElevation,
+  centerLine=new CenterLineDraft(this,map,mark,positions,waypoints,this::slopeElevation,
     this::showPointSetWaypoint,this::saveCenterDraft);
   map.setCenterLine(centerLine);
   mapDock.setMeasurementOpen(true);
@@ -507,6 +557,7 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
      features=updated;
      symbolAssets=icons;
      show(true);
+     if(mark.kind==CenterMark.Kind.SLOPE)slopeProfile(points);
     });
    }catch(Exception failure){
     runOnUiThread(()->{
@@ -1597,10 +1648,13 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
   menu("Файловый менеджер",
    WorkspaceUi.Item.withIcon("Локальные метки","marks_list",this::openLocalMarks),
    item("Барометр",this::showBarometer),
+   WorkspaceUi.Item.withIcon("Объекты проекта","project",()->{
+    if(canLeave()){refreshOnResume=true;ObjectManagerActivity.openFileManager(this,projectId);}
+   }),
    WorkspaceUi.Item.withIcon("Работа в формате файлового менеджера","files",()->{
    if(canLeave()){
     refreshOnResume=true;
-    ObjectManagerActivity.openFileManager(this,projectId);
+    startActivity(new Intent(this,KmlExplorerActivity.class));
    }
   }));
  }
@@ -2781,6 +2835,9 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
      refreshOnResume=true;
      startActivity(new Intent(this,AttachmentsActivity.class).putExtra("project",projectId).putExtra("feature",id));
     }).create();
+  if(feature.element!=null&&"1".equals(ObjectExchange.data(feature.element).get(CenterMark.SLOPE))
+      &&!feature.shapes.isEmpty()&&!feature.shapes.get(0).rings.isEmpty())
+   content.addView(WorkspaceUi.button(this,"Профиль высот",()->slopeProfile(feature.shapes.get(0).rings.get(0))));
   content.addView(WorkspaceUi.button(this,"Координаты и контуры",()->{
    if(!canLeave())return;
    card.dismiss();

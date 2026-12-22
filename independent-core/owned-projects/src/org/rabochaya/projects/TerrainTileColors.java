@@ -1,57 +1,62 @@
 package org.rabochaya.projects;
 
 import android.graphics.Bitmap;
+import java.io.IOException;
 import java.util.Arrays;
 
-/** Turns a cached Terrarium tile into the selected DEM visualisation. */
+/** The centre tile and any halo samples come exclusively from the elevation cache. */
 final class TerrainTileColors {
  private TerrainTileColors(){}
 
- static Bitmap render(Bitmap raw,HgtHillshade.Style style,int zoom,int row){
+ static Bitmap render(Bitmap raw,HgtHillshade.Style style,int zoom,int column,int row,OnlineTiles cache){
   if(raw==null)return null;
   try{
-   int width=raw.getWidth(),height=raw.getHeight();
+   int width=raw.getWidth(),height=raw.getHeight(),n=1<<zoom;
+   double latitude=MapMath.lat((row+.5)/n);
+   double pixelMetres=40075016.7*Math.cos(Math.toRadians(latitude))/(n*(double)width);
+   int radius=HgtHillshade.local(style)?HgtHillshade.radius(pixelMetres):0;
+   int pad=Math.min(Math.min(width,height),Math.max(1,radius));
+   int w=width+2*pad,h=height+2*pad;
+   double[] z=new double[w*h];
+   Arrays.fill(z,Double.NaN);
    int[] pixels=new int[width*height];
-   raw.getPixels(pixels,0,width,0,0,width,height);
-   double[] elevation=new double[pixels.length];
-   for(int i=0;i<pixels.length;i++){
-    elevation[i]=TerrainHeights.decode(pixels[i]);
-   }
-   boolean populated=false;
-   double latitude=MapMath.lat((row+.5)/(1<<zoom));
-   double pixelMetres=40075016.7*Math.cos(Math.toRadians(latitude))/((1<<zoom)*(double)width);
-   Arrays.fill(pixels,0);
-   for(int y=0;y<height;y++)for(int x=0;x<width;x++){
-    int i=y*width+x;
-    double metres=elevation[i];
-    if(Double.isNaN(metres))continue;
-    populated=true;
-    if(style==HgtHillshade.Style.DETAIL){
-     pixels[i]=0xff000000|HgtHillshade.onlineDetailColor(metres);
-    }else if(style==HgtHillshade.Style.HEIGHTS||style==HgtHillshade.Style.COVERAGE){
-     pixels[i]=(style==HgtHillshade.Style.COVERAGE?0x98000000:0xff000000)|HgtHillshade.altitudeColor(metres);
-    }else{
-     double west=elevation[y*width+Math.max(0,x-1)],east=elevation[y*width+Math.min(width-1,x+1)];
-     double north=elevation[Math.max(0,y-1)*width+x],south=elevation[Math.min(height-1,y+1)*width+x];
-     double rise=Math.hypot(east-west,north-south)/(2*pixelMetres);
-     if(Double.isNaN(rise))continue;
-     if(style==HgtHillshade.Style.SLOPES){
-      if(rise>=Math.tan(Math.PI/6))pixels[i]=0xe0ea704e;
-     }else{
-       int shade=HgtHillshade.terrainShade((east-west)/(2*pixelMetres),(north-south)/(2*pixelMetres));
-      if(style==HgtHillshade.Style.SHADE)pixels[i]=shade;
-      else{
-       int color=HgtHillshade.altitudeColor(metres);
-       int light=shade&255;
-       int red=lit(color>>16&255,light),green=lit(color>>8&255,light),blue=lit(color&255,light);
-       pixels[i]=0xff000000|red<<16|green<<8|blue;
-      }
-     }
+   for(int dy=-1;dy<=1;dy++)for(int dx=-1;dx<=1;dx++){
+    if(row+dy<0||row+dy>=n)continue;
+    Bitmap tile=raw;
+    if(dx!=0||dy!=0){
+     if(cache==null)continue;
+     try{tile=cache.tile(zoom,(column+dx+n)%n,row+dy,false);}
+     catch(IOException missing){continue;}
     }
+    if(tile==null)continue;
+    try{
+     if(tile.getWidth()!=width||tile.getHeight()!=height)continue;
+     int x0=dx<0?width-pad:0,y0=dy<0?height-pad:0;
+     int cols=dx==0?width:pad,rows=dy==0?height:pad;
+     tile.getPixels(pixels,0,cols,x0,y0,cols,rows);
+     for(int y=0;y<rows;y++)for(int x=0;x<cols;x++)
+      z[(pad+y+y0+dy*height)*w+pad+x+x0+dx*width]=TerrainHeights.decode(pixels[y*cols+x]);
+    }finally{if(tile!=raw)tile.recycle();}
+   }
+   double[] low=radius==0?null:HgtHillshade.extreme(z,w,h,radius,radius,false);
+   double[] high=radius==0?null:HgtHillshade.extreme(z,w,h,radius,radius,true);
+   Arrays.fill(pixels,0);
+   boolean populated=false;
+   for(int y=0;y<height;y++)for(int x=0;x<width;x++){
+    int i=(y+pad)*w+x+pad;
+    double v=z[i];
+    if(Double.isNaN(v))continue;
+    populated=true;
+    double p=gradient(z[i-1],v,z[i+1],pixelMetres),q=gradient(z[i+w],v,z[i-w],pixelMetres);
+    // At overview zoom one pixel spans more than the local radius. Keep a fixed
+    // regional scale instead of pretending neighbouring pixels are within 500 m.
+    pixels[y*width+x]=HgtHillshade.overlay(style,v,low==null?-500:low[i],high==null?3000:high[i],p,q);
    }
    return populated?Bitmap.createBitmap(pixels,width,height,Bitmap.Config.ARGB_8888):null;
   }finally{raw.recycle();}
  }
-
- private static int lit(int color,int shade){return Math.min(255,color*(128+shade)/256);}
+ private static double gradient(double a,double b,double c,double spacing){
+  if(Double.isNaN(a))return Double.isNaN(c)?0:(c-b)/spacing;
+  return Double.isNaN(c)?(b-a)/spacing:(c-a)/(2*spacing);
+ }
 }

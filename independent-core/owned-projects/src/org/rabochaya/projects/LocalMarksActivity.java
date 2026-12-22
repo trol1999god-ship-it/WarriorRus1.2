@@ -27,7 +27,7 @@ import java.util.concurrent.Executors;
 public final class LocalMarksActivity extends Activity {
  static final String SHOW_ON_MAP="show_marks_on_map";
  private static final int PICK_DEVICE=5101,PICK_DOWNLOADS=5102,IMPORT=5103,PICK_MAP=5104,
-   PICK_MEDIA=5105,SAVE_COPY=5106;
+   PICK_MEDIA=5105,SAVE_COPY=5106,OPEN_MARK=5107;
  private static final int PAPER=MultiCam.PAPER,INK=MultiCam.INK;
  private final ExecutorService worker=Executors.newSingleThreadExecutor();
  private final List<LocalMarksStorage.Entry> path=new ArrayList<>(),items=new ArrayList<>();
@@ -69,6 +69,11 @@ public final class LocalMarksActivity extends Activity {
     if(source!=null)try{clipboard=storage.restore(source);cut=state.getBoolean("cut");}
     catch(IOException|RuntimeException unavailable){showError(unavailable);}
    }
+   String requestedRoot=getIntent().getStringExtra("root");
+   if(maps&&state==null&&requestedRoot!=null){
+    selectRoot("media".equals(requestedRoot)?PICK_MEDIA:PICK_DOWNLOADS);
+    return;
+   }
    String markedFolder=getPreferences(0).getString("mapFolderStack",null);
    if(maps&&state==null&&markedFolder!=null)try{
     restorePath(Arrays.asList(markedFolder.split("\n")));
@@ -78,7 +83,8 @@ public final class LocalMarksActivity extends Activity {
     getPreferences(0).edit().remove("mapFolderStack").apply();
    }
    String granted=getPreferences(0).getString(treeKey(PICK_DEVICE),null);
-   if(maps&&state==null&&granted!=null)try{openTree(Uri.parse(granted));return;}
+   if(state==null&&granted!=null&&(maps||!getIntent().getBooleanExtra("exports",false)&&requestedExport==null))
+    try{openTree(Uri.parse(granted));return;}
    catch(IOException|RuntimeException unavailable){showError(unavailable);}
    refresh();
   }catch(IOException failure){showError(failure);}
@@ -119,6 +125,14 @@ public final class LocalMarksActivity extends Activity {
   LinearLayout.LayoutParams activateSize=new LinearLayout.LayoutParams(dp(172),-2);
   activateSize.gravity=Gravity.CENTER_HORIZONTAL;
   root.addView(activation,activateSize);
+  TextView chooser=text("Выбрать проводник",15);
+  MultiCam.leading(this,chooser,"folder",22);
+  chooser.setGravity(Gravity.CENTER_VERTICAL);
+  chooser.setPadding(dp(18),0,dp(18),0);
+  chooser.setMinHeight(dp(48));
+  chooser.setBackground(WorkspaceUi.panel(this,MultiCam.TILE,MultiCam.LINE,8));
+  chooser.setOnClickListener(v->chooseBrowser());
+  root.addView(chooser,new LinearLayout.LayoutParams(-1,-2));
   insert=text("Вставить здесь",15);insert.setPadding(dp(16),dp(10),dp(16),dp(10));
   MultiCam.leading(this,insert,"paste",23);
   insert.setTextColor(MultiCam.GOLD);
@@ -135,7 +149,7 @@ public final class LocalMarksActivity extends Activity {
    LocalMarksStorage.Entry entry=items.get(index);
    if(entry.folder){path.add(entry);refresh();}
    else if(maps)chooseMap(entry.document);
-   else if(LocalMarksStorage.supported(entry.name))openFile(entry);
+   else if(LocalMarksStorage.supported(entry.name))openChoices(entry);
   });
   list.setOnItemLongClickListener((parent,view,index,id)->{
    if(busy||index>=items.size())return false;
@@ -147,12 +161,25 @@ public final class LocalMarksActivity extends Activity {
   setContentView(root);
  }
 
+ private void chooseBrowser(){
+  if(busy)return;
+  CenterActionDialog menu=new CenterActionDialog(this,"Открыть файл через").titleIcon("folder");
+  menu.command("Память устройства","Запомнить выбранную папку","device",()->pickTree(PICK_DEVICE));
+  menu.command("Файлы Android",null,"open",()->pickDocument(maps?PICK_MAP:OPEN_MARK));
+  menu.command("Другой файловый менеджер",null,"openwith",()->{
+   Intent file=new Intent(Intent.ACTION_GET_CONTENT).addCategory(Intent.CATEGORY_OPENABLE)
+     .setType("*/*").putExtra(Intent.EXTRA_LOCAL_ONLY,true);
+   launch(Intent.createChooser(file,"Выберите файловый менеджер"),maps?PICK_MAP:OPEN_MARK);
+  });
+  menu.show();
+ }
+
  private void roots(){
   if(busy||storage==null)return;
   CenterActionDialog menu=new CenterActionDialog(this,maps?"Карты на устройстве":"Локальные метки");
   menu.command("Память устройства",null,"files",()->selectRoot(PICK_DEVICE));
   menu.command("Мои загрузки",null,"files",()->selectRoot(PICK_DOWNLOADS));
-  if(!maps)menu.command("Медиафайлы",null,"files",()->selectRoot(PICK_MEDIA));
+  menu.command("Медиафайлы",null,"files",()->selectRoot(PICK_MEDIA));
   if(!maps)menu.command("Мои метки",null,"marks_list",()->{path.clear();path.add(storage.root());refresh();});
   menu.show();
  }
@@ -210,18 +237,32 @@ public final class LocalMarksActivity extends Activity {
     run(()->storage.saveCopy(storage.restore(source),intent.getData()),name->status.setText("Копия сохранена · "+name));
    return;
   }
-  if(result!=RESULT_OK||intent==null||intent.getData()==null||storage==null)return;
-  Uri uri=intent.getData();
+  if(result!=RESULT_OK||storage==null)return;
+  if(intent==null){status.setText("Проводник не вернул файл");return;}
+  android.content.ClipData clip=intent.getClipData();
+  if(clip!=null&&clip.getItemCount()>1){status.setText("Выберите один файл");return;}
+  Uri uri=intent.getData()!=null?intent.getData():clip!=null&&clip.getItemCount()==1?clip.getItemAt(0).getUri():null;
+  if(uri==null||!"content".equals(uri.getScheme())){status.setText("Нет доступа к файлу. Выберите его через Файлы Android.");return;}
+  if(request==OPEN_MARK){
+   try{
+    String name=DeviceMapImport.name(this,uri);
+    if(!LocalMarksStorage.supported(name))throw new IOException("Формат меток не поддерживается: "+name);
+    openChoices(new LocalMarksStorage.Entry(null,uri,name,false));
+   }catch(IOException|RuntimeException failure){showError(failure);}
+   return;
+  }
   if(request==PICK_DEVICE||request==PICK_DOWNLOADS||request==PICK_MEDIA){
    try{
     if((intent.getFlags()&Intent.FLAG_GRANT_READ_URI_PERMISSION)==0)
      throw new IOException("Система не предоставила доступ к выбранной папке");
-    if((intent.getFlags()&Intent.FLAG_GRANT_WRITE_URI_PERMISSION)!=0)
-     getContentResolver().takePersistableUriPermission(uri,
-       Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
-    else getContentResolver().takePersistableUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION);
-    getPreferences(0).edit().putString(treeKey(request),uri.toString()).apply();
     openTree(uri);
+    if((intent.getFlags()&Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)!=0){
+     int permissions=intent.getFlags()&(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+     getContentResolver().takePersistableUriPermission(uri,permissions);
+     android.content.SharedPreferences.Editor prefs=getPreferences(0).edit().putString(treeKey(request),uri.toString());
+     if(request==PICK_DEVICE)prefs.remove("mapFolderStack");
+     prefs.apply();
+    }
    }catch(IOException|RuntimeException failure){showError(failure);}
   }else if(request==PICK_MAP)chooseMap(uri);
   else if(request==IMPORT){
@@ -300,6 +341,8 @@ public final class LocalMarksActivity extends Activity {
   });
   if(!file.folder&&project>0)
    menu.command("Показать на карте",null,"maps",()->showOnMap(file));
+  if(!file.folder&&LocalMarksStorage.isKmz(file.name))
+   menu.command("Редактировать исходный KMZ",null,"edit",()->editSource(file));
   if(!file.folder)menu.command("Сохранить копию…",null,"center_copy",()->pickCopy(file));
   menu.command("Переименовать",null,"layer_details",()->rename(file));
   menu.command("Копировать",null,"center_copy",()->select(file,false));
@@ -343,20 +386,33 @@ public final class LocalMarksActivity extends Activity {
   run(()->storage.transfer(source,parent,move),file->{clipboard=null;refresh();});
  }
 
+ private void openChoices(LocalMarksStorage.Entry file){
+  CenterActionDialog menu=new CenterActionDialog(this,file.name).titleIcon(fileGlyph(file));
+  if(project>0)menu.command("Показать на карте","Добавить в текущий проект","filemap",()->showOnMap(file));
+  menu.command("Открыть отдельно","В отдельном проекте","open",()->openFile(file));
+  menu.show();
+ }
+
  private void openFile(LocalMarksStorage.Entry file){
+  run(()->{
+   try(InputStream input=storage.open(file)){
+    KmlProject doc=ObjectExchange.read(input,LocalMarksStorage.isKmz(file.name));
+    if(file.name.toLowerCase(java.util.Locale.ROOT).endsWith(".ldk"))ObjectProjectTransfer.groupArchive(doc,file.name);
+    ProjectStore store=new ProjectStore(this);
+    try{return store.insert(doc,file.name);}finally{store.close();}
+   }
+  },id->{LocalMapActivity.open(this,id);finish();});
+ }
+
+ private void editSource(LocalMarksStorage.Entry file){
   run(()->{
    ProjectStore store=new ProjectStore(this);
    try{
     Intent editor=new Intent(this,ObjectManagerActivity.class);
-    if(LocalMarksStorage.isKmz(file.name)){
-     LocalMarksStorage.OpenedKmz source=storage.openKmz(file);
-     editor.putExtra("project",store.insert(source.project,file.name));
-     return editor.putExtra("kmzSource",file.address()).putExtra("kmzName",file.name)
-       .putExtra("kmzRevision",source.revision);
-    }
-    try(InputStream input=storage.open(file)){
-     return editor.putExtra("project",store.insert(ObjectExchange.read(input,false),file.name));
-    }
+    LocalMarksStorage.OpenedKmz source=storage.openKmz(file);
+    editor.putExtra("project",store.insert(source.project,file.name));
+    return editor.putExtra("kmzSource",file.address()).putExtra("kmzName",file.name)
+      .putExtra("kmzRevision",source.revision);
    }finally{
     store.close();
    }
@@ -395,7 +451,10 @@ public final class LocalMarksActivity extends Activity {
   activation.setVisibility(ownRoot&&(maps||getPreferences(0).getString("deviceTree",null)==null)?View.VISIBLE:View.GONE);
   items.clear();rows.notifyDataSetChanged();
   run(()->maps&&ownRoot?java.util.Collections.<LocalMarksStorage.Entry>emptyList():storage.children(folder),result->{
-   items.addAll(result);
+   for(LocalMarksStorage.Entry entry:result){
+    if(entry.folder||entry.name!=null&&(maps?DeviceMapImport.supports(entry.name):LocalMarksStorage.supported(entry.name)))
+     items.add(entry);
+   }
    rows.notifyDataSetChanged();
    status.setText(activation.getVisibility()==View.VISIBLE?"Вы не предоставили приложению право доступа к файлам.":
      items.isEmpty()?"Папка пуста.":"");
@@ -459,9 +518,9 @@ public final class LocalMarksActivity extends Activity {
   @Override public View getView(int position,View converted,ViewGroup parent){
    LocalMarksStorage.Entry entry=items.get(position);
    LinearLayout row=new LinearLayout(LocalMarksActivity.this);
-   row.setGravity(Gravity.CENTER_VERTICAL);row.setMinimumHeight(dp(74));
+   row.setGravity(Gravity.CENTER_VERTICAL);row.setMinimumHeight(dp(64));
    row.setBackground(new android.graphics.drawable.InsetDrawable(
-     WorkspaceUi.panel(LocalMarksActivity.this,0xff2b3527,MultiCam.LINE,10),0,dp(3),0,dp(3)));
+     WorkspaceUi.panel(LocalMarksActivity.this,0xff273222,MultiCam.LINE,6),0,dp(1),0,dp(1)));
    row.setPadding(dp(18),0,dp(15),0);
    String glyph="folder";
    if(!entry.folder){
@@ -477,7 +536,7 @@ public final class LocalMarksActivity extends Activity {
    pictureSize.rightMargin=dp(16);
    row.addView(picture,pictureSize);
    LinearLayout labels=column();
-   TextView name=text(entry.name,18);
+   TextView name=text(entry.name,16);
    name.setTypeface(WorkspaceUi.font(LocalMarksActivity.this),android.graphics.Typeface.BOLD);
    labels.addView(name);
    if(!entry.details.isEmpty())labels.addView(text(entry.details,12));

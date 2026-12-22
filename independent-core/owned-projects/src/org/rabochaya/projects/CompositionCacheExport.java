@@ -34,7 +34,7 @@ public final class CompositionCacheExport {
   private Bitmap renderTerrain(int zoom,int x,int y,boolean[] detail)throws IOException{
    int sourceZoom=readers[0].source.zoomFor(zoom),shift=zoom-sourceZoom;
    int row=y>>shift;
-   Bitmap tile=TerrainTileColors.render(readers[0].tile(sourceZoom,x>>shift,row,false),model.terrainStyle(),sourceZoom,row);
+   Bitmap tile=TerrainTileColors.render(readers[0].tile(sourceZoom,x>>shift,row,false),model.terrainStyle(),sourceZoom,x>>shift,row,readers[0]);
    if(tile==null)return null;
    if(shift==0){if(detail!=null)detail[0]=true;return tile;}
    try{

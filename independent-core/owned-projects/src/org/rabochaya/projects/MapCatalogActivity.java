@@ -51,7 +51,7 @@ public final class MapCatalogActivity extends Activity {
   header.setGravity(Gravity.CENTER_VERTICAL);
   header.setBackground(MultiCam.header(this));
   root.addView(header,new LinearLayout.LayoutParams(-1,dp(66)));
-  menuButton=icon("☰","Меню онлайн-карт",this::menu);
+  menuButton=icon("☰","Меню онлайн-карт",availableMaps?this::sections:this::menu);
   header.addView(menuButton,new LinearLayout.LayoutParams(dp(48),-1));
   TextView title=label(layerPick?"Добавить слой":availableMaps?"Доступные карты":"Онлайн-карты",22,Color.WHITE);
   title.setPadding(dp(9),0,0,0);
@@ -90,6 +90,22 @@ public final class MapCatalogActivity extends Activity {
    showSection(section);
   }
   render();
+ }
+ private void sections(){
+  if(importing||demCatalog!=null&&demCatalog.busy())return;
+  CenterActionDialog menu=new CenterActionDialog(this,"Доступные карты").titleIcon("map");
+  menu.heading("ОНЛАЙН-КАРТЫ");
+  menu.command("Установленные карты",null,"map",()->showSection(0));
+  if(!layerPick)menu.command("Высота над уровнем моря",null,"slope",()->showSection(1));
+  menu.heading("КАРТЫ НА УСТРОЙСТВЕ");
+  menu.command("Память устройства",null,"device",()->{showSection(2);pickFile(false);});
+  menu.command("Мои загрузки",null,"down",()->openRoot("downloads"));
+  menu.command("Медиафайлы",null,"media",()->openRoot("media"));
+  menu.show();
+ }
+ private void openRoot(String key){
+  showSection(2);
+  startActivityForResult(LocalMarksActivity.mapPicker(this).putExtra("root",key),PICK_MAP);
  }
  private void addTree(LinearLayout panes){
   ScrollView treeScroll=new ScrollView(this);
@@ -137,7 +153,7 @@ public final class MapCatalogActivity extends Activity {
   ProgressBar bar=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);
   bar.setMax(1000);
   bar.setProgress(total>0?(int)(used*1000.0/total):0);
-  bar.setProgressTintList(android.content.res.ColorStateList.valueOf(WorkspaceUi.MUTED));
+  bar.setProgressTintList(android.content.res.ColorStateList.valueOf(0xff63b950));
   meter.addView(bar,new FrameLayout.LayoutParams(-1,-1));
   TextView amount=label(String.format(Locale.US,"%.1f / %.1f ГиБ",used/1073741824.0,total/1073741824.0),11,WorkspaceUi.TEXT);
   amount.setGravity(Gravity.CENTER);
@@ -149,7 +165,7 @@ public final class MapCatalogActivity extends Activity {
   boolean online=section==0;
   onlinePane.setVisibility(online?View.VISIBLE:View.GONE);
   sectionPane.setVisibility(online?View.GONE:View.VISIBLE);
-  menuButton.setVisibility(online?View.VISIBLE:View.GONE);
+  menuButton.setVisibility(online||availableMaps?View.VISIBLE:View.GONE);
   actionsButton.setVisibility(online?View.VISIBLE:View.GONE);
   for(int i=0;i<bookmarks.length;i++){
    boolean selected=i==section;
@@ -169,8 +185,10 @@ public final class MapCatalogActivity extends Activity {
    sectionText(SECTIONS[section],19);
    if(!memoryStatus.isEmpty())sectionText(memoryStatus,14);
    sectionButton("Выбрать файл карты",()->pickFile(false));
+   sectionButton("Файлы Android",()->openFilePicker(false,false));
+   sectionButton("Другой файловый менеджер",()->openFilePicker(false,true));
    sectionButton("Выбрать карту OziExplorer",()->pickFile(true));
-   sectionText("Растровые MBTiles, RMaps / Big Planet, GeoPackage, GeoTIFF, ZIP XYZ/TMS и OziExplorer (.map с PNG, JPEG, BMP, GIF или OZF2)",13);
+   sectionText("PGD, растровые MBTiles, RMaps / Big Planet, GeoPackage, GeoTIFF, ZIP XYZ/TMS и OziExplorer (.map с PNG, JPEG, BMP, GIF или OZF2)",13);
    if(project>0)try{
     MapCompositionSettings.Snapshot saved=MapCompositionSettings.load(this,project);
     for(MapComposition.Layer layer:MapCompositionSettings.importedMaps(this,saved))
@@ -233,6 +251,10 @@ public final class MapCatalogActivity extends Activity {
   Button button=new Button(this);
   button.setText(text);
   button.setTypeface(WorkspaceUi.font(this));
+  String glyph=text.equals("Файлы Android")?"device":text.equals("Другой файловый менеджер")?"openwith":text.startsWith("Выбрать")?"folder":"map";
+  MultiCam.leading(this,button,glyph,24);
+  button.setGravity(Gravity.LEFT|Gravity.CENTER_VERTICAL);
+  button.setPadding(dp(16),dp(8),dp(16),dp(8));
   button.setAllCaps(false);
   button.setMinHeight(dp(48));
   button.setEnabled(project>0&&!importing);
@@ -291,7 +313,12 @@ public final class MapCatalogActivity extends Activity {
     Uri uri=data.getData();
     if(uri==null&&selection!=null&&selection.getItemCount()==1)uri=selection.getItemAt(0).getUri();
     String name=DeviceMapImport.name(this,uri);
-    if(DeviceMapImport.isOzi(name))throw new IOException("Для пары .map и изображения выберите карту OziExplorer");
+    if(!DeviceMapImport.supports(name))throw new IOException("Формат карты не поддерживается: "+name);
+    if(DeviceMapImport.isOzi(name)){
+     getIntent().setData(uri).putExtra(LocalMapActivity.EXTERNAL_MAP_NAME,name);
+     openExternalMap();
+     return;
+    }
     confirmImport(uri,name,null,null);
    }
   }catch(Exception failure){memoryError(failure.getMessage());}
@@ -366,7 +393,7 @@ public final class MapCatalogActivity extends Activity {
  }
  private void card(final MapCatalog.Entry e,boolean selected){
   FrameLayout card=new FrameLayout(this);LinearLayout.LayoutParams outer=new LinearLayout.LayoutParams(-1,dp(76));outer.setMargins(dp(12),dp(6),dp(12),dp(8));list.addView(card,outer);Bitmap bitmap=previews.get(e.key);if(bitmap!=null){ImageView image=new ImageView(this);image.setImageBitmap(bitmap);image.setScaleType(ImageView.ScaleType.CENTER_CROP);card.addView(image,new FrameLayout.LayoutParams(-1,-1));}else card.setBackgroundColor(WorkspaceUi.PANEL);
-  View veil=new View(this);veil.setBackgroundColor(0x8c1a2118);card.addView(veil,new FrameLayout.LayoutParams(-1,-1));LinearLayout row=new LinearLayout(this);row.setGravity(Gravity.CENTER_VERTICAL);row.setPadding(dp(12),dp(4),dp(2),dp(4));card.addView(row,new FrameLayout.LayoutParams(-1,-1));LinearLayout text=new LinearLayout(this);text.setOrientation(LinearLayout.VERTICAL);text.setGravity(Gravity.END);TextView title=label((selected?"✓ ":"")+e.source.name,19,WorkspaceUi.TEXT);title.setGravity(Gravity.END);title.setMaxLines(2);text.addView(title);long[] n=cache.get(e.key);String cacheText=loading?"Кеш: проверка…":n==null?"Кеш: недоступен":n[0]==0?"Кеш: нет":String.format(Locale.US,"Кеш: %d тайлов · %.1f МиБ",n[0],n[1]/1048576.0);TextView detail=label(e.source.cacheOnly()?"Только кеш · "+cacheText:cacheText,12,WorkspaceUi.TEXT);detail.setGravity(Gravity.END);text.addView(detail);row.addView(text,new LinearLayout.LayoutParams(0,-2,1));text.setContentDescription(e.source.name);text.setOnClickListener(v->choose(e));card.setOnClickListener(v->choose(e));TextView more=icon("☰","Действия: "+e.source.name,()->actions(e));more.setTextColor(WorkspaceUi.TEXT);row.addView(more,new LinearLayout.LayoutParams(dp(48),dp(48)));
+  View veil=new View(this);veil.setBackground(new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,new int[]{0x121a2118,0xd91a2118}));card.addView(veil,new FrameLayout.LayoutParams(-1,-1));LinearLayout row=new LinearLayout(this);row.setGravity(Gravity.CENTER_VERTICAL);row.setPadding(dp(12),dp(4),dp(2),dp(4));card.addView(row,new FrameLayout.LayoutParams(-1,-1));LinearLayout text=new LinearLayout(this);text.setOrientation(LinearLayout.VERTICAL);text.setGravity(Gravity.END);TextView title=label((selected?"✓ ":"")+e.source.name,19,WorkspaceUi.TEXT);title.setGravity(Gravity.END);title.setMaxLines(2);text.addView(title);long[] n=cache.get(e.key);String cacheText=loading?"Кеш: проверка…":n==null?"Кеш: недоступен":n[0]==0?"Кеш: нет":String.format(Locale.US,"Кеш: %d тайлов · %.1f МиБ",n[0],n[1]/1048576.0);TextView detail=label(e.source.cacheOnly()?"Только кеш · "+cacheText:cacheText,12,WorkspaceUi.TEXT);detail.setGravity(Gravity.END);text.addView(detail);row.addView(text,new LinearLayout.LayoutParams(0,-2,1));text.setContentDescription(e.source.name);text.setOnClickListener(v->choose(e));card.setOnClickListener(v->choose(e));TextView more=icon("☰","Действия: "+e.source.name,()->actions(e));more.setTextColor(WorkspaceUi.TEXT);row.addView(more,new LinearLayout.LayoutParams(dp(48),dp(48)));
  }
  private void choose(MapCatalog.Entry e){if(!layerPick)OnlineMapSettings.select(this,e.key,project);setResult(RESULT_OK,new Intent().putExtra("catalog",e.key));finish();}
  private void returnAction(MapCatalog.Entry e,int action){if(layerPick){Toast.makeText(this,"Кеш и загрузка доступны в меню карты",Toast.LENGTH_SHORT).show();return;}if(e!=null)OnlineMapSettings.select(this,e.key,project);setResult(RESULT_OK,new Intent().putExtra(RESULT_ACTION,action));finish();}

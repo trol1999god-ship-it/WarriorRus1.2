@@ -11,6 +11,20 @@ public final class HgtHillshadeTests {
    for(int y=0;y<9;y++)for(int x=0;x<8;x++)ck((shade.color(5+(x*64+10.5)/1200,11-(y*64+10.5)/1200)>>>24)==255);java.lang.reflect.Field f=HgtHillshade.class.getDeclaredField("blocks");f.setAccessible(true);ck(((Map<?,?>)f.get(shade)).size()==64);Thread.currentThread().interrupt();try{refused(()->shade.color(5+1100.5/1200,11-1100.5/1200));ck(Thread.currentThread().isInterrupted());}finally{Thread.interrupted();}
   }finally{shade.close();}refused(()->shade.color(5.5,10.5));shade.close();refused(()->{try(HgtHillshade other=new HgtHillshade(owned,8)){}});ck(Arrays.equals(source,Files.readAllBytes(raw.toPath()))&&Arrays.equals(container,Files.readAllBytes(owned.toPath())));
   File high=dir.resolve("N00E179.hgt").toFile(),highOwned=dir.resolve("high.rkdem").toFile();try(RandomAccessFile file=new RandomAccessFile(high,"rw")){file.setLength(HgtRaster.MAX_RAW);}HgtRaster.prepare(high,high.getName(),highOwned,7);try(HgtHillshade s=new HgtHillshade(highOwned,7)){ck(s.transform().width==3600&&s.transform().east==180);ck(s.color(179.9999,.0001)==0xffb4b4b4);}
+  Class<?> mode=Class.forName("org.rabochaya.projects.HgtHillshade$Style");
+  java.lang.reflect.Method overlay=HgtHillshade.class.getDeclaredMethod("overlay",mode,double.class,double.class,double.class,double.class,double.class);
+  overlay.setAccessible(true);
+  Object slope=mode.getEnumConstants()[3];
+  ck((Integer)overlay.invoke(null,slope,0.,0.,0.,0.,0.)==0);
+  int shadeLow=(Integer)overlay.invoke(null,slope,0.,0.,0.,.05,0.);
+  int shadeHigh=(Integer)overlay.invoke(null,slope,0.,0.,0.,5.,0.);
+  ck((shadeLow>>>24)>0&&(shadeLow>>>24)<(shadeHigh>>>24)&&(shadeHigh>>>24)<=168);
+  ck((shadeLow&255)>(shadeHigh&255)&&(shadeHigh&255)>0);
+  java.lang.reflect.Method range=HgtHillshade.class.getDeclaredMethod("extreme",double[].class,int.class,int.class,int.class,int.class,boolean.class);
+  range.setAccessible(true);
+  double[] values={1.,2.,3.,Double.NaN,40.,-8.,0.,1.,0.};
+  double[] peaks=(double[])range.invoke(null,values,3,3,1,1,true);
+  ck(peaks[0]==40&&peaks[8]==40);
   System.out.println("PASS HGT hillshade: "+checks+" assertions");
  }finally{try(java.util.stream.Stream<Path> paths=Files.walk(dir)){paths.sorted(Comparator.reverseOrder()).forEach(p->{try{Files.deleteIfExists(p);}catch(IOException e){throw new RuntimeException(e);}});}}
  }

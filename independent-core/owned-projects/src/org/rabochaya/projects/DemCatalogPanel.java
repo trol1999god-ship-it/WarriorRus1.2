@@ -163,6 +163,7 @@ final class DemCatalogPanel extends LinearLayout {
   if(status!=null)line(status,13,false);
   if(source==null&&status==null)line("Mapzen Terrain Tiles · тайлы видимой области",13,false);
 
+  line("В окрестности 1 × 1 км синим показаны низины, красным — высоты. На обзорных масштабах шкала общая.",13,false);
   group("ВЫСОТА НАД УРОВНЕМ МОРЯ",coverageExpanded,()->{coverageExpanded=!coverageExpanded;render();});
   if(coverageExpanded)card(HgtHillshade.Style.COVERAGE);
   group("ЦИФРОВАЯ МОДЕЛЬ РЕЛЬЕФА (DEM)",modelsExpanded,()->{modelsExpanded=!modelsExpanded;render();});
@@ -328,7 +329,7 @@ final class DemCatalogPanel extends LinearLayout {
  }
  private void showTerrain(HgtHillshade.Style style,boolean overlay,MapCompositionSettings.Snapshot previous)throws IOException{
   MapComposition.Layer requested=MapComposition.Layer.terrain(style);
-  if(overlay&&style==HgtHillshade.Style.DETAIL)requested=requested.opacity(55);
+
   MapComposition next=MapCompositionSettings.displayed(owner,previous);
   boolean present=false;
   for(MapComposition.Layer layer:next.layers){

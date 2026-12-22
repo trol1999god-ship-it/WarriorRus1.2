@@ -74,6 +74,20 @@ final class CenterLineDraft extends LinearLayout {
   save.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
   save.setContentDescription("Сохранить и закрыть");
   save.setOnClickListener(v->confirm.run());
+  if(mark.kind==CenterMark.Kind.SLOPE){
+   TextView profile=label("Профиль высот",13);
+   profile.setTextColor(MultiCam.GOLD);
+   profile.setGravity(Gravity.CENTER);
+   profile.setPadding(dp(6),0,dp(6),0);
+   profile.setOnClickListener(v->{
+    ArrayList<double[]> line=geometry();
+    double[] view=map.viewport();
+    double[] end={MapMath.lon(view[0]),MapMath.lat(view[1])};
+    if(line.isEmpty()||length(line.get(line.size()-1),end)>.01)line.add(end);
+    ((LocalMapActivity)activity).slopeProfile(line);
+   });
+   header.addView(profile,new LayoutParams(-2,-1));
+  }
   header.addView(save,new LayoutParams(dp(48),-1));
   summary=label("",11);
   summary.setGravity(Gravity.CENTER);
@@ -114,7 +128,7 @@ final class CenterLineDraft extends LinearLayout {
 
  private double height(double lon,double lat){
   if(mark.kind!=CenterMark.Kind.SLOPE)return 0;
-  if(sampleLon!=lon||sampleLat!=lat){
+  if(sampleLon!=lon||sampleLat!=lat||Double.isNaN(sampleHeight)){
    sampleHeight=elevation.at(lon,lat);
    sampleLon=lon;sampleLat=lat;
   }
@@ -175,7 +189,7 @@ final class CenterLineDraft extends LinearLayout {
     int y=(int)Math.round(height/2.0+(MapMath.y(point[1])-cy)*world);
     waypointIcon.setBounds(x-iconSize/2,y-iconSize,x-iconSize/2+iconSize,y);
     waypointIcon.draw(canvas);
-    drawLabel(canvas,waypoint.name,x,y-iconSize-dp(2));
+    drawLabel(canvas,LocalMapView.shortName(waypoint.name),x,y-iconSize-dp(2));
    }
    return;
   }

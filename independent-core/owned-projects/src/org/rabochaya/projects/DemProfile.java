@@ -22,6 +22,13 @@ public final class DemProfile {
  private static double longitudeDelta(double d){return d-360*Math.floor((d+180)/360);}
  private static boolean finite(double value){return !Double.isNaN(value)&&!Double.isInfinite(value);}
  public static DemProfile sample(HgtRaster dem,List<double[]> points,int count)throws IOException{
+  if(dem==null)throw new IllegalArgumentException("Нет модели высот");
+  return trace(dem::height,points,count);
+ }
+ interface Elevations{double height(double lon,double lat)throws IOException;}
+ public double difference(){return height[height.length-1]-height[0];}
+ public double angle(){return Math.toDegrees(Math.atan2(difference(),length));}
+ static DemProfile trace(Elevations dem,List<double[]> points,int count)throws IOException{
   if(dem==null||points==null||points.size()<2||points.size()>10000||count<2||count>2048)throw new IllegalArgumentException("Профиль: 2–10000 вершин и 2–2048 отсчётов");
   double[] cumulative=new double[points.size()];
   for(int i=0;i<points.size();i++){double[] p=points.get(i);if(p==null||p.length<2||!finite(p[0])||!finite(p[1])||Math.abs(p[0])>180||Math.abs(p[1])>90)throw new IllegalArgumentException("Некорректные координаты профиля");if(i>0){double[] previous=points.get(i-1);cumulative[i]=cumulative[i-1]+metres(previous[0],previous[1],p[0],p[1]);}}

@@ -344,7 +344,7 @@ public final class LocalMapView extends View {
      if(bitmap!=null&&job.group!=null&&job.group.model.terrainStyle()!=null){
       Bitmap raw=bitmap;
       bitmap=null;
-      if(stored)bitmap=TerrainTileColors.render(raw,job.group.model.terrainStyle(),job.z,job.y);
+      if(stored)bitmap=TerrainTileColors.render(raw,job.group.model.terrainStyle(),job.z,job.x,job.y,job.storage);
       else raw.recycle();
      }
     }else{
@@ -742,6 +742,7 @@ public final class LocalMapView extends View {
     int upright=canvas.save();
     float offset=style.iconHidden?0:14;
     float size=markNameSize(style);
+    String shownName=screen?shortName(f.name):f.name;
     boolean isPoint=f.shapes.size()==1&&"Point".equals(f.shapes.get(0).type);
     paint.setTextSize(size);
     Paint.FontMetrics metrics=paint.getFontMetrics();
@@ -760,15 +761,15 @@ public final class LocalMapView extends View {
      paint.setColor(0xffffffff);
      paint.setStyle(Paint.Style.STROKE);
      paint.setStrokeWidth(2*getResources().getDisplayMetrics().density);
-     canvas.drawText(f.name,textX,textY,paint);
+     canvas.drawText(shownName,textX,textY,paint);
      paint.setColor(0xff000000);
      paint.setStyle(Paint.Style.FILL);
-     canvas.drawText(f.name,textX,textY,paint);
+     canvas.drawText(shownName,textX,textY,paint);
     }else{
      paint.setColor(style.label);
      paint.setStyle(Paint.Style.FILL);
      paint.setShadowLayer(3,1,1,0xff000000);
-     canvas.drawText(f.name,textX,textY,paint);
+     canvas.drawText(shownName,textX,textY,paint);
      paint.clearShadowLayer();
     }
     paint.setTextAlign(Paint.Align.LEFT);
@@ -804,7 +805,7 @@ public final class LocalMapView extends View {
  }
 
  private float markNameSize(KmlComponentStyle style){
-  return 14*getResources().getDisplayMetrics().scaledDensity*(style.labelScale==null?1:style.labelScale);
+  return 12*getResources().getDisplayMetrics().scaledDensity*(style.labelScale==null?1:style.labelScale);
  }
 
  void previewOpacity(String layer,int opacity){
@@ -1027,7 +1028,9 @@ public final class LocalMapView extends View {
    z=sourceTileZoom(source,local,fallback,requestedTileZoom(zoom,0));
    window=tileWindow(z,elliptical,view);
   }
-  if(window.size()>32&&(source==null||z>requested)){paint.setColor(-1);paint.setTextSize(14*getResources().getDisplayMetrics().scaledDensity);canvas.drawText("Увеличьте масштаб для этой карты",16,28,paint);return;}
+  // Do not reject an entire local map on high-resolution tablets. Restrict
+  // only extreme overviews below the first level in an archive.
+  if(window.size()>Math.max(128L,4L*(view.visibleWidth/256+2)*(view.visibleHeight/256+2))&&z>requested){paint.setColor(-1);paint.setTextSize(14*getResources().getDisplayMetrics().scaledDensity);canvas.drawText("Увеличьте масштаб для этой карты",16,28,paint);return;}
   OnlineTiles storage=source==null?null:(group==null?online:group.online)[layer];
   boolean network=storage!=null&&useNetwork&&z<=requested&&!source.cacheOnly()
     &&(group==null||group.model.terrainStyle()==null
@@ -1119,6 +1122,12 @@ public final class LocalMapView extends View {
   paint.setStrokeWidth(2*getResources().getDisplayMetrics().density);
   canvas.drawRect(left,top,(float)(left+size),bottom,paint);
   paint.setStyle(Paint.Style.FILL);
+ }
+
+ static String shortName(String name){
+  int limit=18;
+  if(name.length()<=limit||name.codePointCount(0,name.length())<=limit)return name;
+  return name.substring(0,name.offsetByCodePoints(0,limit)).trim()+"…";
  }
 
  void setGridAppearance(int density,int pattern,boolean minorLabels,int stepMetres) {

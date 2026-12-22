@@ -21,6 +21,7 @@ final class MultiCam {
  static String action(String label,String fallback){
   switch(label){
    case "Задать цель":return "target";
+   case "Профиль высот":return "slope";
    case "Убрать цель":return "remove";
    case "Новая метка":case "Новая метка…":return "new";
    case "Быстрая путевая точка":return "quick";

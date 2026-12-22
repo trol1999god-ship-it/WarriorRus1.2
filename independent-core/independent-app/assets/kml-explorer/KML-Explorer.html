@@ -107,6 +107,22 @@ nav #del::before{background-image:url(data:image/png;base64,@MC_delete@)}
 nav #edit::before{background-image:url(data:image/png;base64,@MC_edit@)}
 nav #group::before{background-image:url(data:image/png;base64,@MC_foldernew@)}
 
+/* Keep the desktop command sequence and keep the two mobile selection controls together. */
+nav{align-items:center;row-gap:4px}
+nav button,.tools button,.searchbar button,.path button,.foot button,dialog button{color:#fafbf2;background-color:#303b29;border:1px solid #536147;border-radius:6px}
+nav button:disabled,.tools button:disabled{background:#242d20;color:#b1b8ab}
+nav .touch-keys{gap:4px;white-space:nowrap;max-width:100%;overflow-x:auto}
+nav .touch-keys button{flex:none}
+article.active .head{background:linear-gradient(90deg,#1d271bf5,#293624b8),url(data:image/png;base64,@MC_pattern@) center/475px auto}
+.tools{display:flex;flex-wrap:wrap;gap:4px}
+.tools button{min-height:30px}
+article .tools button::before{content:'';display:inline-block;width:15px;height:15px;vertical-align:middle;background:center/contain no-repeat;margin-right:4px}
+.tools button:first-child::before{background-image:url(data:image/png;base64,@MC_open@)}
+.tools button:nth-child(2)::before{background-image:url(data:image/png;base64,@MC_create@)}
+.tools button:nth-child(3)::before{background-image:url(data:image/png;base64,@MC_save@)}
+.tools button:nth-child(4)::before{background-image:url(data:image/png;base64,@MC_kmz@)}
+@media(max-width:720px){.tools{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px}.tools button::before{display:none!important}}
+@media(max-height:520px){.tools{display:flex;flex-wrap:nowrap}.tools button::before{display:none!important}}
 </style>
 
 <script>

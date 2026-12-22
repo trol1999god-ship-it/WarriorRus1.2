@@ -100,7 +100,7 @@ final class LocalMarksStorage {
      if(descendants!=null){
       int folders=0,files=0;
       for(File child:descendants)if(!child.getName().startsWith(".")){
-       if(child.isDirectory())folders++;else files++;
+       if(child.isDirectory())folders++;else if(supported(child.getName()))files++;
       }
       entry.details=folders+" папк. · "+files+" файл.";
      }
@@ -463,7 +463,7 @@ final class LocalMarksStorage {
   }catch(NoSuchAlgorithmException failure){throw new IllegalStateException(failure);}
  }
 
- static boolean supported(String name){return name!=null&&name.toLowerCase(Locale.ROOT).matches(".+\\.(kml|kmz|gpx|ldk|geojson|xml)");}
+ static boolean supported(String name){return name!=null&&name.toLowerCase(Locale.ROOT).matches(".+\\.(kml|kmz|gpx|ldk|geojson|xml|wpt|plt)");}
  static boolean isKmz(String name){return name.toLowerCase(Locale.ROOT).endsWith(".kmz");}
  static String mime(String name){
   if(isKmz(name))return "application/vnd.google-earth.kmz";

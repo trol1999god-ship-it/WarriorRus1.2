@@ -31,8 +31,15 @@ final class DeviceMapImport {
     String name=row.getString(0);
     if(name!=null&&!name.trim().isEmpty()&&name.length()<=255&&!name.contains("/")&&!name.contains("\\"))return name;
    }
+  }catch(IllegalArgumentException unsupportedProjection){
+   // Some local providers expose only the last segment, without OpenableColumns.
   }
-  throw new IOException("Имя файла недоступно");
+  String path=uri.getLastPathSegment();
+  if(path!=null){
+   String leaf=path.substring(path.lastIndexOf('/')+1);
+   if(leaf.length()<=255&&!leaf.contains("\\")&&(supports(leaf)||LocalMarksStorage.supported(leaf)))return leaf;
+  }
+  throw new IOException("Имя файла недоступно. Выберите файл через Файлы Android.");
  }
 
  static boolean isOzi(String name){return name.toLowerCase(Locale.ROOT).endsWith(".map");}

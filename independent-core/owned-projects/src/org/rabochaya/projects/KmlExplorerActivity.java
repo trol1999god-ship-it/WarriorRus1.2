@@ -92,7 +92,7 @@ public final class KmlExplorerActivity extends Activity {
    for(int count;(count=input.read(buffer))!=-1;)data.write(buffer,0,count);
    String html=data.toString("UTF-8");
    // Inline only the packaged toolbar art. Keep the offline WebView policy intact.
-   for(String key:new String[]{"copy","cut","paste","delete","edit","foldernew","pattern"}){
+   for(String key:new String[]{"copy","cut","paste","delete","edit","foldernew","pattern","open","create","save","kmz"}){
     int id=getResources().getIdentifier("mc_"+key,"drawable",getPackageName());
     try(InputStream asset=getResources().openRawResource(id)){
      data.reset();

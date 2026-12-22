@@ -49,6 +49,16 @@ final class DemCatalogChecks {
    layers.fill(online,Color.BLUE);
    layers.main(project);
    int requests=m.requests.get();
+   java.lang.reflect.Method profile=m.owned("LocalMapActivity").getDeclaredMethod("slopeProfile",List.class);
+   profile.setAccessible(true);
+   m.runOnMainSync(()->{
+    try{profile.invoke(m.activity,Arrays.asList(new double[]{5.49,10.5},new double[]{5.51,10.5}));}
+    catch(Exception e){throw new RuntimeException(e);}
+   });
+   m.waitText("Уклон +");m.waitText("Перепад +");
+   m.mapEvidence("dem-slope-profile","after","Профиль высот","positive signed slope and real HGT graph");
+   m.click("Закрыть");m.stableMainMap();
+
    open();
    String sensitive="DEM Высоты (мельчайшие перепады высот)";
    m.waitText("DEM Высоты");
@@ -114,7 +124,13 @@ final class DemCatalogChecks {
    stack=stack(layers,project);
    m.check(stack.size()==2&&"terrain".equals(layers.f(stack.get(1),"kind")),
      "the detailed DEM can be activated without a manually imported HGT");
-   layers.pixel(layers.blend(Color.BLUE,0xff72bc6f,55));
+   java.lang.reflect.Method render=m.owned("HgtHillshade").getDeclaredMethod("overlay",m.owned("HgtHillshade$Style"),
+     double.class,double.class,double.class,double.class,double.class);
+   render.setAccessible(true);
+   Object detail=m.owned("HgtHillshade$Style").getEnumConstants()[5];
+   int colour=(Integer)render.invoke(null,detail,12.,-500.,3000.,0.,0.);
+   m.check(Color.alpha(colour)>0&&Color.alpha(colour)<200,"coarse DEM leaves the underlying image visible");
+   layers.pixel(layers.blend(Color.BLUE,colour,Math.round(Color.alpha(colour)*100/255f)));
    m.check(m.requests.get()==requests,"the elevation colours reuse the existing private cache offline");
   }finally{
    new ManagerVisualChecks(m).finish();
@@ -180,7 +196,12 @@ final class DemCatalogChecks {
     if("COVERAGE".equals(name))m.check(Color.alpha(colour)<255,"coverage draws a transparent overlay");
     if("SLOPES".equals(name))m.check((Integer)m.call(raster,"color",new Class[]{double.class,double.class},
       5.2,10.5)==Color.TRANSPARENT,"gentle terrain is excluded from the steep slope layer");
-    if("HEIGHTS".equals(name))ordinary=colour;
+    m.check(Color.alpha(colour)<200,"opacity is capped for "+name);
+    if("HEIGHTS".equals(name)){
+     ordinary=colour;
+     int summit=(Integer)m.call(raster,"color",new Class[]{double.class,double.class},5.5009,10.5);
+     m.check(Color.blue(ordinary)>Color.red(ordinary)&&Color.red(summit)>Color.blue(summit),"the local valley is blue and the summit is red");
+    }
     if("DETAIL".equals(name))detail=colour;
    }finally{m.call(raster,"close",new Class[]{});}
   }
