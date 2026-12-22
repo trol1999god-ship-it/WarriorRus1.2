@@ -8,6 +8,12 @@
     "sha256_status": "VERIFIED"
   },
   "evidence": {
+    "cached_zoom_and_pgd_utm": {
+      "matrix_ids": ["MAP-01", "MAP-03", "LAYERS-01", "POINTS-01", "SET-01"],
+      "scope": "Подстановка кэшированного растра до загрузки точного тайла или при отсутствии данных, максимальный масштаб 23, быстрые Опции, подписи действий карточки и импорт PGD UTM.",
+      "android": {"qa_commit": "a1086aa369f8840b9f09b3a47db7fd4d6acc54f6", "api": 35, "viewport": "900×720", "assertions": {"displayfeedback": 35, "pgdmap": 66}, "run_id": 50978505245, "evidence_artifact_id": 17514002597},
+      "open": "Проверка с живым источником тайлов и картой владельца."
+    },
     "native_ldk_and_cdr_checks": {
       "matrix_ids": ["POINTS-01", "IO-01"],
       "scope": "Сохранить все в LDK v1, вложенные группы, пять типов записей. Структура синтетического CDRJ 1800 с четырьмя рабочими слоями.",
