@@ -24,8 +24,10 @@ public final class PgdFixture {
 
    long picture=tile(file,image);
    long channelType=record(file,fields("PGD_CT","RASTER"));
-   long first=affine?level(file,affine(),picture,0,0):level(file,mercator(4,-1,projection),picture,-1,-2);
-   long second=affine?0:level(file,mercator(64,0,projection),picture,-12,-13);
+   boolean utm="UTM_EPSG:7030".equals(projection);
+   long first=affine?level(file,affine(),picture,0,0):utm?level(file,utm(),picture,0,0):
+     level(file,mercator(4,-1,projection),picture,-1,-2);
+   long second=affine||utm?0:level(file,mercator(64,0,projection),picture,-12,-13);
    long channel=list(file,channelType,second==0?new long[]{first}:new long[]{first,second},0);
    long root=list(file,0,new long[]{channel},0);
    file.seek(8);
@@ -148,6 +150,23 @@ public final class PgdFixture {
    for(double coefficient:new double[]{.001,0,12,0,-.001,45, 1000,0,-12000,0,-1000,45000})
     data.writeDouble(coefficient);
    data.writeInt(256);data.writeInt(256);
+  }
+  return bytes.toByteArray();
+ }
+
+ private static byte[] utm()throws IOException{
+  ByteArrayOutputStream bytes=new ByteArrayOutputStream();
+  try(DataOutputStream data=new DataOutputStream(bytes)){
+   data.writeBytes("SHFT");data.writeBytes("PPRO");
+   string(data,"TRANSVERSE_MERCATOR");string(data,"UTM_EPSG:7030");string(data,"UTM");
+   data.writeDouble(6378137);data.writeDouble(6356752.314245);
+   string(data,"EPSG:7030");string(data,"WGS 84");
+   String[] names={"scale_factor","central_meridian","latitude_of_origin","false_easting","false_northing"};
+   double[] values={.9996,33,0,500000,0};
+   data.writeInt(names.length);
+   for(int i=0;i<names.length;i++){string(data,names[i]);data.writeInt(-3);data.writeDouble(values[i]);}
+   data.writeDouble(1);data.writeDouble(Math.PI/180);
+   for(double parameter:new double[]{.001,-.001,-499.5,5200.5})data.writeDouble(parameter);
   }
   return bytes.toByteArray();
  }

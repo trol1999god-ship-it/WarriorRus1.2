@@ -605,21 +605,7 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
      boolean enabled=!prefs.getBoolean("map_night_raster",false);
      prefs.edit().putBoolean("map_night_raster",enabled).apply();
      map.setNightRaster(enabled);
-    }),
-    item("Настройки координат центра",this::coordinateOptions),
-    item("Кеш / онлайн",this::onlineSettings),
-    item("Экран карты",this::screenOptions),
-    item("Управление масштабом",this::zoomOptions),
-    item("Долгое нажатие на карту",this::longPressOptions),
-    item("Вид координатных сеток",this::gridAppearance),
-    item("Единицы измерения",this::displayUnits),
-    item("Стиль статус-панелей",this::mapAppearance),
-    item("Уровень детализации",this::tileDetail),
-    item("Цель на карте",this::targetMenu),
-    WorkspaceUi.Item.toggle("Предварительная обработка треков",
-      prefs.getBoolean("preprocess_gpx_tracks",false),this::toggleTrackPreprocessing),
-    item("Проекты и файлы KML/KMZ",()->manager(true)),
-    item("Новый проект",this::newProject));
+    }));
  }
  private void toggleMapInputLock() {
   if (!canLeave()) return;

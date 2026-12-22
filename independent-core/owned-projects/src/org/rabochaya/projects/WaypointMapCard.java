@@ -159,16 +159,7 @@ final class WaypointMapCard {
   body.addView(header,new LinearLayout.LayoutParams(-1,-2));
   body.addView(mapPreview(),new LinearLayout.LayoutParams(-1,dp(112)));
 
-  LinearLayout shortcuts=new LinearLayout(owner);
-  shortcuts.setGravity(Gravity.CENTER);
-  for(WorkspaceUi.Item action:pointActions){
-   shortcuts.addView(shortcut(card,action),new LinearLayout.LayoutParams(dp(40),dp(43)));
-  }
-  LinearLayout.LayoutParams dividerSize=new LinearLayout.LayoutParams(dp(1),dp(22));
-  dividerSize.setMargins(dp(4),0,dp(4),0);
-  shortcuts.addView(divider(),dividerSize);
-  shortcuts.addView(shortcut(card,delete),new LinearLayout.LayoutParams(dp(40),dp(43)));
-  body.addView(shortcuts,new LinearLayout.LayoutParams(-1,-2));
+  addShortcuts(body,card,pointActions,delete);
 
   LinearLayout location=section(body,"МЕСТОПОЛОЖЕНИЕ");
   WorkspaceUi.Item copy=WorkspaceUi.Item.withIcon("Буфер обмена","clipboard",()->
@@ -228,8 +219,32 @@ final class WaypointMapCard {
   body.addView(row,new LinearLayout.LayoutParams(-1,dp(48)));
  }
 
- private ImageButton shortcut(Dialog card,WorkspaceUi.Item action){
-  return shortcut(action,()->{if(action.dismissOnAction)card.dismiss();action.action.run();});
+ private void addShortcuts(LinearLayout body,Dialog card,List<WorkspaceUi.Item> actions,WorkspaceUi.Item delete){
+  int count=actions.size()+1;
+  int width=Math.max(1,map.getWidth()-dp(20));
+  int columns=Math.max(2,Math.min(count,width/dp(94)));
+  int cell=Math.min(dp(112),width/columns);
+  LinearLayout row=null;
+  for(int index=0;index<count;index++){
+   if(index%columns==0){
+    row=new LinearLayout(owner);
+    row.setGravity(Gravity.CENTER_HORIZONTAL);
+    body.addView(row,new LinearLayout.LayoutParams(-1,-2));
+   }
+   WorkspaceUi.Item action=index<actions.size()?actions.get(index):delete;
+   TextView button=text("Экспортировать как…".equals(action.title)?"Экспорт":action.title,13,Typeface.NORMAL);
+   button.setContentDescription(action.title);
+   button.setGravity(Gravity.CENTER);
+   button.setPadding(dp(4),dp(7),dp(4),dp(6));
+   button.setCompoundDrawables(null,icon(action.icon,28),null,null);
+   button.setCompoundDrawablePadding(dp(4));
+   button.setMinHeight(dp(62));
+   button.setBackground(WorkspaceUi.panel(owner,0xff303d2b,0xff3d4d36,6));
+   button.setOnClickListener(v->{if(action.dismissOnAction)card.dismiss();action.action.run();});
+   LinearLayout.LayoutParams size=new LinearLayout.LayoutParams(cell-dp(6),-1);
+   size.setMargins(dp(3),dp(5),dp(3),dp(5));
+   row.addView(button,size);
+  }
  }
 
  private ImageButton shortcut(WorkspaceUi.Item action,Runnable onClick){

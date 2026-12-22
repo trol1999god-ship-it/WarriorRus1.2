@@ -37,7 +37,7 @@ abstract class PgdProjection {
    case 0x50524f50: // PROP
     return calibrated(data,9,true,depth);
    case 0x5050524f: // PPRO
-    return mercator(data);
+    return projected(data);
    default:throw new IOException("PGD: неподдерживаемая геопривязка карты");
   }
  }
@@ -67,13 +67,27 @@ abstract class PgdProjection {
   return value;
  }
 
- private static PgdProjection mercator(DataInputStream data)throws IOException{
+ private static PgdProjection projected(DataInputStream data)throws IOException{
   String method=string(data),crs=string(data);
   string(data); // Display name.
   double major=number(data),minor=number(data);
-  string(data);string(data); // Ellipsoid identifier and name.
+  String datum=string(data);
+  string(data); // Ellipsoid name.
   Map<String,Object> parameters=PgdArchive.fields(data);
   double metres=number(data),radians=number(data);
+  if("UTM_EPSG:7030".equalsIgnoreCase(crs)){
+   double scale=parameter(parameters,"scale_factor",.9996);
+   double meridian=parameter(parameters,"central_meridian",Double.NaN)*radians;
+   double latitude=parameter(parameters,"latitude_of_origin",0)*radians;
+   double east=parameter(parameters,"false_easting",500000);
+   double north=parameter(parameters,"false_northing",0);
+   require(("TRANSVERSE_MERCATOR".equals(method)||"EPSG:9807".equals(method))
+     &&"EPSG:7030".equalsIgnoreCase(datum)&&Math.abs(major-6378137)<.01
+     &&Math.abs(minor-6356752.314245)<.05&&metres==1&&radians>0&&scale>0
+     &&Math.abs(meridian)<=Math.PI&&Math.abs(latitude)<Math.PI/2,
+     "Неподдерживаемые параметры UTM в PGD");
+   return new Transverse(new TransverseMercator(major,1-minor/major,scale),meridian,latitude,east,north);
+  }
   boolean sphericalMethod=method.equals("EPSG:1024")||method.equals("EPSG:1026")||method.equals("MERCATOR_SPHERICAL");
   boolean mercatorMethod=method.equals("MERCATOR")||method.equals("EPSG:9804");
   boolean ellipsoid="EPSG:3395".equalsIgnoreCase(crs);
@@ -158,5 +172,29 @@ abstract class PgdProjection {
    into[1]=north+radius*Math.PI*(1-2*TileProjection.y(lat,ellipsoid));
   }
   @Override boolean axisAlignedWebMercator(){return !ellipsoid;}
+ }
+
+ private static final class Transverse extends PgdProjection {
+  final TransverseMercator projection;
+  final double meridian,origin,east,north;
+
+  Transverse(TransverseMercator projection,double meridian,double latitude,double east,double north){
+   this.projection=projection;
+   this.meridian=meridian;
+   this.origin=projection.forward(latitude,0)[1];
+   this.east=east;this.north=north;
+  }
+
+  @Override void geographic(double x,double y,double[] into){
+   double[] value=projection.inverse(x-east,y-north+origin);
+   into[0]=Math.toDegrees(Math.IEEEremainder(value[0]+meridian,2*Math.PI));
+   into[1]=Math.toDegrees(value[1]);
+  }
+
+  @Override void tile(double lon,double lat,double[] into){
+   double[] value=projection.forward(Math.toRadians(lat),Math.IEEEremainder(Math.toRadians(lon)-meridian,2*Math.PI));
+   into[0]=value[0]+east;
+   into[1]=value[1]-origin+north;
+  }
  }
 }

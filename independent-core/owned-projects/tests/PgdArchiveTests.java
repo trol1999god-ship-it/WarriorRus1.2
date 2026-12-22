@@ -40,6 +40,17 @@ public final class PgdArchiveTests {
     projection.geographic(-.5,-1.5,xy);
     near(xy[0],45);near(xy[1],40.97989806962013);
    }
+   PgdFixture.write(input,image,false,"UTM_EPSG:7030");
+   try(PgdArchive archive=new PgdArchive(input)){
+    PgdProjection projection=archive.levels(()->{}).get(0).projection;
+    double[] xy=new double[2];
+    projection.geographic(.5,.5,xy);
+    Coordinates.Position control=Coordinates.fromUtm(new Coordinates.Grid(36,true,500000,5200000));
+    near(xy[0],33);near(xy[1],control.lat);
+    projection.tile(33,control.lat,xy);
+    near(xy[0],.5);near(xy[1],.5);
+    check(!projection.axisAlignedWebMercator(),"UTM tiles must be reprojected");
+   }
    PgdFixture.write(input,image,true);
    try(PgdArchive archive=new PgdArchive(input)){
     List<PgdArchive.Level> levels=archive.levels(()->{});
