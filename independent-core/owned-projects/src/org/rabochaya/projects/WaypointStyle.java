@@ -10,7 +10,12 @@ enum WaypointStyle {
  LOCATION_AND_NAME("F","Местоположение, Имя",null),
  NAME_AT_CENTER("C","Имя",Paint.Align.CENTER),
  NAME_AT_LEFT("L","Имя",Paint.Align.LEFT),
- NAME_AT_RIGHT("R","Имя",Paint.Align.RIGHT);
+ NAME_AT_RIGHT("R","Имя",Paint.Align.RIGHT),
+ LABEL_TOP("label-top","Название сверху",null),
+ LABEL_BOTTOM("label-bottom","Название снизу",null),
+ LABEL_LEFT("label-left","Название слева",null),
+ LABEL_RIGHT("label-right","Название справа",null),
+ LABEL_OVER("label-over","Название поверх метки",null);
 
  static final String PROPERTY="style:wpt";
  final String code,title;
@@ -46,5 +51,26 @@ enum WaypointStyle {
   if(alignment==Paint.Align.LEFT)return size/2;
   if(alignment==Paint.Align.RIGHT)return -size/2;
   return 0;
+ }
+
+ Paint.Align pointLabelAlignment(){
+  if(alignment!=null)return alignment;
+  if(this==LABEL_LEFT)return Paint.Align.RIGHT;
+  if(this==LABEL_RIGHT)return Paint.Align.LEFT;
+  return Paint.Align.CENTER;
+ }
+
+ float pointLabelX(float size,float gap){
+  if(alignment!=null)return nameOffsetX(size);
+  if(this==LABEL_LEFT)return -gap;
+  if(this==LABEL_RIGHT)return gap;
+  return 0;
+ }
+
+ float pointLabelBaseline(Paint.FontMetrics metrics,float gap){
+  if(this==LABEL_TOP)return -gap-metrics.descent;
+  if(this==LABEL_LEFT||this==LABEL_RIGHT||this==LABEL_OVER||alignment!=null)
+   return -(metrics.ascent+metrics.descent)/2;
+  return gap-metrics.ascent;
  }
 }

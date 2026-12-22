@@ -12,6 +12,10 @@ public final class PgdFixture {
  private PgdFixture(){}
 
  public static void write(File target,byte[] image,boolean affine)throws IOException{
+  write(target,image,affine,"EPSG:3857");
+ }
+
+ public static void write(File target,byte[] image,boolean affine,String projection)throws IOException{
   try(RandomAccessFile file=new RandomAccessFile(target,"rw")){
    file.setLength(0);
    file.writeInt(0x5047443a);
@@ -20,8 +24,8 @@ public final class PgdFixture {
 
    long picture=tile(file,image);
    long channelType=record(file,fields("PGD_CT","RASTER"));
-   long first=affine?level(file,affine(),picture,0,0):level(file,mercator(4,-1),picture,-1,-2);
-   long second=affine?0:level(file,mercator(64,0),picture,-12,-13);
+   long first=affine?level(file,affine(),picture,0,0):level(file,mercator(4,-1,projection),picture,-1,-2);
+   long second=affine?0:level(file,mercator(64,0,projection),picture,-12,-13);
    long channel=list(file,channelType,second==0?new long[]{first}:new long[]{first,second},0);
    long root=list(file,0,new long[]{channel},0);
    file.seek(8);
@@ -120,11 +124,12 @@ public final class PgdFixture {
   return bytes.toByteArray();
  }
 
- private static byte[] mercator(int tiles,int shift)throws IOException{
+ private static byte[] mercator(int tiles,int shift,String projection)throws IOException{
   ByteArrayOutputStream bytes=new ByteArrayOutputStream();
   try(DataOutputStream data=new DataOutputStream(bytes)){
    data.writeBytes("SHFT");data.writeBytes("PPRO");
-   string(data,"MERCATOR_SPHERICAL");string(data,"EPSG:3857");string(data,"WGS 84 / Pseudo-Mercator");
+   string(data,"EPSG:1024".equals(projection)?"EPSG:1024":"MERCATOR_SPHERICAL");
+   string(data,projection);string(data,"WGS 84 / Pseudo-Mercator");
    data.writeDouble(6378137);data.writeDouble(6356752.314245);
    string(data,"EPSG:7030");string(data,"WGS 84");
    data.writeInt(1);string(data,"scale_factor");data.writeInt(-3);data.writeDouble(1);

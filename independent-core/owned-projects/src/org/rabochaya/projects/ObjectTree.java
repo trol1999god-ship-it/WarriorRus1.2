@@ -11,8 +11,9 @@ public final class ObjectTree {
  public static final class Row {
   final Element element;
   public final String key,parent,name,type;public final int depth;public final boolean folder;
-  Row(String key,String parent,Element e,int depth){this.element=e;this.key=key;this.parent=parent;this.depth=depth;type=local(e);folder=container(e);String title=text(e,"name").trim();name=title.isEmpty()?"Без названия":title;}
+  Row(String key,String parent,Element e,int depth){this.element=e;this.key=key;this.parent=parent;this.depth=depth;type=local(e);folder=container(e);name=displayName(e);}
  }
+ static String displayName(Element e){String title=text(e,"name").trim();return title.isEmpty()?"Без названия":title;}
  public static List<Row> rows(Element root){requireRoot(root);List<Row> out=new ArrayList<>();walk(root,"",0,out);return Collections.unmodifiableList(out);}
  private static void walk(Element parent,String path,int depth,List<Row> out){
   if(depth>32)throw new IllegalArgumentException("Слишком много уровней папок");int index=0;

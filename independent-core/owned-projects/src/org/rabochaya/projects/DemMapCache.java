@@ -99,7 +99,6 @@ final class DemMapCache {
    }else if(!overlay&&layer.visible)next=next.visible(layer.id,false);
   }
   if(!present){
-   if(next.layers.size()>=MapComposition.MAX_LAYERS)throw new IOException("Достигнут предел слоёв карты");
    next=next.add(requested);
   }else if(overlay)next=next.move(requested.id,next.layers.size()-1);
 

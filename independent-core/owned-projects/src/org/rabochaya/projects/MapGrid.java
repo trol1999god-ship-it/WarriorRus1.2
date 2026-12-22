@@ -22,6 +22,7 @@ final class MapGrid {
     private double cx, cy, world;
     private float width, height, inset, stroke;
     private Cdr18Writer.Layer printLayer;
+    private GridEdgeCodes edgeCodes;
     private final List<double[]> printPath = new ArrayList<>();
     private final List<Double> printSegment = new ArrayList<>();
 
@@ -38,7 +39,8 @@ final class MapGrid {
 
     private int gridFormat(int format, CoordinateCatalog catalog, double latitude) {
         if (format < 0 || stepMetres == 0) return format;
-        CoordinateCatalog.Entry entry = catalog.get(format);
+        CoordinateCatalog.Entry entry = catalog.resolve(format,latitude,MapMath.lon(cx));
+        if(catalog.family(format)!=null)return format;
         if (entry != null && !entry.geographic) return format;
         if (needsPolarCatalog(latitude)) return latitude < 0 ? 32761 : 32661;
         return format <= Coordinates.MGRS && format >= Coordinates.UTM ? format : Coordinates.UTM;
@@ -85,6 +87,18 @@ final class MapGrid {
         }
     }
 
+    void printableCodes(Canvas canvas,Cdr18Writer.Layer layer,double cx,double cy,double world,int width,int height,
+                        float density,Typeface font,int format,CoordinateCatalog catalog) {
+        GridEdgeCodes codes=new GridEdgeCodes(width,height);
+        edgeCodes=codes;
+        try {
+            draw(new Canvas(),cx,cy,world,width,height,density,font,format,-1,catalog,false,0,true);
+        } finally {
+            edgeCodes=null;
+        }
+        codes.draw(canvas,layer,font);
+    }
+
     private void beginPath() {
         path.rewind();
         if (printLayer != null) {
@@ -94,6 +108,7 @@ final class MapGrid {
     }
 
     private void pathPoint(float x, float y, boolean connected) {
+        if(edgeCodes!=null)edgeCodes.point(x,y,connected);
         if (connected) path.lineTo(x, y);
         else path.moveTo(x, y);
         if (printLayer != null) {
@@ -113,6 +128,7 @@ final class MapGrid {
     }
 
     private void drawPath(Canvas canvas) {
+        if(edgeCodes!=null)return;
         if (printLayer == null) {
             canvas.drawPath(path, paint);
         } else {
@@ -132,7 +148,7 @@ final class MapGrid {
         if (format < Coordinates.UTM) drawGeographic(canvas,format,secondary,labelsOnly);
         else if(format<=Coordinates.MGRS)drawProjected(canvas,format,secondary,labelsOnly);
         else {
-            CoordinateCatalog.Entry entry=catalog.get(format);
+            CoordinateCatalog.Entry entry=catalog.resolve(format,MapMath.lat(cy),MapMath.lon(cx));
             if(entry!=null)drawRegisteredGrid(canvas,entry,secondary);
         }
     }
@@ -166,6 +182,7 @@ final class MapGrid {
 
     private void registeredLine(Canvas canvas,CoordinateCatalog.Entry entry,double fixed,double other,
                                 double reach,boolean east,boolean secondary) {
+        if(edgeCodes!=null)edgeCodes.line(east,fixed,!entry.geographic);
         beginPath();
         boolean segment=false,labelled=false;
         float labelX=0,labelY=0,lastX=0;
@@ -274,6 +291,7 @@ final class MapGrid {
     private void projectedLine(Canvas canvas,Coordinates.Grid centre,int format,boolean easting,
                                double fixed,double origin,double reach,boolean secondary,boolean labelsOnly,
                                boolean showLabel) {
+        if(edgeCodes!=null)edgeCodes.line(easting,fixed,showLabel);
         beginPath();
         boolean segment=false;
         float labelX=0,labelY=0;
@@ -329,8 +347,36 @@ final class MapGrid {
             }
             path.close();
             canvas.drawPath(path,paint);
+            if(i==3||(i+1)*interval/metresPerPixel>=Math.min(width,height)/2)
+                rulerDirections(canvas,lat,angle);
             String text=DisplayUnits.scaleLabel(metres,DisplayUnits.scaleUnit(metres,distanceMode));
             label(canvas,text,width/2+inset,height/2-radius-inset);
+        }
+    }
+
+    private void rulerDirections(Canvas canvas,double latitude,double angle) {
+        String[] directions={"С","В","Ю","З"};
+        float cx=(float)(width/2),cy=(float)(height/2);
+        for(int tick=0;tick<8;tick++) {
+            double bearing=tick*Math.PI/4;
+            double target=Math.asin(Math.sin(latitude)*Math.cos(angle)
+                +Math.cos(latitude)*Math.sin(angle)*Math.cos(bearing));
+            double lonDelta=Math.atan2(Math.sin(bearing)*Math.sin(angle)*Math.cos(latitude),
+                Math.cos(angle)-Math.sin(latitude)*Math.sin(target));
+            float x=pixelX(lonDelta/(2*Math.PI)),y=pixelY(MapMath.y(Math.toDegrees(target)));
+            double length=Math.hypot(x-cx,y-cy);
+            if(length<1)continue;
+            float ux=(float)((x-cx)/length),uy=(float)((y-cy)/length);
+            boolean cardinal=tick%2==0;
+            float reach=(cardinal?2:1)*inset;
+            line(canvas,x-ux*reach,y-uy*reach,x+ux*inset,y+uy*inset);
+            if(cardinal) {
+                String name=directions[tick/2];
+                float textX=x+ux*4*inset-paint.measureText(name)/2;
+                float textY=y+uy*4*inset+paint.getTextSize()/3;
+                if(textX>=0&&textX+paint.measureText(name)<=width&&textY>=paint.getTextSize()&&textY<=height)
+                    label(canvas,name,textX,textY);
+            }
         }
     }
 

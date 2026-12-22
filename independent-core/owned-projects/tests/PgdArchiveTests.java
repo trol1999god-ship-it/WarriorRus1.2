@@ -32,6 +32,14 @@ public final class PgdArchiveTests {
     detailed.projection.geographic(-11.5,-12.5,xy);
     near(xy[0],-64.6875);near(xy[1],57.326521225217079);
    }
+   PgdFixture.write(input,image,false,"EPSG:1024");
+   try(PgdArchive archive=new PgdArchive(input)){
+    PgdProjection projection=archive.levels(()->{}).get(0).projection;
+    check(projection.axisAlignedWebMercator(),"PGD accepts the pseudo-Mercator method identifier in its CRS field");
+    double[] xy=new double[2];
+    projection.geographic(-.5,-1.5,xy);
+    near(xy[0],45);near(xy[1],40.97989806962013);
+   }
    PgdFixture.write(input,image,true);
    try(PgdArchive archive=new PgdArchive(input)){
     List<PgdArchive.Level> levels=archive.levels(()->{});

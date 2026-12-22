@@ -23,7 +23,11 @@ import android.widget.TextView;
 import java.text.Collator;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Map;
+import org.w3c.dom.Element;
+import org.w3c.dom.Node;
 
 /** Local marks list docked beside the existing map. */
 final class MapMarksPanel extends LinearLayout {
@@ -46,16 +50,20 @@ final class MapMarksPanel extends LinearLayout {
   void points(KmlProject.Feature feature);
   void removeFromMap(KmlProject.Feature feature);
   void delete(KmlProject.Feature feature);
+  void exportSet(Element folder);
   String distance(KmlProject.Feature feature);
   void clear();
  }
 
  private final Activity owner;
  private final Actions actions;
- private final List<KmlProject.Feature> rows;
+ private final List<Mark> topLevel=new ArrayList<>();
+ private List<Mark> rows=topLevel;
+ private Mark openedSet;
+ private final TextView groupName,groupCount;
  private final ListView list;
  private final Rows adapter;
- private final int compactHeight;
+ private boolean side;
  private boolean descending;
  private ImageButton sortButton;
 
@@ -63,7 +71,20 @@ final class MapMarksPanel extends LinearLayout {
   super(owner);
   this.owner=owner;
   this.actions=actions;
-  rows=new ArrayList<>(features);
+  Map<Element,Mark> pointSets=new IdentityHashMap<>();
+  for(KmlProject.Feature feature:features){
+   Element folder=pointSet(feature.element);
+   if(folder==null)topLevel.add(new Mark(feature));
+   else{
+    Mark set=pointSets.get(folder);
+    if(set==null){
+     set=new Mark(folder);
+     pointSets.put(folder,set);
+     topLevel.add(set);
+    }
+    set.children.add(new Mark(feature));
+   }
+  }
   descending=owner.getPreferences(0).getBoolean("onscreen_marks_name_descending",false);
   sortRows();
   setOrientation(VERTICAL);
@@ -93,8 +114,10 @@ final class MapMarksPanel extends LinearLayout {
   group.setPadding(dp(10),dp(6),dp(8),dp(3));
   LinearLayout labels=new LinearLayout(owner);
   labels.setOrientation(VERTICAL);
-  labels.addView(label("МЕТКИ",13,INK));
-  labels.addView(label(rows.size()+" элем.",11,INK));
+  groupName=label("МЕТКИ",13,INK);
+  groupCount=label(rows.size()+" элем.",11,INK);
+  labels.addView(groupName);
+  labels.addView(groupCount);
   group.addView(labels,new LayoutParams(0,-2,1));
   if(!rows.isEmpty()){
    sortButton=control(descending?"sort_name_down":"sort_name","Сортировать по…",this::chooseSort);
@@ -108,16 +131,69 @@ final class MapMarksPanel extends LinearLayout {
   list.setCacheColorHint(Color.TRANSPARENT);
   adapter=new Rows();
   list.setAdapter(adapter);
-  list.setOnItemClickListener((parent,view,position,id)->featureMenu(rows.get(position)));
+  list.setOnItemClickListener((parent,view,position,id)->open(rows.get(position)));
   list.setOnItemLongClickListener((parent,view,position,id)->{
-   featureMenu(rows.get(position));
+   contextMenu(rows.get(position));
    return true;
   });
-  compactHeight=dp(Math.min(3,rows.size())*52);
-  addView(list,new LayoutParams(-1,compactHeight));
+  addView(list,new LayoutParams(-1,compactHeight()));
  }
 
- void setOnSide(boolean side){list.setLayoutParams(side?new LayoutParams(-1,0,1):new LayoutParams(-1,compactHeight));}
+ private static final class Mark {
+  final String name;
+  final KmlProject.Feature feature;
+  final Element folder;
+  final List<Mark> children=new ArrayList<>();
+  Mark(KmlProject.Feature feature){this.feature=feature;folder=null;name=feature.name;}
+  Mark(Element folder){feature=null;this.folder=folder;name=ObjectTree.displayName(folder);}
+ }
+
+ private static Element pointSet(Element feature){
+  if(feature==null)return null;
+  for(Node node=feature.getParentNode();node instanceof Element;node=node.getParentNode()){
+   Element folder=(Element)node;
+   if("1".equals(FeatureEdits.property(folder,CenterMark.POINT_SET)))return folder;
+  }
+  return null;
+ }
+
+ private int compactHeight(){return dp(Math.min(3,rows.size())*52);}
+
+ void setOnSide(boolean side){
+  this.side=side;
+  list.setLayoutParams(side?new LayoutParams(-1,0,1):new LayoutParams(-1,compactHeight()));
+ }
+
+ private void open(Mark mark){
+  if(mark.feature!=null){featureMenu(mark.feature);return;}
+  openedSet=mark;
+  setRows(mark.children,mark.name);
+ }
+
+ private void contextMenu(Mark mark){
+  if(mark.feature!=null){featureMenu(mark.feature);return;}
+  CenterActionDialog menu=new CenterActionDialog(owner,mark.name);
+  menu.command("Открыть",null,"mark_set",()->open(mark));
+  menu.command("Экспортировать как…","KMZ","center_open_with",()->actions.exportSet(mark.folder));
+  menu.show();
+ }
+
+ boolean back(){
+  if(openedSet==null)return false;
+  openedSet=null;
+  setRows(topLevel,"МЕТКИ");
+  return true;
+ }
+
+ private void setRows(List<Mark> next,String title){
+  rows=next;
+  groupName.setText(title);
+  groupCount.setText(rows.size()+" элем.");
+  sortRows();
+  adapter.notifyDataSetChanged();
+  list.setSelection(0);
+  setOnSide(side);
+ }
 
  void refreshDistances(){
   for(int i=0;i<list.getChildCount();i++)((MarkRow)list.getChildAt(i)).refreshDistance();
@@ -306,10 +382,10 @@ final class MapMarksPanel extends LinearLayout {
 
  private final class Rows extends BaseAdapter {
   @Override public int getCount(){return rows.size();}
-  @Override public KmlProject.Feature getItem(int position){return rows.get(position);}
+  @Override public Mark getItem(int position){return rows.get(position);}
   @Override public long getItemId(int position){return position;}
   @Override public View getView(int position,View convert,ViewGroup parent){
-   KmlProject.Feature feature=getItem(position);
+   Mark feature=getItem(position);
    MarkRow row=convert instanceof MarkRow?(MarkRow)convert:new MarkRow();
    row.bind(feature);
    return row;
@@ -320,7 +396,7 @@ final class MapMarksPanel extends LinearLayout {
   private final ImageView icon;
   private final TextView name,distance;
   private final ImageButton eye;
-  private KmlProject.Feature feature;
+  private Mark mark;
 
   MarkRow(){
    super(owner);
@@ -340,31 +416,45 @@ final class MapMarksPanel extends LinearLayout {
    name=label("",16,INK);
    name.setMaxLines(2);
    name.setEllipsize(android.text.TextUtils.TruncateAt.END);
-   name.setOnClickListener(view->featureMenu(feature));
-   name.setOnLongClickListener(view->{featureMenu(feature);return true;});
+   name.setOnClickListener(view->open(mark));
+   name.setOnLongClickListener(view->{contextMenu(mark);return true;});
    body.addView(name,new LayoutParams(-1,-2));
    distance=label("",11,INK);
    distance.setGravity(Gravity.RIGHT);
    distance.setPadding(0,0,dp(12),0);
    body.addView(distance,new LayoutParams(-1,-2));
-   eye=control("eye","",()->toggle(feature));
+   eye=control("eye","",this::toggleVisibility);
    eye.setPadding(dp(9),dp(9),dp(9),dp(9));
    addView(eye,new LayoutParams(dp(40),dp(40)));
   }
 
-  void bind(KmlProject.Feature feature){
-   this.feature=feature;
-   String shape=feature.shapes.isEmpty()?"":feature.shapes.get(0).type;
-   icon.setImageDrawable(MapHud.controlIcon(owner,"Point".equals(shape)?"marks":"Polygon".equals(shape)?"mark_area":"mark_line"));
-   name.setText(feature.name);
+  void bind(Mark mark){
+   this.mark=mark;
+   KmlProject.Feature feature=mark.feature;
+   String shape=feature==null||feature.shapes.isEmpty()?"":feature.shapes.get(0).type;
+   icon.setImageDrawable(MapHud.controlIcon(owner,feature==null?"mark_set":"Point".equals(shape)?"marks":"Polygon".equals(shape)?"mark_area":"mark_line"));
+   name.setText(mark.name);
    refreshDistance();
-   boolean hidden=actions.hidden(feature);
+   boolean hidden=hidden();
    eye.setImageDrawable(MapHud.controlIcon(owner,hidden?"eye_off":"eye"));
-   eye.setContentDescription((hidden?"Показать · ":"Скрыть · ")+feature.name);
+   eye.setContentDescription((hidden?"Показать · ":"Скрыть · ")+mark.name);
+  }
+
+  private boolean hidden(){
+   if(mark.feature!=null)return actions.hidden(mark.feature);
+   for(Mark child:mark.children)if(!actions.hidden(child.feature))return false;
+   return true;
+  }
+
+  private void toggleVisibility(){
+   if(mark.feature!=null){toggle(mark.feature);return;}
+   boolean hide=!hidden();
+   for(Mark child:mark.children)if(actions.hidden(child.feature)!=hide)actions.toggle(child.feature);
+   adapter.notifyDataSetChanged();
   }
 
   void refreshDistance(){
-   String next=actions.distance(feature);
+   String next=mark.feature==null?"":actions.distance(mark.feature);
    if(!next.contentEquals(distance.getText()))distance.setText(next);
    int visibility=next.isEmpty()?GONE:VISIBLE;
    if(distance.getVisibility()!=visibility)distance.setVisibility(visibility);

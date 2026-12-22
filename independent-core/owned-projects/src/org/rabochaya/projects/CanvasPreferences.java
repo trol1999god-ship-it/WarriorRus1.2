@@ -365,24 +365,10 @@ public final class CanvasPreferences extends PreferenceFragment {
 
         private Dialog coordinateDialog(LocalMapActivity activity,SettingUnit unit) {
             CanvasPreferences parent=(CanvasPreferences)getParentFragment();
-            String[] standard=unit.choices();
-            int selection=unit.selection(activity);
-            boolean custom=selection>=standard.length;
-            String[] items=java.util.Arrays.copyOf(standard,standard.length+(custom?2:1));
-            if(custom)items[standard.length]=unit.summary(activity);
-            items[items.length-1]=CoordinatePicker.MORE;
-            return WorkspaceUi.recordedSettingsDialog(activity,WorkspaceUi.recordedSettingsBuilder(activity)
-                .setTitle(unit.title).setSingleChoiceItems(items,custom?standard.length:selection,(dialog,index)->{
-                    dialog.dismiss();
-                    if(index==items.length-1)CoordinatePicker.open(activity,code->{
-                        unit.update(activity,unit==SettingUnit.SECONDARY?code+1:code);
-                        if(parent.isAdded())parent.refreshUnits();
-                    });
-                    else if(index<standard.length) {
-                        unit.update(activity,index);
-                        parent.refreshUnits();
-                    }
-                }).setNegativeButton("Отмена",null));
+            return new CoordinateRegions(activity).dialog(unit.title,unit==SettingUnit.SECONDARY,code->{
+                unit.update(activity,unit==SettingUnit.SECONDARY?code+1:code);
+                if(parent.isAdded())parent.refreshUnits();
+            });
         }
 
         private void chooseColor() {

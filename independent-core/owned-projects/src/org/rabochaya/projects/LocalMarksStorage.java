@@ -38,6 +38,7 @@ final class LocalMarksStorage {
   final Uri document;
   final String name;
   final boolean folder;
+  String details="";
   Entry(File file,Uri document,String name,boolean folder){
    this.file=file;this.document=document;this.name=name;this.folder=folder;
   }
@@ -91,7 +92,18 @@ final class LocalMarksStorage {
    if(items==null)throw new IOException("Не удалось открыть папку");
    for(File file:items){
     if(file.getName().startsWith(".")||!file.equals(file.getCanonicalFile()))continue;
-    rows.add(new Entry(file,null,file.getName(),file.isDirectory()));
+    Entry entry=new Entry(file,null,file.getName(),file.isDirectory());
+    if(entry.folder){
+     File[] descendants=file.listFiles();
+     if(descendants!=null){
+      int folders=0,files=0;
+      for(File child:descendants)if(!child.getName().startsWith(".")){
+       if(child.isDirectory())folders++;else files++;
+      }
+      entry.details=folders+" папк. · "+files+" файл.";
+     }
+    }
+    rows.add(entry);
    }
   }else{
    Uri children=DocumentsContract.buildChildDocumentsUriUsingTree(parent.document,DocumentsContract.getDocumentId(parent.document));
@@ -118,8 +130,29 @@ final class LocalMarksStorage {
   return transfer(new Entry(null,uri,name,false),parent,false);
  }
 
+ Entry exportedKmz(String name,KmlProject project)throws IOException{
+  String filename=checkedName(name.toLowerCase(Locale.ROOT).endsWith(".kmz")?name:name+".kmz");
+  Entry parent=restore(new File(root,EXPORTED).getPath());
+  File staged=File.createTempFile(".export-", ".kmz",parent.file);
+  try{
+   KmzArchive.write(project,project.xml(),new FileOutputStream(staged));
+   try(InputStream input=new FileInputStream(staged)){
+    KmlProject reopened=KmlProject.read(input,true);
+    if(!project.assets.keySet().equals(reopened.assets.keySet()))
+     throw new IOException("Состав вложений KMZ изменился при проверке");
+   }
+   try(RandomAccessFile synced=new RandomAccessFile(staged,"rw")){synced.getFD().sync();}
+   synchronized(LocalMarksStorage.class){
+    Entry target=create(parent,filename,mime(filename));
+    if(staged.renameTo(target.file))return target;
+    delete(target);
+    throw new IOException("Не удалось записать KMZ");
+   }
+  }finally{staged.delete();}
+ }
+
  Entry transfer(Entry source,Entry parent,boolean move)throws IOException{
-  if(source.folder)throw new IOException("Выберите файл меток");
+  if(source.folder)return transferFolder(source,parent,move);
   Entry target=create(parent,source.name,mime(source.name));
   try{
    byte[] expected;
@@ -140,6 +173,66 @@ final class LocalMarksStorage {
    try{delete(target);}catch(IOException|RuntimeException cleanup){failure.addSuppressed(cleanup);}
    throw failure;
   }
+ }
+
+ boolean canTransferFolder(Entry entry){
+  return entry.folder&&entry.file!=null&&entry.file.getParentFile()!=null
+    &&!(root.equals(entry.file.getParentFile())
+      &&(UNSORTED.equals(entry.name)||IMPORTED.equals(entry.name)||EXPORTED.equals(entry.name)));
+ }
+
+ private synchronized Entry transferFolder(Entry source,Entry parent,boolean move)throws IOException{
+  if(!canTransferFolder(source)||parent.file==null)
+   throw new IOException("Выберите пользовательскую папку внутри «Моих меток»");
+  File from=inside(source.file),directory=inside(parent.file);
+  if(!from.isDirectory()||!directory.isDirectory())throw new IOException("Папка отсутствует");
+  if(directory.equals(from)||directory.getPath().startsWith(from.getPath()+File.separator))
+   throw new IOException("Нельзя вставить папку внутрь неё самой");
+  File target=inside(new File(directory,source.name));
+  for(Entry item:children(parent))
+   if(item.name.equalsIgnoreCase(source.name))throw new IOException("Это имя уже используется");
+  if(move){
+   if(!from.renameTo(target))throw new IOException("Не удалось перенести папку");
+  }else{
+   File staged=File.createTempFile(".local-marks-folder-", ".tmp", directory);
+   if(!staged.delete()||!staged.mkdir())throw new IOException("Не удалось подготовить копию папки");
+   try{
+    copyFolder(from,staged,0);
+    if(target.exists()||!staged.renameTo(target))throw new IOException("Папка назначения изменилась");
+   }finally{removeStaged(staged);}
+  }
+  return new Entry(target,null,target.getName(),true);
+ }
+
+ private void copyFolder(File from,File target,int depth)throws IOException{
+  if(depth>32)throw new IOException("Слишком глубокое дерево папок");
+  File[] files=from.listFiles();
+  if(files==null)throw new IOException("Не удалось прочитать папку");
+  for(File file:files){
+   if(file.getName().startsWith("."))continue;
+   if(!file.equals(file.getCanonicalFile()))throw new IOException("В папке обнаружена ссылка");
+   File copy=inside(new File(target,file.getName()));
+   if(file.isDirectory()){
+    if(!copy.mkdir())throw new IOException("Не удалось создать подпапку");
+    copyFolder(file,copy,depth+1);
+   }else{
+    byte[] expected;
+    try(InputStream input=new FileInputStream(file);FileOutputStream output=new FileOutputStream(copy)){
+     expected=checksum(input,output,Long.MAX_VALUE);
+     output.getFD().sync();
+    }
+    try(InputStream input=new FileInputStream(copy)){
+     if(!MessageDigest.isEqual(expected,checksum(input,null,Long.MAX_VALUE)))
+      throw new IOException("Копия файла не прошла проверку");
+    }
+   }
+  }
+ }
+
+ private static void removeStaged(File file){
+  File[] children=file.listFiles();
+  if(children!=null)for(File item:children)removeStaged(item);
+  file.delete();
  }
 
  InputStream open(Entry entry)throws IOException{
@@ -245,9 +338,7 @@ final class LocalMarksStorage {
  }
 
  private Entry create(Entry parent,String name,String mime)throws IOException{
-  name=name==null?"":name.trim();
-  if(name.isEmpty()||name.length()>200||name.startsWith(".")||name.contains("/")||name.contains("\\")||name.matches(".*\\p{Cntrl}.*"))
-   throw new IOException("Недопустимое имя файла или папки");
+  name=checkedName(name);
   for(Entry item:children(parent))if(item.name.equalsIgnoreCase(name))throw new IOException("Это имя уже используется");
   boolean folder=Document.MIME_TYPE_DIR.equals(mime);
   if(parent.file!=null){
@@ -258,6 +349,13 @@ final class LocalMarksStorage {
   Uri uri=DocumentsContract.createDocument(resolver,parent.document,mime,name);
   if(uri==null)throw new IOException("Хранилище не разрешило создание файла или папки");
   return new Entry(null,uri,name,folder);
+ }
+
+ private static String checkedName(String name)throws IOException{
+  name=name==null?"":name.trim();
+  if(name.isEmpty()||name.length()>200||name.startsWith(".")||name.contains("/")||name.contains("\\")||name.matches(".*\\p{Cntrl}.*"))
+   throw new IOException("Недопустимое имя файла или папки");
+  return name;
  }
 
  private boolean delete(Entry entry)throws IOException{

@@ -19,7 +19,7 @@ import static org.rabochaya.projects.PgdArchive.y;
 
 /** Publishes a PGD raster through the same local tile layer as other device maps. */
 final class PgdMapImport {
- private static final int MAX_TILES=20_000,SIDE=256;
+ private static final int SIDE=256;
  private static final double MAX_LAT=85.0511287798066;
  private static final double EPSILON=1e-6;
 
@@ -85,15 +85,14 @@ final class PgdMapImport {
    offsetX=(int)ox;offsetY=(int)oy;
   }
 
-  Set<Long> destinationTiles(int budget)throws IOException{
+  Set<Long> destinationTiles(DeviceMapImport.Cancellation cancellation)throws IOException{
    Set<Long> destination=new LinkedHashSet<>();
    for(Box box:footprints){
     int left=(int)Math.floor(Math.max(0,box.left)*world),right=(int)Math.ceil(Math.min(1,box.right)*world);
     int top=(int)Math.floor(Math.max(0,box.top)*world),bottom=(int)Math.ceil(Math.min(1,box.bottom)*world);
-    require((long)Math.max(0,right-left)*Math.max(0,bottom-top)<=budget,"Слишком большая область после преобразования карты");
+    cancellation.check();
     for(int row=top;row<bottom;row++)for(int col=left;col<right;col++){
      destination.add(key(col,row));
-     require(destination.size()<=budget,"Превышен предел 20 000 тайлов после преобразования карты");
     }
    }
    return destination;
@@ -136,7 +135,7 @@ final class PgdMapImport {
   int[] tile=new int[SIDE*SIDE];
   double[] xy=new double[2];
   double[] longitude=new double[SIDE];
-  for(long index:plan.destinationTiles(MAX_TILES-writer.count)){
+  for(long index:plan.destinationTiles(cancellation)){
    int column=x(index),row=y(index);
    for(int px=0;px<SIDE;px++)longitude[px]=((column+(px+.5)/SIDE)/plan.world)*360-180;
    boolean populated=false;

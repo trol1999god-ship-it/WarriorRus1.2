@@ -46,7 +46,6 @@ final class DeviceMapImport {
                      boolean overlay,boolean alternateRows,Cancellation cancellation)throws IOException{
   MapComposition.Layer layer=MapComposition.Layer.imported(mapName.substring(0,Math.min(mapName.length(),100)));
   MapComposition displayed=MapCompositionSettings.displayed(context,previous);
-  if(displayed.layers.size()>=MapComposition.MAX_LAYERS)throw new IOException("Достигнут предел слоёв карты");
   if(!overlay)for(MapComposition.Layer existing:displayed.layers)
    if(existing.visible)displayed=displayed.visible(existing.id,false);
   MapComposition next=displayed.add(layer);
@@ -60,7 +59,7 @@ final class DeviceMapImport {
   File source=null,companion=null,output=null;
   try{
    source=File.createTempFile("device-map-",".tmp",context.getFilesDir());
-   copy(context,map,source,ozi?OziCalibration.MAX_BYTES:tiff?GeoTiffRaster.MAX_FILE:OfflineTiles.MAX_FILE,cancellation);
+   copy(context,map,source,ozi?OziCalibration.MAX_BYTES:Long.MAX_VALUE,cancellation);
    if(!rmaps&&isSQLiteFamily(mapName)){
     try(OfflineTiles verified=new OfflineTiles(source)){}
     catch(IOException unsupported){rmaps=true;}
@@ -74,7 +73,7 @@ final class DeviceMapImport {
     else if(pgd)PgdMapImport.write(source,output,cancellation);
     else{
      companion=File.createTempFile("device-image-",".tmp",context.getFilesDir());
-     copy(context,image,companion,OziRaster.MAX_IMAGE,cancellation);
+     copy(context,image,companion,Long.MAX_VALUE,cancellation);
      OziImport.write(source,companion,imageName,output,(done,total)->cancellation.check(),encoding);
     }
    }else output=source;
@@ -128,6 +127,10 @@ final class DeviceMapImport {
     size+=n;
    }
    out.getFD().sync();
+  }catch(IOException failure){
+   if(failure.getMessage()!=null&&failure.getMessage().contains("ENOSPC"))
+    throw new IOException("Недостаточно места для импорта карты",failure);
+   throw failure;
   }
  }
 }

@@ -29,7 +29,8 @@ public final class CoordinateSettings {
         return valid(context,prefs(context).getInt("secondary",Coordinates.UTM),Coordinates.UTM);
     }
     private static int valid(Context context,int value,int fallback) {
-        return value>=Coordinates.DD&&value<=Coordinates.MGRS||entry(context,value)!=null?value:fallback;
+        return value>=Coordinates.DD&&value<=Coordinates.MGRS||entry(context,value)!=null
+            ||catalog(context).family(value)!=null?value:fallback;
     }
 
     static CoordinateCatalog catalog(Context context) {
@@ -49,6 +50,10 @@ public final class CoordinateSettings {
     }
 
     static String name(Context context,int format) {
+        if(format>Coordinates.MGRS){
+            CoordinateCatalog.Family family=catalog(context).family(format);
+            if(family!=null)return family.name;
+        }
         CoordinateCatalog.Entry entry=entry(context,format);
         return entry==null?Coordinates.name(format):entry.title();
     }
@@ -62,14 +67,40 @@ public final class CoordinateSettings {
         return entry==null?Coordinates.parse(text,format):entry.parse(text);
     }
 
+    static Coordinates.Position parse(Context context,String text,int format,double lat,double lon) {
+        if(format<=Coordinates.MGRS)return parse(context,text,format);
+        CoordinateCatalog.Family family=catalog(context).family(format);
+        if(family==null)return parse(context,text,format);
+        CoordinateCatalog.Entry current=family.at(lat,lon);
+        if(current!=null)try{return current.parse(text);}catch(IllegalArgumentException outside){/* Try an explicit other zone. */}
+        Coordinates.Position found=null;
+        double closest=Double.POSITIVE_INFINITY;
+        for(CoordinateCatalog.Entry entry:family.variants){
+            try{
+                Coordinates.Position position=entry.parse(text);
+                double distance=Math.hypot(position.lat-lat,Math.IEEEremainder(position.lon-lon,360)
+                    *Math.cos(Math.toRadians(lat)));
+                if(distance<closest){found=position;closest=distance;}
+            }catch(IllegalArgumentException outside){/* The data belongs to another member of this family. */}
+        }
+        if(found==null)throw new IllegalArgumentException("Координаты вне области выбранной системы");
+        return found;
+    }
+
     static String display(Context context,double lat,double lon,int format) {
-        CoordinateCatalog.Entry entry=entry(context,format);
-        try{return entry==null?Coordinates.format(lat,lon,format):entry.format(lat,lon);}
+        try{
+            if(format<=Coordinates.MGRS)return Coordinates.format(lat,lon,format);
+            CoordinateCatalog.Entry entry=catalog(context).resolve(format,lat,lon);
+            return entry==null?"вне диапазона выбранной системы":entry.format(lat,lon);
+        }
         catch(IllegalArgumentException unavailable){return "вне диапазона выбранной системы";}
     }
 
-    private static String panelName(int format) {
-        if(format>Coordinates.MGRS)return "EPSG:"+format;
+    private static String panelName(Context context,int format) {
+        if(format>Coordinates.MGRS){
+            CoordinateCatalog.Family family=catalog(context).family(format);
+            return family==null?"EPSG:"+format:family.name;
+        }
         if(format==Coordinates.UTM)return "UTM";
         if(format==Coordinates.MGRS)return "MGRS";
         return "WGS 84";
@@ -77,8 +108,8 @@ public final class CoordinateSettings {
 
     public static String panel(Context context,double lat,double lon,double zoom) {
         int first=primary(context),second=secondary(context);
-        String result=panelName(first)+": "+display(context,lat,lon,first)+String.format(Locale.US," · z%.1f",zoom);
-        if(prefs(context).getBoolean("show_secondary",true))result+="\n"+panelName(second)+": "+display(context,lat,lon,second);
+        String result=panelName(context,first)+": "+display(context,lat,lon,first)+String.format(Locale.US," · z%.1f",zoom);
+        if(prefs(context).getBoolean("show_secondary",true))result+="\n"+panelName(context,second)+": "+display(context,lat,lon,second);
         return result;
     }
 }

@@ -20,7 +20,7 @@ final class PgdArchive implements AutoCloseable {
  static final int MAGIC=0x5047443a;
  private static final int NODE=0x15555, LIST=0x25555, TABLE=0x45555;
  private static final int DATA=0x105555, CONTINUATION=0x205555;
- private static final int MAX_SLOTS=2_000_000, MAX_TILES=20_000, MAX_DEPTH=6;
+ private static final int MAX_DEPTH=6;
  private static final int MAX_DESCRIPTOR=128*1024, MAX_IMAGE=1_048_576;
 
  interface Check {void run()throws IOException;}
@@ -45,7 +45,6 @@ final class PgdArchive implements AutoCloseable {
  private final long length;
  private final long root;
  private final Set<Long> indexes=new HashSet<>();
- private int slots,tileCount;
 
  PgdArchive(File input)throws IOException{
   file=new RandomAccessFile(input,"r");
@@ -120,7 +119,6 @@ final class PgdArchive implements AutoCloseable {
    int row=low+digit*factor,y=(quadrant&1)==0?row:-row;
    require((column!=0||(quadrant&2)==0)&&(row!=0||(quadrant&1)==0),"Неверный сектор тайла на границе");
    if(recordSize(entry.getValue())<=2)continue;
-   require(++tileCount<=MAX_TILES,"Импорт ограничен 20 000 тайлов PGD");
    require(level.tiles.put(key(x,y),entry.getValue())==null,"Повторяющийся тайл");
   }
   for(Map.Entry<Integer,Long> entry:node.children.entrySet()){
@@ -151,15 +149,18 @@ final class PgdArchive implements AutoCloseable {
   file.readLong();
   int type=file.readInt();
   if(type==TABLE){
-   int children=count(file.readInt(),MAX_SLOTS-slots),data=count(file.readInt(),MAX_SLOTS-slots-children);
+   int children=file.readInt(),data=file.readInt();
+   require(children>=0&&data>=0&&(long)children+data<=remainingSlots(),"Индекс выходит за границы файла");
    entries(node,children+data,children,data,true);
    return node;
   }
   require(type==LIST,"Неизвестный тип индекса");
   while(true){
-   int capacity=count(file.readInt(),MAX_SLOTS-slots);
+   int capacity=file.readInt();
+   require(capacity>=0,"Некорректная ёмкость индекса");
    int children=count(file.readInt(),capacity),data=count(file.readInt(),capacity-children);
    long next=file.readLong();
+   require(capacity<=remainingSlots(),"Индекс выходит за границы файла");
    entries(node,capacity,children,data,false);
    if(next==0)return node;
    check.run();
@@ -168,10 +169,11 @@ final class PgdArchive implements AutoCloseable {
   }
  }
 
+ private long remainingSlots()throws IOException{return (length-file.getFilePointer())/12;}
+
  private void entries(Node node,int capacity,int children,int data,boolean table)throws IOException{
   long start=file.getFilePointer();
   seek(start,12L*capacity);
-  slots+=capacity;
   for(int index=0;index<children;index++)entry(node.children,table,index);
   for(int index=0;index<data;index++){
    seek(start+12L*(capacity-1-index),12);

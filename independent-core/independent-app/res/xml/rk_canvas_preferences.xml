@@ -17,6 +17,10 @@
             android:summary="Выбрать плотность и стиль отображения координатных сеток на карте."
             android:persistent="false" />
         <Preference
+            android:key="Canvas_Hud"
+            android:title="Информеры"
+            android:persistent="false" />
+        <Preference
             android:key="Canvas_LPAction"
             android:title="Долгое нажатие на карту"
             android:summary="Назначить действие на долгое нажатие."

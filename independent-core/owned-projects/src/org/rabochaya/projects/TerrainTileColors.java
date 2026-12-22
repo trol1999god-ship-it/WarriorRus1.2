@@ -14,14 +14,10 @@ final class TerrainTileColors {
    int[] pixels=new int[width*height];
    raw.getPixels(pixels,0,width,0,0,width,height);
    double[] elevation=new double[pixels.length];
-   double low=Double.POSITIVE_INFINITY,high=Double.NEGATIVE_INFINITY;
    for(int i=0;i<pixels.length;i++){
-    double metres=TerrainHeights.decode(pixels[i]);
-    elevation[i]=metres;
-    if(!Double.isNaN(metres)){low=Math.min(low,metres);high=Math.max(high,metres);}
+    elevation[i]=TerrainHeights.decode(pixels[i]);
    }
-   if(low==Double.POSITIVE_INFINITY)return null;
-   if(high-low<12){double middle=(high+low)/2;low=middle-6;high=middle+6;}
+   boolean populated=false;
    double latitude=MapMath.lat((row+.5)/(1<<zoom));
    double pixelMetres=40075016.7*Math.cos(Math.toRadians(latitude))/((1<<zoom)*(double)width);
    Arrays.fill(pixels,0);
@@ -29,8 +25,9 @@ final class TerrainTileColors {
     int i=y*width+x;
     double metres=elevation[i];
     if(Double.isNaN(metres))continue;
+    populated=true;
     if(style==HgtHillshade.Style.DETAIL){
-     pixels[i]=0xff000000|HgtHillshade.detailColor(metres,low,high);
+     pixels[i]=0xff000000|HgtHillshade.onlineDetailColor(metres);
     }else if(style==HgtHillshade.Style.HEIGHTS||style==HgtHillshade.Style.COVERAGE){
      pixels[i]=(style==HgtHillshade.Style.COVERAGE?0x98000000:0xff000000)|HgtHillshade.altitudeColor(metres);
     }else{
@@ -52,7 +49,7 @@ final class TerrainTileColors {
      }
     }
    }
-   return Bitmap.createBitmap(pixels,width,height,Bitmap.Config.ARGB_8888);
+   return populated?Bitmap.createBitmap(pixels,width,height,Bitmap.Config.ARGB_8888):null;
   }finally{raw.recycle();}
  }
 

@@ -22,6 +22,7 @@ public final class HgtHillshade implements Closeable {
  private static final double[] ALTITUDE={-500,0,180,550,1400,3000,6000,9000};
  private static final int[] HEIGHT_COLORS={0x75b9ad,0x68b284,0x9aca83,0xf2da83,0xcca47f,0xb29794,0xddd5ce,0xffffff};
  private static final int[] DETAIL_COLORS={0x2d50ab,0x468fdd,0x52baae,0x72bc6f,0xbdd765,0xffd77b,0xdf7047};
+ private static final double[] DETAIL_ALTITUDE={-500,0,20,80,200,600,3000};
  private static final double STEEP=Math.tan(Math.toRadians(30));
  private final Style style;
  private final double[] detailedRange;
@@ -74,6 +75,14 @@ public final class HgtHillshade implements Closeable {
   double position=(range>0?MapMath.clamp((metres-low)/range,0,1):.5)*(DETAIL_COLORS.length-1);
   int left=Math.min(DETAIL_COLORS.length-2,(int)position);
   return blend(DETAIL_COLORS[left],DETAIL_COLORS[left+1],position-left);
+ }
+ static int onlineDetailColor(double metres){
+  if(metres<=DETAIL_ALTITUDE[0])return DETAIL_COLORS[0];
+  for(int i=1;i<DETAIL_ALTITUDE.length;i++)if(metres<=DETAIL_ALTITUDE[i]){
+   double ratio=(metres-DETAIL_ALTITUDE[i-1])/(DETAIL_ALTITUDE[i]-DETAIL_ALTITUDE[i-1]);
+   return blend(DETAIL_COLORS[i-1],DETAIL_COLORS[i],ratio);
+  }
+  return DETAIL_COLORS[DETAIL_COLORS.length-1];
  }
  private int pixel(short nw,short ne,short sw,short se,double dx,double dy){
   if(nw==Short.MIN_VALUE||ne==Short.MIN_VALUE||sw==Short.MIN_VALUE||se==Short.MIN_VALUE)return 0;

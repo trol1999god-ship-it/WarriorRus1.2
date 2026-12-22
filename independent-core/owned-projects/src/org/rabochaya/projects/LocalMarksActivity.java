@@ -50,6 +50,9 @@ public final class LocalMarksActivity extends Activity {
   try{
    storage=new LocalMarksStorage(this);
    path.add(storage.root());
+   if(!maps&&state==null&&getIntent().getBooleanExtra("exports",false))
+    for(LocalMarksStorage.Entry row:storage.children(storage.root()))
+     if(row.folder&&LocalMarksStorage.EXPORTED.equals(row.name)){path.add(row);break;}
    if(state!=null){
     ArrayList<String> saved=state.getStringArrayList("folders");
     if(saved!=null&&!saved.isEmpty())try{
@@ -119,7 +122,7 @@ public final class LocalMarksActivity extends Activity {
   list.setOnItemLongClickListener((parent,view,index,id)->{
    if(busy||index>=items.size())return false;
    LocalMarksStorage.Entry entry=items.get(index);
-   if(!maps&&!entry.folder&&LocalMarksStorage.supported(entry.name))fileMenu(entry);
+   if(!maps&&(entry.folder?storage.canTransferFolder(entry):LocalMarksStorage.supported(entry.name)))fileMenu(entry);
    return true;
   });
   root.addView(list,new LinearLayout.LayoutParams(-1,0,1));
@@ -189,7 +192,8 @@ public final class LocalMarksActivity extends Activity {
   }else if(request==PICK_MAP)chooseMap(uri);
   else if(request==IMPORT){
    LocalMarksStorage.Entry parent=current();
-   run(()->storage.importDocument(parent,uri),file->refresh());
+   run(()->storage.importDocument(parent.address().equals(storage.root().address())
+     ?storage.restore(new java.io.File(storage.root().file,LocalMarksStorage.IMPORTED).getPath()):parent,uri),file->refresh());
   }
  }
 
@@ -231,7 +235,9 @@ public final class LocalMarksActivity extends Activity {
 
  private void fileMenu(LocalMarksStorage.Entry file){
   CenterActionDialog menu=new CenterActionDialog(this,file.name);
-  menu.command("Открыть",null,"center_open_with",()->openFile(file));
+  menu.command("Открыть",null,"center_open_with",()->{
+   if(file.folder){path.add(file);refresh();}else openFile(file);
+  });
   menu.command("Копировать",null,"center_copy",()->select(file,false));
   menu.command("Вырезать",null,"center_copy",()->select(file,true));
   menu.show();
@@ -336,11 +342,19 @@ public final class LocalMarksActivity extends Activity {
   @Override public long getItemId(int position){return position;}
   @Override public View getView(int position,View converted,ViewGroup parent){
    LocalMarksStorage.Entry entry=items.get(position);
-   TextView row=text(entry.name,17);
-   row.setGravity(Gravity.CENTER_VERTICAL);row.setMinHeight(dp(52));row.setPadding(dp(18),0,dp(12),0);
+   LinearLayout row=new LinearLayout(LocalMarksActivity.this);
+   row.setGravity(Gravity.CENTER_VERTICAL);row.setMinimumHeight(dp(52));row.setPadding(dp(18),0,dp(12),0);
    android.graphics.drawable.Drawable icon=MapHud.controlIcon(LocalMarksActivity.this,entry.folder?"files":"center_copy");
-   icon.setBounds(0,0,dp(23),dp(23));
-   row.setCompoundDrawables(icon,null,null,null);row.setCompoundDrawablePadding(dp(16));
+   android.widget.ImageView picture=new android.widget.ImageView(LocalMarksActivity.this);
+   picture.setImageDrawable(icon);
+   picture.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+   LinearLayout.LayoutParams pictureSize=new LinearLayout.LayoutParams(dp(23),dp(23));
+   pictureSize.rightMargin=dp(16);
+   row.addView(picture,pictureSize);
+   LinearLayout labels=column();
+   labels.addView(text(entry.name,17));
+   if(!entry.details.isEmpty())labels.addView(text(entry.details,12));
+   row.addView(labels,new LinearLayout.LayoutParams(0,-2,1));
    return row;
   }
  }

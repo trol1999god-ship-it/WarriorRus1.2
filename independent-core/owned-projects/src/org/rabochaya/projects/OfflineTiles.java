@@ -6,7 +6,7 @@ public final class OfflineTiles implements Closeable {
  public OfflineTiles(File file)throws IOException{
   SQLiteDatabase opened=null;
   try {
-   if(file.length()<100||file.length()>MAX_FILE)throw new IOException("Недопустимый размер MBTiles (предел 2 ГиБ)");
+   if(file.length()<100)throw new IOException("Неполный файл MBTiles");
    byte[] signature=new byte[16];try(InputStream in=new FileInputStream(file)){if(in.read(signature)!=16||!Arrays.equals(signature,"SQLite format 3\0".getBytes("US-ASCII")))throw new IOException("Файл не является SQLite MBTiles");}
    opened=SQLiteDatabase.openDatabase(file.getAbsolutePath(),null,SQLiteDatabase.OPEN_READONLY|SQLiteDatabase.NO_LOCALIZED_COLLATORS);
    if(physical(opened,"tiles")){table="tiles";columns(opened,"tiles","zoom_level","tile_column","tile_row","tile_data");tileIndex(opened,"tiles");}

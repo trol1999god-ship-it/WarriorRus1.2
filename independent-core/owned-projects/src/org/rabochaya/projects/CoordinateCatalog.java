@@ -11,14 +11,73 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /** Read-only snapshot of horizontal CRS and explicit, offline transformation operations. */
 final class CoordinateCatalog {
     static final CoordinateCatalog EMPTY=new CoordinateCatalog(Collections.emptyMap());
+    private static final int AUTO=10_000_000;
+    private static final Pattern ZONAL_SUFFIX=Pattern.compile(
+        "^(.*?)(?:,?\\s+(?:zone|зона|меридиан|central meridian|CM|fuseau)\\s+)(?:[0-9]+(?:[.,][0-9]+)?[NSEW]?|[IVX]+)(.*)$",
+        Pattern.CASE_INSENSITIVE|Pattern.UNICODE_CASE);
     private final Map<Integer,Entry> entries;
+    private final Map<Integer,Family> families=new LinkedHashMap<>();
+    private final Map<Integer,Family> autoByMember=new LinkedHashMap<>();
 
     private CoordinateCatalog(Map<Integer,Entry> entries) {
         this.entries=Collections.unmodifiableMap(entries);
+        Map<String,List<Entry>> groups=new LinkedHashMap<>();
+        for(Entry entry:entries.values()) {
+            Matcher variant=ZONAL_SUFFIX.matcher(entry.name);
+            if(entry.geographic||!variant.matches())continue;
+            String name=variant.group(1).trim();
+            String variantName=entry.name.substring(variant.end(1),variant.start(2));
+            boolean meridian=variantName.matches("(?iu).*(меридиан|meridian|\\bCM\\b).*");
+            if(name.equals("СК-42 / Гаусс — Крюгер")&&meridian)continue;
+            String family=(name+(meridian?" · без номера зоны":"")+" "+variant.group(2).trim()).trim();
+            List<Entry> group=groups.get(family);
+            if(group==null){group=new ArrayList<>();groups.put(family,group);}
+            group.add(entry);
+        }
+        for(Map.Entry<String,List<Entry>> group:groups.entrySet()){
+            if(group.getValue().size()<2)continue;
+            Family family=new Family(group.getKey(),group.getValue());
+            families.put(family.code,family);
+            for(Entry entry:family.variants)autoByMember.put(entry.code,family);
+        }
+        Family sk42=autoByMember.get(28407);
+        if(sk42!=null)for(Entry entry:entries.values())
+            if(entry.name.startsWith("СК-42 / Гаусс — Крюгер, меридиан "))autoByMember.put(entry.code,sk42);
+    }
+
+    static final class Family {
+        final int code;
+        final String name;
+        final List<Entry> variants;
+
+        Family(String name,List<Entry> variants) {
+            this.name=name;
+            this.variants=Collections.unmodifiableList(new ArrayList<>(variants));
+            int first=Integer.MAX_VALUE;
+            for(Entry entry:variants)first=Math.min(first,entry.code);
+            code=AUTO+first;
+        }
+
+        Entry at(double lat,double lon) {
+            Entry best=null;
+            double distance=Double.POSITIVE_INFINITY;
+            for(Entry entry:variants){
+                if(!entry.contains(lat,lon))continue;
+                double score=entry.meridianDistance(lon);
+                if(score<distance||score==distance&&best!=null&&entry.accuracy>=0
+                    &&(best.accuracy<0||entry.accuracy<best.accuracy)){
+                    best=entry;
+                    distance=score;
+                }
+            }
+            return best;
+        }
     }
 
     static CoordinateCatalog read(InputStream input)throws IOException {
@@ -36,6 +95,12 @@ final class CoordinateCatalog {
     }
 
     Entry get(int code) {return entries.get(code);}
+    Family family(int code){return families.get(code);}
+    Family familyForEntry(int code){return autoByMember.get(code);}
+    Entry resolve(int code,double lat,double lon){
+        Family family=family(code);
+        return family==null?get(code):family.at(lat,lon);
+    }
 
     List<Entry> search(String query) {
         String needle=searchForm(query).trim();
@@ -65,6 +130,7 @@ final class CoordinateCatalog {
         final boolean geographic, swap;
         private final String searchText,searchJoined;
         private final double[] bounds;
+        private final double meridian;
         private final CrsTransform transform;
 
         Entry(String[] row) {
@@ -73,7 +139,9 @@ final class CoordinateCatalog {
             first=row[3]; second=row[4]; unit=row[5]; unitScale=Double.parseDouble(row[6]);
             accuracy=Double.parseDouble(row[7]); operation=row[8]; bounds=numbers(row[9]);
             geographic="geog".equals(row[10]);
-            transform=new CrsTransform(row[10],numbers(row[11]),numbers(row[12]));
+            double[] projection=numbers(row[11]);
+            transform=new CrsTransform(row[10],projection,numbers(row[12]));
+            meridian="tmerc".equals(row[10])&&projection.length>3?projection[3]:Double.NaN;
             searchText=searchForm(title()+" "+operation)
                 .replace("ск 42","ск 42 пулково pulkovo 1942")
                 .replace("гаусс крюгер","гаусс крюгер gauss kruger");
@@ -101,6 +169,12 @@ final class CoordinateCatalog {
             if(lat<bounds[1]-tolerance||lat>bounds[3]+tolerance)return false;
             double west=bounds[0]-tolerance,east=bounds[2]+tolerance;
             return west<=east?lon>=west&&lon<=east:lon>=west||lon<=east;
+        }
+
+        double meridianDistance(double lon){
+            double span=(bounds[2]-bounds[0]+360)%360;
+            double center=Double.isNaN(meridian)?bounds[0]+span/2:meridian;
+            return Math.abs(Math.IEEEremainder(lon-center,360));
         }
 
         double[] xy(double lat,double lon) {

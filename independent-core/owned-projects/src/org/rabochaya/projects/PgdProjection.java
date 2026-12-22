@@ -74,11 +74,12 @@ abstract class PgdProjection {
   string(data);string(data); // Ellipsoid identifier and name.
   Map<String,Object> parameters=PgdArchive.fields(data);
   double metres=number(data),radians=number(data);
-  boolean ellipsoid="EPSG:3395".equalsIgnoreCase(crs);
-  boolean web="EPSG:3857".equalsIgnoreCase(crs)||"EPSG:102100".equalsIgnoreCase(crs)||"EPSG:900913".equalsIgnoreCase(crs);
-  require(web||ellipsoid,"Неподдерживаемая система координат карты: "+crs);
   boolean sphericalMethod=method.equals("EPSG:1024")||method.equals("EPSG:1026")||method.equals("MERCATOR_SPHERICAL");
   boolean mercatorMethod=method.equals("MERCATOR")||method.equals("EPSG:9804");
+  boolean ellipsoid="EPSG:3395".equalsIgnoreCase(crs);
+  boolean web="EPSG:3857".equalsIgnoreCase(crs)||"EPSG:102100".equalsIgnoreCase(crs)||"EPSG:900913".equalsIgnoreCase(crs)
+    ||"EPSG:1024".equalsIgnoreCase(crs)&&sphericalMethod;
+  require(web||ellipsoid,"Неподдерживаемая система координат карты: "+crs);
   require(Math.abs(major-6378137)<.01&&metres==1&&radians>0&&
     (ellipsoid?mercatorMethod&&Math.abs(minor-6356752.314245)<.05:
       sphericalMethod||(mercatorMethod&&Math.abs(minor-major)<.01)),"Неподдерживаемые параметры проекции карты");

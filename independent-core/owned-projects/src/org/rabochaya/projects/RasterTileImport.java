@@ -19,8 +19,7 @@ import java.util.zip.ZipFile;
 
 /** Converts addressable, aligned Web Mercator raster tiles into the project's MBTiles format. */
 final class RasterTileImport {
- private static final int MAX_TILES=20_000, MAX_TILE=1_048_576;
- private static final long MAX_BYTES=512L*1024*1024;
+ private static final int MAX_TILE=1_048_576;
  private static final double HALF_WORLD=Math.PI*6378137.0;
  private static final Pattern PATH=Pattern.compile("(?:[^/]+/)*([0-9]{1,2})/([0-9]{1,8})/([0-9]{1,8})\\.(png|jpe?g|webp)",Pattern.CASE_INSENSITIVE);
 
@@ -28,7 +27,6 @@ final class RasterTileImport {
 
  static void zip(File input,File output,boolean tms,DeviceMapImport.Cancellation cancellation)throws IOException{
   try(ZipFile archive=new ZipFile(input);Writer target=new Writer(output)){
-   if(archive.size()>40_000)throw new IOException("Слишком много записей в ZIP");
    Enumeration<? extends ZipEntry> files=archive.entries();
    while(files.hasMoreElements()){
     cancellation.check();
@@ -71,7 +69,7 @@ final class RasterTileImport {
    }
    Map<Long,Matrix> matrices=matrices(db,name,left,top);
    String tiles="SELECT zoom_level,tile_column,tile_row,CASE WHEN length(tile_data) BETWEEN 1 AND "+MAX_TILE+
-     " THEN tile_data END FROM "+quoted(name)+" LIMIT "+(MAX_TILES+1);
+     " THEN tile_data END FROM "+quoted(name);
    try(Writer target=new Writer(output);Cursor pixel=db.rawQuery(tiles,null)){
     while(pixel.moveToNext()){
      cancellation.check();
@@ -93,7 +91,7 @@ final class RasterTileImport {
    requirePhysical(db,"tiles");
    // Classic RMaps/Big Planet uses inverted zoom and top-origin rows, selected explicitly.
    String tiles="SELECT x,y,z,s,CASE WHEN length(image) BETWEEN 1 AND "+MAX_TILE+
-     " THEN image END FROM tiles LIMIT "+(MAX_TILES+1);
+     " THEN image END FROM tiles";
    try(Writer target=new Writer(output);Cursor pixel=db.rawQuery(tiles,null)){
     Long source=null;
     while(pixel.moveToNext()){
@@ -174,8 +172,7 @@ final class RasterTileImport {
  static final class Writer implements AutoCloseable{
   final SQLiteDatabase db;
   final SQLiteStatement insert;
-  int count;
-  long size;
+  boolean populated;
 
   Writer(File file){
    db=SQLiteDatabase.openOrCreateDatabase(file,null);
@@ -191,8 +188,8 @@ final class RasterTileImport {
 
   void tile(int z,int x,int y,byte[] pixels)throws IOException{
    position(z,x,y);
-   if(++count>MAX_TILES||pixels==null||pixels.length==0||pixels.length>MAX_TILE||pixels.length>MAX_BYTES-size)
-    throw new IOException("Превышен предел размера или количества тайлов");
+   if(pixels==null||pixels.length==0||pixels.length>MAX_TILE)
+    throw new IOException("Недопустимый размер отдельного тайла");
    BitmapFactory.Options probe=new BitmapFactory.Options();
    probe.inJustDecodeBounds=true;
    BitmapFactory.decodeByteArray(pixels,0,pixels.length,probe);
@@ -204,12 +201,12 @@ final class RasterTileImport {
    insert.bindLong(3,y);
    insert.bindBlob(4,pixels);
    insert.executeInsert();
-   size+=pixels.length;
+   populated=true;
   }
 
   void commit(DeviceMapImport.Cancellation cancellation)throws IOException{
    cancellation.check();
-   if(count==0)throw new IOException("В файле нет тайлов z/x/y");
+   if(!populated)throw new IOException("В файле нет тайлов z/x/y");
    db.setTransactionSuccessful();
   }
 

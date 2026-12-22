@@ -23,13 +23,21 @@ final class CoordinatePicker extends Spinner {
 
     private final Activity owner;
     private final String[] formats;
+    private final boolean nameSearch;
+    private final boolean chooseByRegion;
     private int choice;
     private Change changed;
 
     CoordinatePicker(Activity owner,int format,String description,String[] formats) {
+        this(owner,format,description,formats,false,false);
+    }
+
+    CoordinatePicker(Activity owner,int format,String description,String[] formats,boolean nameSearch,boolean chooseByRegion) {
         super(owner);
         this.owner=owner;
         this.formats=formats;
+        this.nameSearch=nameSearch;
+        this.chooseByRegion=chooseByRegion;
         choice=format;
         setContentDescription(description);
         rebuild();
@@ -37,11 +45,13 @@ final class CoordinatePicker extends Spinner {
             @Override public void onNothingSelected(AdapterView<?> parent) {}
             @Override public void onItemSelected(AdapterView<?> parent,View view,int position,long id) {
                 if(position==getAdapter().getCount()-1) {
-                    setSelection(choice<formats.length?choice:formats.length);
-                    open(owner,CoordinatePicker.this::update);
-                }else if(position<formats.length&&choice!=position) {
-                    choice=position;
-                    if(getAdapter().getCount()>formats.length+1)rebuild();
+                    setSelection(index());
+                    if(chooseByRegion)WorkspaceUi.showDialog(owner,new CoordinateRegions(owner)
+                        .dialog(description,false,CoordinatePicker.this::update));
+                    else open(owner,CoordinatePicker.this::update);
+                }else if(position<standardCount()&&choice!=position-offset()) {
+                    choice=position-offset();
+                    if(getAdapter().getCount()>standardCount()+1)rebuild();
                     if(changed!=null)changed.choose(choice);
                 }
             }
@@ -58,14 +68,20 @@ final class CoordinatePicker extends Spinner {
     }
 
     private void rebuild() {
-        ArrayList<String> items=new ArrayList<>(Arrays.asList(formats));
+        ArrayList<String> items=new ArrayList<>();
+        if(nameSearch)items.add("Поиск по имени");
+        items.addAll(Arrays.asList(formats));
         if(choice>=formats.length)items.add(CoordinateSettings.name(owner,choice));
         items.add(MORE);
         ArrayAdapter<String> adapter=new ArrayAdapter<>(owner,android.R.layout.simple_spinner_item,items);
         adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
         setAdapter(adapter);
-        setSelection(choice<formats.length?choice:formats.length);
+        setSelection(index());
     }
+
+    private int offset(){return nameSearch?1:0;}
+    private int standardCount(){return formats.length+offset();}
+    private int index(){return choice<formats.length?choice+offset():standardCount();}
 
     static void open(Activity owner,Change selected) {
         CoordinateCatalog catalog=CoordinateSettings.catalog(owner);

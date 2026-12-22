@@ -21,7 +21,7 @@ final class Ozf2Raster implements Closeable {
   boolean success = false;
   try {
    length = file.length();
-   if (length < 1100 || length > OziRaster.MAX_IMAGE || u16() != 0x7778) throw invalid("заголовок");
+   if (length < 1100 || u16() != 0x7778) throw invalid("заголовок");
    file.seek(6);
    if (i32() != 0x00010040 || i32() != 0x436) throw invalid("сигнатура растрового заголовка");
    if (i32() != 40) throw invalid("размер растрового заголовка");

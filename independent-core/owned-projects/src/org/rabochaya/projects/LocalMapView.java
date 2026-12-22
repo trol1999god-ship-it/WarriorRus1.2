@@ -2,9 +2,10 @@ package org.rabochaya.projects;
 import android.content.*;import android.graphics.*;import android.os.Handler;import android.os.Looper;import android.util.LruCache;import android.view.*;import java.io.*;import java.util.*;import java.util.concurrent.*;
 /** Independent raster map + KML geometry, sharing one Web Mercator viewport. */
 public final class LocalMapView extends View {
- public interface Listener {void center(double lat,double lon,double zoom);void picked(KmlProject.Feature feature);default void pickedOnMap(KmlProject.Feature feature){picked(feature);}void error(String message);default void tileError(String message){error(message);}default void tileCoverage(int ready,int stored,int loading,int missing){}void settled(double x,double y,double zoom);void draftChanged(int count);void longPressed(double lat,double lon);default void centerTapped(){} }
+ public interface Listener {void center(double lat,double lon,double zoom);void picked(KmlProject.Feature feature);default void pickedOnMap(KmlProject.Feature feature){picked(feature);}void error(String message);default void tileError(String message){error(message);}default void tileCoverage(int ready,int stored,int loading,int missing){}default void terrainTileAvailable(int z,int x,int y){}void settled(double x,double y,double zoom);void draftChanged(int count);void longPressed(double lat,double lon);default void centerTapped(){} }
  static final float CENTER_MARKER_RADIUS_DP=4f;
  static final float CENTER_TOUCH_RADIUS_DP=24f;
+ private boolean autoTerrain;
  private double[] localTarget;
  private boolean localTargetLine;
  private int localTargetColor;
@@ -158,17 +159,15 @@ public final class LocalMapView extends View {
   setContentDescription("Карта и объекты KML. Перемещение одним пальцем, масштаб двумя.");
   contextGesture=new GestureDetector(context,new GestureDetector.SimpleOnGestureListener(){public boolean onDown(MotionEvent e){return true;}public void onLongPress(MotionEvent e){if(!disposed&&!paused&&!moved&&draft==null&&e.getPointerCount()==1){longConsumed=true;cancelPendingTap();listener.longPressed(MapMath.lat(cy+(e.getY()-getHeight()/2.0)/world()),MapMath.lon(cx+(e.getX()-getWidth()/2.0)/world()));}}});
   scale=new ScaleGestureDetector(context,new ScaleGestureDetector.SimpleOnScaleGestureListener(){
-   private float focusX,focusY;
    private boolean scaled;
    public boolean onScaleBegin(ScaleGestureDetector detector){scaled=false;return pinchZoomEnabled;}
    public boolean onScale(ScaleGestureDetector detector){
-    focusX=detector.getFocusX();focusY=detector.getFocusY();
-    zoomAt(Math.log(detector.getScaleFactor())/Math.log(2),focusX,focusY);
+    zoomAtCenter(Math.log(detector.getScaleFactor())/Math.log(2));
     scaled=moved=true;
     return true;
    }
    public void onScaleEnd(ScaleGestureDetector detector){
-    if(scaled)snapZoomAt(focusX,focusY);
+    if(scaled)snapZoomAtCenter();
     settle();
    }
   });
@@ -189,14 +188,29 @@ public final class LocalMapView extends View {
  }
  private double world(){return 256*Math.pow(2,zoom)*displayResolutionScale;}
  double displayZoom(){return zoom+Math.log(displayResolutionScale)/Math.log(2);}
+ int terrainZoom(){return HgtHillshade.TERRARIUM.zoomFor(requestedTileZoom(zoom,tileDetail));}
+ void autoTerrain(boolean enabled){autoTerrain=enabled;}
  public void restore(double x,double y,double z){if(Double.isNaN(x)||Double.isInfinite(x)||Double.isNaN(y)||Double.isInfinite(y)||Double.isNaN(z)||Double.isInfinite(z))return;cx=MapMath.wrap(x);cy=MapMath.clamp(y,0,1);zoom=MapMath.clamp(z,0,23);restored=true;fitted=true;changed();settle();}
  public double[] viewport(){return new double[]{cx,cy,zoom};}
+ void snapshotSelection(boolean selecting){
+  snapshotSelection=selecting;
+  invalidate();
+ }
+ double[] snapshotBounds(RectF fraction){
+  double dx=getWidth()/world(),dy=getHeight()/world();
+  double west=cx+(fraction.left-.5)*dx,east=cx+(fraction.right-.5)*dx;
+  double north=MapMath.clamp(cy+(fraction.top-.5)*dy,0,1);
+  double south=MapMath.clamp(cy+(fraction.bottom-.5)*dy,0,1);
+  return new double[]{east-west>=1?-180:MapMath.lon(west),MapMath.lat(south),
+   east-west>=1?180:MapMath.lon(east),MapMath.lat(north)};
+ }
  void showFeatures(List<KmlProject.Feature> visible){features=visible;invalidate();}
  public void fit(){if(getWidth()<1||getHeight()<1){fitted=false;restored=false;return;}ArrayList<double[]> points=new ArrayList<double[]>();for(KmlProject.Feature f:features)for(KmlProject.Geometry g:f.shapes)for(List<double[]> ring:displayedRings(g))points.addAll(ring);double[] v=MapMath.fit(points.toArray(new double[points.size()][]),getWidth(),getHeight());cx=v[0];cy=v[1];zoom=MapMath.clamp((points.isEmpty()&&bundled!=null?MapMath.overviewZoom(getHeight()):v[2])-Math.log(displayResolutionScale)/Math.log(2),0,23);fitted=true;changed();settle();}
  public void focus(KmlProject.Feature feature){ArrayList<double[]> points=new ArrayList<>();for(KmlProject.Geometry geometry:feature.shapes)for(List<double[]> ring:displayedRings(geometry))points.addAll(ring);double[] v=MapMath.fit(points.toArray(new double[points.size()][]),Math.max(1,getWidth()),Math.max(1,getHeight()));restore(v[0],v[1],v[2]-Math.log(displayResolutionScale)/Math.log(2));}
  protected void onSizeChanged(int w,int h,int oldw,int oldh){super.onSizeChanged(w,h,oldw,oldh);if(!fitted&&!restored)fit();else changed();}
- public void step(double amount){cancelPendingTap();zoomAt(amount,getWidth()/2f,getHeight()/2f);settle();}
- private void zoomAt(double amount,float px,float py){double before=world(),next=MapMath.clamp(zoom+amount,0,23);double wx=cx+(px-getWidth()/2.0)/before,wy=cy+(py-getHeight()/2.0)/before;zoom=next;double after=world();cx=MapMath.wrap(wx-(px-getWidth()/2.0)/after);cy=MapMath.clamp(wy-(py-getHeight()/2.0)/after,0,1);changed();}
+ public void step(double amount){cancelPendingTap();zoomAtCenter(amount);settle();}
+ private void zoomAtCenter(double amount){zoom=MapMath.clamp(zoom+amount,0,23);changed();}
+
  private void settle(){listener.settled(cx,cy,zoom);}
  private void changed(){listener.center(MapMath.lat(cy),MapMath.lon(cx),zoom);invalidate();}
  private float[] point(double[] c){return new float[]{(float)(getWidth()/2.0+MapMath.delta(MapMath.x(c[0]),cx)*world()),(float)(getHeight()/2.0+(MapMath.y(c[1])-cy)*world())};}
@@ -222,9 +236,10 @@ public final class LocalMapView extends View {
   final RasterLayer group;
   final OnlineTiles storage;
   final boolean network;
+  final double priority;
   volatile boolean cancelled;
 
-  TileRequest(String key,int z,int x,int y,RasterLayer group,OnlineTiles storage,boolean network){
+  TileRequest(String key,int z,int x,int y,RasterLayer group,OnlineTiles storage,boolean network,double priority){
    this.key=key;
    this.z=z;
    this.x=x;
@@ -232,6 +247,7 @@ public final class LocalMapView extends View {
    this.group=group;
    this.storage=storage;
    this.network=network;
+   this.priority=priority;
   }
 
   String failureKey(){return network?key:"cache/"+key;}
@@ -258,11 +274,14 @@ public final class LocalMapView extends View {
  }
 
  private TileRequest nextTile(){
+  TileRequest closest=null;
   for(TileRequest visible:visibleRequests.values()){
-   TileRequest queued=queuedDownloads.remove(visible.key);
-   TileRequest next=queued==null?visible:queued;
-   if(!missing.contains(next.failureKey()))return next;
-   if(!missing.contains(visible.failureKey()))return visible;
+   if(!missing.contains(visible.failureKey())&&(closest==null||visible.priority<closest.priority))
+    closest=visible;
+  }
+  if(closest!=null){
+   queuedDownloads.remove(closest.key);
+   return closest;
   }
   Iterator<TileRequest> queued=queuedDownloads.values().iterator();
   while(queued.hasNext()){
@@ -286,7 +305,8 @@ public final class LocalMapView extends View {
      if(bitmap!=null&&job.group!=null&&job.group.model.terrainStyle()!=null){
       Bitmap raw=bitmap;
       bitmap=null;
-      bitmap=TerrainTileColors.render(raw,job.group.model.terrainStyle(),job.z,job.y);
+      if(stored)bitmap=TerrainTileColors.render(raw,job.group.model.terrainStyle(),job.z,job.y);
+      else raw.recycle();
      }
     }else{
      if(job.group!=null)bitmap=job.group.tile(job.z,job.x,job.y,0,false);
@@ -307,12 +327,13 @@ public final class LocalMapView extends View {
    if(disposed||job.cancelled){
     if(result!=null)result.bitmap.recycle();
     if(!disposed&&job.network)
-     queuedDownloads.put(job.key,new TileRequest(job.key,job.z,job.x,job.y,job.group,job.storage,true));
+     queuedDownloads.put(job.key,new TileRequest(job.key,job.z,job.x,job.y,job.group,job.storage,true,job.priority));
    }else if(!paused){
     boolean visible=visibleRequests.containsKey(job.key);
     if(result!=null){
-     if(visible)cache.put(job.key,result);
-     else result.bitmap.recycle();
+     cache.put(job.key,result);
+     if(result.stored&&job.group!=null&&job.group.model.terrainStyle()!=null)
+      listener.terrainTileAvailable(job.z,job.x,job.y);
     }else{
      if(missing.size()>512)missing.clear();
      missing.add(job.failureKey());
@@ -384,16 +405,21 @@ public final class LocalMapView extends View {
  boolean hasCoordinateGrid(){return geographicGridVisible||secondaryGridVisible;}
 
  void snapshotOverlays(Canvas canvas,SnapshotArea area,boolean marks,boolean withGrid){
+  snapshotOverlays(canvas,area,marks,withGrid,false);
+ }
+
+ void snapshotOverlays(Canvas canvas,SnapshotArea area,boolean marks,boolean withGrid,boolean withCodes){
   double centerX=MapMath.wrap(area.left+area.width/(2*area.world));
   double centerY=area.top+area.height/(2*area.world);
   if(nightRaster)canvas.drawColor(0x99091826);
   if(withGrid)drawGrid(canvas,centerX,centerY,area.world,area.width,area.height,true);
+  if(withCodes)drawGridCodes(canvas,null,area,centerX,centerY);
   if(marks)drawFeatures(canvas,centerX,centerY,area.world,area.width,area.height,false);
  }
 
  boolean printNightRaster(){return nightRaster;}
 
- List<Cdr18Writer.Layer> printableLayers(SnapshotArea area,boolean withGrid,boolean marks){
+ List<Cdr18Writer.Layer> printableLayers(SnapshotArea area,boolean withGrid,boolean marks,boolean withCodes){
   List<Cdr18Writer.Layer> result=new ArrayList<>();
   double centerX=MapMath.wrap(area.left+area.width/(2*area.world));
   double centerY=area.top+area.height/(2*area.world);
@@ -403,6 +429,11 @@ public final class LocalMapView extends View {
    Cdr18Writer.Layer layer=new Cdr18Writer.Layer("Координатная сетка");
    grid.printable(layer,centerX,centerY,area.world,area.width,area.height,
        getResources().getDisplayMetrics().density,WorkspaceUi.font(getContext()),first,second,gridCatalog(first,second,centerY));
+   if(!layer.items.isEmpty())result.add(layer);
+  }
+  if(withCodes){
+   Cdr18Writer.Layer layer=new Cdr18Writer.Layer("кодировка");
+   drawGridCodes(null,layer,area,centerX,centerY);
    if(!layer.items.isEmpty())result.add(layer);
   }
   if(!marks)return result;
@@ -467,13 +498,15 @@ public final class LocalMapView extends View {
    if(showName&&label!=null&&(!items.isEmpty()||style.iconHidden||nameOnly)){
     float size=markNameSize(style),offset=style.iconHidden?0:14;
     double x=label[0]+offset,y=label[1]-offset;
-    if(nameOnly){
-     x=label[0]+waypoint.nameOffsetX(size);
-     y=label[1]-size/2;
+    if(feature.shapes.size()==1&&"Point".equals(feature.shapes.get(0).type)){
      Paint measure=new Paint(paint);
      measure.setTextSize(size);
-     if(waypoint.alignment==Paint.Align.CENTER)x-=measure.measureText(feature.name)/2;
-     if(waypoint.alignment==Paint.Align.RIGHT)x-=measure.measureText(feature.name);
+     float gap=(style.iconHidden?0:8)*getResources().getDisplayMetrics().density*markerScale;
+     Paint.FontMetrics metrics=measure.getFontMetrics();
+     x=label[0]+waypoint.pointLabelX(size,gap);
+     y=label[1]+waypoint.pointLabelBaseline(metrics,gap)+metrics.ascent;
+     if(waypoint.pointLabelAlignment()==Paint.Align.CENTER)x-=measure.measureText(feature.name)/2;
+     if(waypoint.pointLabelAlignment()==Paint.Align.RIGHT)x-=measure.measureText(feature.name);
     }
     items.add(Cdr18Writer.text(feature.name,x,y,size));
    }
@@ -489,6 +522,13 @@ public final class LocalMapView extends View {
    layer.items.addAll(items);
   }
   return result;
+ }
+
+ private void drawGridCodes(Canvas canvas,Cdr18Writer.Layer layer,SnapshotArea area,double centerX,double centerY){
+  int format=geographicGridVisible||!secondaryGridVisible?primaryGridFormat:secondaryGridFormat;
+  if(format<Coordinates.UTM&&secondaryGridVisible)format=secondaryGridFormat;
+  grid.printableCodes(canvas,layer,centerX,centerY,area.world,area.width,area.height,
+    getResources().getDisplayMetrics().density,WorkspaceUi.font(getContext()),format,gridCatalog(format,-1,centerY));
  }
 
  private static org.w3c.dom.Element printFolder(org.w3c.dom.Element feature){
@@ -545,17 +585,17 @@ public final class LocalMapView extends View {
   if(markerShadows){
    paint.setStyle(Paint.Style.FILL);
    paint.setColor(0x66000000);
-   canvas.drawCircle(x+2*density,y+3*density,8*density,paint);
+    canvas.drawCircle(x+1.5f*density,y+2*density,5.5f*density,paint);
   }
   if(!symbol(canvas,feature,x,y)){
    paint.setColor(style.icon==null?markerColor:style.icon);
    paint.setStyle(Paint.Style.FILL);
-   canvas.drawCircle(x,y,7*density,paint);
+   canvas.drawCircle(x,y,5.5f*density,paint);
    if(markerBorders){
-    paint.setStrokeWidth(3*density);
+    paint.setStrokeWidth(density);
     paint.setStyle(Paint.Style.STROKE);
     paint.setColor(style.icon==null?0xff000000:style.icon&0xff000000);
-    canvas.drawCircle(x,y,8*density,paint);
+    canvas.drawCircle(x,y,5.5f*density,paint);
    }
   }
  }
@@ -603,21 +643,26 @@ public final class LocalMapView extends View {
     int upright=canvas.save();
     float offset=style.iconHidden?0:14;
     float size=markNameSize(style);
-    float offsetX=nameOnly?waypoint.nameOffsetX(size):offset,offsetY=nameOnly?size/2:offset;
-    float textX=label[0]+offsetX,textY=label[1]-offsetY;
+    boolean isPoint=f.shapes.size()==1&&"Point".equals(f.shapes.get(0).type);
+    paint.setTextSize(size);
+    Paint.FontMetrics metrics=paint.getFontMetrics();
+    float gap=(style.iconHidden?0:8)*getResources().getDisplayMetrics().density*markerScale;
+    float offsetX=isPoint?waypoint.pointLabelX(size,gap):offset;
+    float offsetY=isPoint?waypoint.pointLabelBaseline(metrics,gap):-offset;
+    float textX=label[0]+offsetX,textY=label[1]+offsetY;
     if(screen){
      transformPoint(label[0],label[1],projection);
      canvas.concat(inverseProjection);
-     textX=transformedPoint[0]+offsetX;textY=transformedPoint[1]-offsetY;
+     textX=transformedPoint[0]+offsetX;textY=transformedPoint[1]+offsetY;
     }
     paint.setTextSize(size);
-    paint.setTextAlign(nameOnly?waypoint.alignment:Paint.Align.LEFT);
+    paint.setTextAlign(isPoint?waypoint.pointLabelAlignment():Paint.Align.LEFT);
     if(style.label==null){
-     paint.setColor(0xeaffffff);
+     paint.setColor(0xffffffff);
      paint.setStyle(Paint.Style.STROKE);
      paint.setStrokeWidth(2*getResources().getDisplayMetrics().density);
      canvas.drawText(f.name,textX,textY,paint);
-     paint.setColor(0xff151515);
+     paint.setColor(0xff000000);
      paint.setStyle(Paint.Style.FILL);
      canvas.drawText(f.name,textX,textY,paint);
     }else{
@@ -884,7 +929,8 @@ public final class LocalMapView extends View {
   if(window.size()>32&&(source==null||z>requested)){paint.setColor(-1);paint.setTextSize(14*getResources().getDisplayMetrics().scaledDensity);canvas.drawText("Увеличьте масштаб для этой карты",16,28,paint);return;}
   OnlineTiles storage=source==null?null:(group==null?online:group.online)[layer];
   boolean network=storage!=null&&useNetwork&&z<=requested&&!source.cacheOnly()
-    &&(group==null||group.model.terrainStyle()!=HgtHillshade.Style.COVERAGE);
+    &&(group==null||group.model.terrainStyle()==null
+      ||autoTerrain&&group.model.terrainStyle()!=HgtHillshade.Style.COVERAGE);
   int n=1<<z,left=window.left,right=window.right,top=window.top,bottom=window.bottom;
   double tileSize=view.world/n;
   for(int y=Math.max(0,top);y<=Math.min(n-1,bottom);y++)for(int x=left;x<=right;x++){
@@ -894,18 +940,56 @@ public final class LocalMapView extends View {
    float py=(float)(view.height/2.0+(y0-view.y)*view.world),bottomY=(float)(view.height/2.0+(y1-view.y)*view.world);
    if(!view.preview&&!tileIntersectsScreen(px,py,(float)(px+tileSize),bottomY))continue;
    int tx=((x%n)+n)%n;
-   String key=(group==null?"":group.model.id+"/")+layer+"/"+z+"/"+tx+"/"+y;
+   String tilePrefix=(group==null?"":group.model.id+"/")+layer+"/";
+   String key=tilePrefix+z+"/"+tx+"/"+y;
    RenderTile tile=cache.get(key);
    Bitmap b=tile==null?null:tile.bitmap;
    if(b==null){
     if(!view.preview&&!capturingSnapshot){
-     TileRequest request=new TileRequest(key,z,tx,y,group,storage,network);
+     float rightX=(float)(px+tileSize);
+     double dx=Math.max(px-view.width/2.0,view.width/2.0-rightX);
+     double dy=Math.max(py-view.height/2.0,view.height/2.0-bottomY);
+     double priority=dx<=0&&dy<=0?-1:Math.hypot(Math.max(0,dx),Math.max(0,dy));
+     TileRequest request=new TileRequest(key,z,tx,y,group,storage,network,priority);
      if(!visibleRequests.containsKey(key))visibleRequests.put(key,request);
-     if(tileIndicators)drawUnavailableTile(canvas,request.failureKey(),py,bottomY,px,tileSize);
+     boolean drawn=storage!=null&&(group==null||group.model.terrainStyle()==null)
+       &&drawAvailableParent(canvas,tilePrefix,z,tx,y,elliptical,px,py,rightX,bottomY,view);
+     if(tileIndicators&&!drawn)drawUnavailableTile(canvas,request.failureKey(),py,bottomY,px,tileSize);
     }
     continue;
    }
    if(!view.preview&&tileIndicators){visibleReady++;if(tile.stored)visibleStored++;}
+   drawTileBitmap(canvas,b,elliptical,y,n,px,py,bottomY,tileSize,view);
+  }
+ }
+
+ private boolean drawAvailableParent(Canvas canvas,String prefix,int zoom,int x,int y,boolean elliptical,
+                                     float left,float top,float right,float bottom,RasterViewport view){
+  for(int z=zoom-1;z>=0;z--){
+   int shift=zoom-z,n=1<<z,parentX=x>>shift,parentY=y>>shift;
+   RenderTile tile=cache.get(prefix+z+"/"+parentX+"/"+parentY);
+   if(tile==null||tile.bitmap==null)continue;
+   double size=view.world/n;
+   int slot=x-(parentX<<shift);
+   float parentXPixel=(float)(left-slot*(view.world/(1<<zoom)));
+   double y0=elliptical?MapMath.y(TileProjection.latitude(parentY/(double)n,true)):parentY/(double)n;
+   double y1=elliptical?MapMath.y(TileProjection.latitude((parentY+1d)/n,true)):(parentY+1d)/n;
+   float parentTop=(float)(view.height/2.0+(y0-view.y)*view.world);
+   float parentBottom=(float)(view.height/2.0+(y1-view.y)*view.world);
+   int saved=canvas.save();
+   boolean filtered=paint.isFilterBitmap();
+   canvas.clipRect(left,top,right,bottom);
+   paint.setFilterBitmap(true);
+   drawTileBitmap(canvas,tile.bitmap,elliptical,parentY,n,parentXPixel,parentTop,parentBottom,size,view);
+   paint.setFilterBitmap(filtered);
+   canvas.restoreToCount(saved);
+   return true;
+  }
+  return false;
+ }
+
+ private void drawTileBitmap(Canvas canvas,Bitmap b,boolean elliptical,int y,int n,float px,float py,
+                             float bottomY,double tileSize,RasterViewport view){
    paint.setColor(-1);paint.setAlpha(255);paint.setStyle(Paint.Style.FILL);
    if(!elliptical)canvas.drawBitmap(b,null,new RectF(px,py,(float)(px+tileSize+.5),bottomY+.5f),paint);
    else { // Warp horizontal strips from EPSG:3395 to the shared WGS84/Web Mercator scene.
@@ -919,7 +1003,6 @@ public final class LocalMapView extends View {
      canvas.drawBitmap(b,new Rect(0,row,b.getWidth(),end),new RectF(px,stripTop,(float)(px+tileSize+.5),stripBottom+.5f),paint);
     }
    }
-  }
  }
  private boolean tileIntersectsScreen(float left,float top,float right,float bottom){
   tileCorners[0]=tileCorners[6]=left;
@@ -981,23 +1064,24 @@ public final class LocalMapView extends View {
   if(!shortcuts)cancelPendingTap();
  }
 
- private void snapZoomAt(float x,float y){
-  if(snapZoom)zoomAt(Math.round(zoom)-zoom,x,y);
+ private void snapZoomAtCenter(){
+  if(snapZoom)zoomAtCenter(Math.round(zoom)-zoom);
  }
 
  void zoomFromSlider(double level,boolean finished){
   if(inputLocked)return;
   cancelPendingTap();
-  zoomAt(level-zoom,getWidth()/2f,getHeight()/2f);
+  zoomAtCenter(level-zoom);
   if(finished){
-   snapZoomAt(getWidth()/2f,getHeight()/2f);
+   snapZoomAtCenter();
    settle();
   }
  }
 
- private double twistAngle,twistSpan,twistZoom,twistBearing,targetTwistBearing,anchorX,anchorY;
+ private double twistAngle,twistSpan,twistZoom,twistBearing,targetTwistBearing,anchorX,anchorY,twistCenterX,twistCenterY;
  private final Matrix projection=new Matrix(), inverseProjection=new Matrix();
  private float pitch,manualPitch,projectionBearing=Float.NaN,projectionPitch=Float.NaN;
+ private boolean snapshotSelection;
  private boolean pitchEnabled;
  private int projectionWidth=-1,projectionHeight=-1,projectedWidth,projectedHeight;
  private boolean threeFingerGesture,pitchSwipeTracking,pitchSwipeStarted;
@@ -1010,6 +1094,7 @@ public final class LocalMapView extends View {
  float manualPitch(){return manualPitch;}
  private void syncProjection(){
   int width=getWidth(),height=getHeight();
+  float bearing=snapshotSelection?0:this.bearing,pitch=snapshotSelection?0:this.pitch;
   if(width==projectionWidth&&height==projectionHeight&&bearing==projectionBearing&&pitch==projectionPitch)return;
   projectionWidth=width;projectionHeight=height;projectionBearing=bearing;projectionPitch=pitch;
   if(pitch==0)projection.setRotate(-bearing,width/2f,height/2f);
@@ -1041,7 +1126,7 @@ public final class LocalMapView extends View {
   if(!compassRotationEnabled)setBearing(manualRotationEnabled?manualBearing:0);
  }
  float manualBearing(){return manualBearing;}
- boolean isManuallyRotated(){return !compassRotationEnabled&&bearing!=0;}
+ boolean isRotated(){return Math.abs(Math.IEEEremainder(bearing,360))>0.01;}
  void setManualRotation(boolean enabled){
   manualRotationEnabled=enabled;
   if(!compassRotationEnabled)setBearing(enabled?manualBearing:0);
@@ -1118,6 +1203,8 @@ public final class LocalMapView extends View {
   twistScaled=false;
   lastTwistX=gestureMidX=(event.getX(0)+event.getX(1))/2;
   lastTwistY=gestureMidY=(event.getY(0)+event.getY(1))/2;
+  twistCenterX=cx;
+  twistCenterY=cy;
   syncProjection();
   transformPoint(gestureMidX,gestureMidY,inverseProjection);
   anchorX=cx+(transformedPoint[0]-getWidth()/2.0)/world();
@@ -1173,9 +1260,7 @@ public final class LocalMapView extends View {
    finishTwistAngle();
    twisting=false;
    if(action==MotionEvent.ACTION_UP&&twistScaled&&snapZoom){
-    syncProjection();
-    transformPoint(lastTwistX,lastTwistY,inverseProjection);
-    snapZoomAt(transformedPoint[0],transformedPoint[1]);
+    snapZoomAtCenter();
    }
    touchInProgress=false;
    applyBearing();
@@ -1190,6 +1275,12 @@ public final class LocalMapView extends View {
  }
 
  private void placeTwistAnchor(){
+  if(twistScaled){
+   cx=twistCenterX;
+   cy=twistCenterY;
+   changed();
+   return;
+  }
   syncProjection();
   transformPoint(lastTwistX,lastTwistY,inverseProjection);
   cx=MapMath.wrap(anchorX-(transformedPoint[0]-getWidth()/2.0)/world());
@@ -1257,9 +1348,8 @@ public final class LocalMapView extends View {
   if(tapTime>=0&&time>=tapTime&&time-tapTime<=timeout){
    int slop=ViewConfiguration.get(getContext()).getScaledTouchSlop();
    boolean same=Math.hypot(x-tapX,y-tapY)<=slop;
-   float focusX=(x+tapX)/2,focusY=(y+tapY)/2;
    cancelPendingTap();
-   zoomAt(same?1:-1,focusX,focusY);
+   zoomAtCenter(same?1:-1);
    return;
   }
   if(tapTime>=0)confirmMapTap.run();

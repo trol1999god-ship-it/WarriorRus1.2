@@ -49,6 +49,14 @@ public final class CoordinateCatalogTests {
             throw new AssertionError(moscow);
         near(sk42.parse(moscow).lon,37.6,0.000001,"parse labelled SK-42");
         near(sk42.parse("6181717,19 7412206,44").lat,55.75,0.000001,"parse decimal comma with EPSG axis order");
+        CoordinateCatalog.Family auto=catalog.familyForEntry(28407);
+        if(auto==null||auto!=catalog.familyForEntry(28406)||auto!=catalog.familyForEntry(2496)
+            ||auto.at(55.75,37.6)!=sk42||auto.at(55.75,33.1)!=catalog.get(28406)
+            ||auto.at(0,0)!=null)
+            throw new AssertionError("Automatic SK-42 must resolve each covered six-degree zone");
+        CoordinateCatalog.Family nad83=catalog.familyForEntry(26918);
+        if(nad83==null||nad83.at(45,-75)!=catalog.get(26918)||nad83.at(45,-81)!=catalog.get(26917))
+            throw new AssertionError("The same resolver must work for NAD83 / UTM");
         try{sk42.xy(0,0);throw new AssertionError("coordinate outside official extent accepted");}
         catch(IllegalArgumentException expected){}
         System.out.println("EPSG: "+checked.size()+" systems, "+count+" direct and inverse PROJ controls");

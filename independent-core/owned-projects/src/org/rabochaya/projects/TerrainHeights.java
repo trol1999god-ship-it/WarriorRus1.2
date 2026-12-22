@@ -36,15 +36,17 @@ final class TerrainHeights {
  private boolean closed;
  private Request wanted,active,loaded,failed;
  private Bitmap bitmap;
+ private int sampleZoom;
+ private boolean reread;
 
  private static final class Request implements OnlineTiles.Request {
-  final int x,y;
+  final int z,x,y;
   final boolean network;
   volatile boolean cancelled;
 
-  Request(int x,int y,boolean network){this.x=x;this.y=y;this.network=network;}
+  Request(int z,int x,int y,boolean network){this.z=z;this.x=x;this.y=y;this.network=network;}
   boolean matches(Request other){return sameTile(other)&&network==other.network;}
-  boolean sameTile(Request other){return other!=null&&x==other.x&&y==other.y;}
+  boolean sameTile(Request other){return other!=null&&z==other.z&&x==other.x&&y==other.y;}
   @Override public boolean cancelled(){return cancelled;}
  }
 
@@ -54,39 +56,68 @@ final class TerrainHeights {
  }
 
  void request(double lat,double lon,boolean network){
+  request(lat,lon,ZOOM,network);
+ }
+
+ void request(double lat,double lon,int zoom,boolean network){
   if(closed)return;
   if(Double.isNaN(lat)||Double.isNaN(lon)||Math.abs(lat)>MAX_LATITUDE||Math.abs(lon)>180){
    clearRequest();
    return;
   }
-  Request next=new Request(tileIndex(MapMath.x(lon)),tileIndex(MapMath.y(lat)),network);
+  Request next=new Request(zoom,tileIndex(MapMath.x(lon),zoom),tileIndex(MapMath.y(lat),zoom),network);
   if(next.matches(wanted))return;
   wanted=next;
+  reread=false;
   main.removeCallbacks(start);
   if(!next.sameTile(loaded)&&!next.matches(failed))main.postDelayed(start,DEBOUNCE_MS);
  }
 
+ void tileAvailable(int zoom,int x,int y){
+  if(closed||wanted==null||zoom>wanted.z)return;
+  int shift=wanted.z-zoom;
+  if((wanted.x>>shift)!=x||(wanted.y>>shift)!=y)return;
+  if(wanted.sameTile(loaded)&&sampleZoom>=zoom)return;
+  failed=null;
+  reread=true;
+  if(active!=null)return;
+  main.removeCallbacks(start);
+  main.post(start);
+ }
+
  private void start(){
-  if(closed||wanted==null||active!=null||wanted.sameTile(loaded)||wanted.matches(failed))return;
+  if(closed||wanted==null||active!=null||!reread&&(wanted.sameTile(loaded)||wanted.matches(failed)))return;
+  reread=false;
   Request job=wanted;
   active=job;
   worker.execute(()->{
    Bitmap result=null;
+   int zoom=job.z;
    try{
     if(!job.cancelled){
      if(reader==null)reader=new OnlineTiles(context,SOURCE);
-     result=reader.tile(ZOOM,job.x,job.y,false,job);
-     if(result==null&&job.network&&!job.cancelled)result=reader.tile(ZOOM,job.x,job.y,true,job);
+     result=reader.tile(zoom,job.x,job.y,false,job);
+     if(result==null&&job.network&&!job.cancelled){
+      try{
+       result=reader.tile(zoom,job.x,job.y,true,job);
+       if(result!=null&&!reader.contains(zoom,job.x,job.y)){result.recycle();result=null;}
+      }catch(IOException unavailable){/* Use the best previously downloaded elevation. */}
+     }
+     for(int shift=1;result==null&&shift<=job.z&&!job.cancelled;shift++){
+      zoom=job.z-shift;
+      result=reader.tile(zoom,job.x>>shift,job.y>>shift,false,job);
+     }
     }
    }catch(IOException|RuntimeException unavailable){
     // Leave the height blank until a local model or a terrain tile is available.
    }
    Bitmap tile=result;
-   main.post(()->complete(job,tile));
+   int level=zoom;
+   main.post(()->complete(job,tile,level));
   });
  }
 
- private void complete(Request job,Bitmap tile){
+ private void complete(Request job,Bitmap tile,int level){
   active=null;
   if(closed||job.cancelled||!job.matches(wanted)){
    if(tile!=null)tile.recycle();
@@ -98,17 +129,20 @@ final class TerrainHeights {
    if(bitmap!=null)bitmap.recycle();
    bitmap=tile;
    loaded=job;
+   sampleZoom=level;
    failed=null;
   }
   changed.run();
+  if(reread)main.post(start);
  }
 
  double height(double lat,double lon){
-  if(bitmap==null||Double.isNaN(lat)||Double.isNaN(lon)||Math.abs(lat)>MAX_LATITUDE||Math.abs(lon)>180)
+  if(bitmap==null||loaded==null||Double.isNaN(lat)||Double.isNaN(lon)||Math.abs(lat)>MAX_LATITUDE||Math.abs(lon)>180)
    return Double.NaN;
   double x=MapMath.x(lon),y=MapMath.y(lat);
-  if(tileIndex(x)!=loaded.x||tileIndex(y)!=loaded.y)return Double.NaN;
-  int px=pixel(x,loaded.x,bitmap.getWidth()),py=pixel(y,loaded.y,bitmap.getHeight());
+  int shift=loaded.z-sampleZoom,tileX=loaded.x>>shift,tileY=loaded.y>>shift;
+  if(tileIndex(x,sampleZoom)!=tileX||tileIndex(y,sampleZoom)!=tileY)return Double.NaN;
+  int px=pixel(x,tileX,bitmap.getWidth(),sampleZoom),py=pixel(y,tileY,bitmap.getHeight(),sampleZoom);
   return decode(bitmap.getPixel(px,py));
  }
  static double decode(int color){
@@ -116,17 +150,18 @@ final class TerrainHeights {
   return ((color>>16)&255)*256+((color>>8)&255)+(color&255)/256.0-32768;
  }
 
- private static int tileIndex(double world){
-  return Math.min((1<<ZOOM)-1,Math.max(0,(int)Math.floor(world*(1<<ZOOM))));
+ private static int tileIndex(double world,int zoom){
+  return Math.min((1<<zoom)-1,Math.max(0,(int)Math.floor(world*(1<<zoom))));
  }
 
- private static int pixel(double world,int tile,int extent){
-  return Math.min(extent-1,Math.max(0,(int)Math.floor((world*(1<<ZOOM)-tile)*extent)));
+ private static int pixel(double world,int tile,int extent,int zoom){
+  return Math.min(extent-1,Math.max(0,(int)Math.floor((world*(1<<zoom)-tile)*extent)));
  }
 
  void clearRequest(){
   wanted=null;
   failed=null;
+  reread=false;
   main.removeCallbacks(start);
  }
 
