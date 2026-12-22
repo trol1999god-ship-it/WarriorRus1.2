@@ -173,7 +173,7 @@ for mode in a.modes:
    'tilearchives':[(step,'after') for step in ('device-file-managers','tile-archive-rows','tile-sqlite-format')],
    'demcatalog':[(step,'after') for step in ('dem-catalog','dem-actions','dem-details')],
    'coordinates':[(step,'after') for step in ('epsg-catalog','epsg-centre')],
-   'localmarks':[(step,'after') for step in ('local-marks-root','local-marks-moved','device-map-library','device-map-return-folder')],
+   'localmarks':[(step,'after') for step in ('local-marks-root','local-marks-moved','local-marks-copy','device-map-library','device-map-return-folder')],
    'kmzwriteback':[(step,'after') for step in ('local-kmz-saved','waypoint-kmz-card','waypoint-export-formats')],
    'mappanel':[(step,'after') for step in ('onscreen-maps-menu','onscreen-maps-options','onscreen-layers','onscreen-layer-menu','onscreen-layer-removed','onscreen-layer-return')],
    'mapsnapshot':[(step,'after') for step in ('snapshot-options','snapshot-cancel','snapshot-cdr-layers','snapshot-jpeg-layers')],

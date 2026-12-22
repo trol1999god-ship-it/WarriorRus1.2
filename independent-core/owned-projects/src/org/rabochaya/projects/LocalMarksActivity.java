@@ -4,7 +4,9 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Intent;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
+import android.provider.DocumentsContract;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -24,7 +26,8 @@ import java.util.concurrent.Executors;
 /** The one-pane native library of local marks. */
 public final class LocalMarksActivity extends Activity {
  static final String SHOW_ON_MAP="show_marks_on_map";
- private static final int PICK_DEVICE=5101,PICK_DOWNLOADS=5102,IMPORT=5103,PICK_MAP=5104;
+ private static final int PICK_DEVICE=5101,PICK_DOWNLOADS=5102,IMPORT=5103,PICK_MAP=5104,
+   PICK_MEDIA=5105,SAVE_COPY=5106;
  private static final int PAPER=0xff212c1c,INK=0xffeff2e9;
  private final ExecutorService worker=Executors.newSingleThreadExecutor();
  private final List<LocalMarksStorage.Entry> path=new ArrayList<>(),items=new ArrayList<>();
@@ -32,8 +35,8 @@ public final class LocalMarksActivity extends Activity {
  private LocalMarksStorage.Entry clipboard;
  private boolean cut,busy,disposed,maps;
  private long project;
- private String requestedExport;
- private TextView location,status,activation,insert;
+ private String requestedExport,pendingCopy;
+ private TextView location,status,activation,insert,projectMarks;
  private Files rows;
 
  static Intent library(Activity owner,long project){
@@ -57,6 +60,7 @@ public final class LocalMarksActivity extends Activity {
     for(LocalMarksStorage.Entry row:storage.children(storage.root()))
      if(row.folder&&LocalMarksStorage.EXPORTED.equals(row.name)){path.add(row);break;}
    if(state!=null){
+    pendingCopy=state.getString("pendingCopy");
     ArrayList<String> saved=state.getStringArrayList("folders");
     if(saved!=null&&!saved.isEmpty())try{
      restorePath(saved);
@@ -113,6 +117,9 @@ public final class LocalMarksActivity extends Activity {
   insert=text("Вставить здесь",15);insert.setPadding(dp(16),dp(10),dp(16),dp(10));
   insert.setOnClickListener(v->paste());
   root.addView(insert,new LinearLayout.LayoutParams(-1,-2));
+  projectMarks=WorkspaceUi.button(this,"Метки текущего проекта",this::openProjectMarks);
+  root.addView(projectMarks,new LinearLayout.LayoutParams(-1,-2));
+  projectMarks.setVisibility(View.GONE);
   ListView list=new ListView(this);list.setDivider(null);
   rows=new Files();list.setAdapter(rows);
   list.setOnItemClickListener((parent,view,index,id)->{
@@ -137,6 +144,7 @@ public final class LocalMarksActivity extends Activity {
   CenterActionDialog menu=new CenterActionDialog(this,maps?"Карты на устройстве":"Локальные метки");
   menu.command("Память устройства",null,"files",()->selectRoot(PICK_DEVICE));
   menu.command("Мои загрузки",null,"files",()->selectRoot(PICK_DOWNLOADS));
+  if(!maps)menu.command("Медиафайлы",null,"files",()->selectRoot(PICK_MEDIA));
   if(!maps)menu.command("Мои метки",null,"marks_list",()->{path.clear();path.add(storage.root());refresh();});
   menu.show();
  }
@@ -153,6 +161,11 @@ public final class LocalMarksActivity extends Activity {
     .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_WRITE_URI_PERMISSION
       |Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION|Intent.FLAG_GRANT_PREFIX_URI_PERMISSION)
     .putExtra(Intent.EXTRA_LOCAL_ONLY,true);
+  if(Build.VERSION.SDK_INT>=26&&(request==PICK_MEDIA||request==PICK_DOWNLOADS)){
+   String folder=request==PICK_MEDIA?"primary:Android/media":"primary:Download";
+   intent.putExtra("android.provider.extra.INITIAL_URI",
+     DocumentsContract.buildDocumentUri("com.android.externalstorage.documents",folder));
+  }
   launch(intent,request);
  }
 
@@ -171,7 +184,10 @@ public final class LocalMarksActivity extends Activity {
   finish();
  }
 
- private static String treeKey(int request){return request==PICK_DOWNLOADS?"downloadTree":"deviceTree";}
+ private static String treeKey(int request){
+  if(request==PICK_MEDIA)return "mediaTree";
+  return request==PICK_DOWNLOADS?"downloadTree":"deviceTree";
+ }
  private void openTree(Uri uri)throws IOException{
   LocalMarksStorage.Entry tree=storage.tree(uri);
   path.clear();path.add(tree);refresh();
@@ -179,9 +195,16 @@ public final class LocalMarksActivity extends Activity {
 
  @Override protected void onActivityResult(int request,int result,Intent intent){
   super.onActivityResult(request,result,intent);
+  if(request==SAVE_COPY){
+   String source=pendingCopy;
+   pendingCopy=null;
+   if(source!=null&&result==RESULT_OK&&intent!=null&&intent.getData()!=null&&storage!=null)
+    run(()->storage.saveCopy(storage.restore(source),intent.getData()),name->status.setText("Копия сохранена · "+name));
+   return;
+  }
   if(result!=RESULT_OK||intent==null||intent.getData()==null||storage==null)return;
   Uri uri=intent.getData();
-  if(request==PICK_DEVICE||request==PICK_DOWNLOADS){
+  if(request==PICK_DEVICE||request==PICK_DOWNLOADS||request==PICK_MEDIA){
    try{
     if((intent.getFlags()&Intent.FLAG_GRANT_READ_URI_PERMISSION)==0)
      throw new IOException("Система не предоставила доступ к выбранной папке");
@@ -211,12 +234,30 @@ public final class LocalMarksActivity extends Activity {
   }
   menu.command("Создать папку",null,"files",this::createFolder);
   menu.command("Импортировать",null,"center_open_with",()->pickDocument(IMPORT));
+  menu.command("Расположение папки",null,"layer_details",this::folderLocation);
   if(clipboard!=null)menu.command("Вставить здесь",null,"clipboard",this::paste);
-  if(project>0)menu.command("Объекты проекта",null,"marks_list",()->{
-   setResult(RESULT_OK);
-   ObjectManagerActivity.open(this,project);
-  });
+  if(project>0)menu.command("Объекты проекта",null,"marks_list",this::openProjectMarks);
   menu.show();
+ }
+
+ private void openProjectMarks(){
+  if(busy||project<=0)return;
+  setResult(RESULT_OK);
+  ObjectManagerActivity.openFolder(this,project,"");
+ }
+
+ private void folderLocation(){
+  LocalMarksStorage.Entry folder=current();
+  String address=folder.address();
+  if(folder.document!=null&&"com.android.externalstorage.documents".equals(folder.document.getAuthority())){
+   String id=DocumentsContract.getDocumentId(folder.document);
+   if(id.startsWith("primary:"))address="Память устройства / "+id.substring("primary:".length());
+  }
+  TextView path=text(address,16);
+  path.setPadding(dp(20),dp(12),dp(20),dp(12));
+  path.setTextIsSelectable(true);
+  WorkspaceUi.showDialog(this,WorkspaceUi.recordedSettingsDialog(this,WorkspaceUi.recordedSettingsBuilder(this)
+   .setTitle(folder.name).setView(path).setPositiveButton("Закрыть",null)));
  }
 
  private void pickDocument(int request){
@@ -243,10 +284,18 @@ public final class LocalMarksActivity extends Activity {
   });
   if(!file.folder&&project>0)
    menu.command("Показать на карте",null,"maps",()->showOnMap(file));
+  if(!file.folder)menu.command("Сохранить копию…",null,"center_copy",()->pickCopy(file));
   menu.command("Переименовать",null,"layer_details",()->rename(file));
   menu.command("Копировать",null,"center_copy",()->select(file,false));
   menu.command("Вырезать",null,"center_copy",()->select(file,true));
   menu.show();
+ }
+
+ private void pickCopy(LocalMarksStorage.Entry file){
+  pendingCopy=file.address();
+  launch(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+    .setType(LocalMarksStorage.mime(file.name)).putExtra(Intent.EXTRA_TITLE,file.name)
+    .putExtra(Intent.EXTRA_LOCAL_ONLY,true),SAVE_COPY);
  }
 
  private void rename(LocalMarksStorage.Entry file){
@@ -326,6 +375,7 @@ public final class LocalMarksActivity extends Activity {
   boolean ownRoot=folder.address().equals(storage.root().address());
   location.setText(maps&&ownRoot?"Память устройства":folder.name);
   insert.setVisibility(clipboard==null?View.GONE:View.VISIBLE);
+  projectMarks.setVisibility(!maps&&project>0&&storage.isUnsorted(folder)?View.VISIBLE:View.GONE);
   activation.setVisibility(ownRoot&&(maps||getPreferences(0).getString("deviceTree",null)==null)?View.VISIBLE:View.GONE);
   items.clear();rows.notifyDataSetChanged();
   run(()->maps&&ownRoot?java.util.Collections.<LocalMarksStorage.Entry>emptyList():storage.children(folder),result->{
@@ -367,6 +417,7 @@ public final class LocalMarksActivity extends Activity {
  @Override protected void onSaveInstanceState(Bundle state){
   super.onSaveInstanceState(state);
   state.putStringArrayList("folders",addresses());
+  state.putString("pendingCopy",pendingCopy);
   if(clipboard!=null){state.putString("clipboard",clipboard.address());state.putBoolean("cut",cut);}
  }
 

@@ -67,6 +67,8 @@ final class LocalMarksStorage {
 
  Entry root(){return new Entry(root,null,"Мои метки",true);}
 
+ boolean isUnsorted(Entry folder){return folder.file!=null&&folder.file.equals(new File(root,UNSORTED));}
+
  Entry restore(String address)throws IOException{
   if(address.startsWith("content://"))return document(Uri.parse(address));
   File file=inside(new File(address));
@@ -217,6 +219,39 @@ final class LocalMarksStorage {
    try{delete(target);}catch(IOException|RuntimeException cleanup){failure.addSuppressed(cleanup);}
    throw failure;
   }
+ }
+
+ String saveCopy(Entry source,Uri target)throws IOException{
+  if(source.folder||!supported(source.name)||!"content".equals(target.getScheme()))
+   throw new IOException("Выберите отдельный файл меток и папку для его копии");
+  if(source.document!=null&&source.document.equals(target))
+   throw new IOException("Выберите другое имя или папку для копии");
+  if(source.document!=null&&source.document.getAuthority().equals(target.getAuthority())){
+   List<String> parts=target.getPathSegments();
+   if(parts.size()>=2&&"document".equals(parts.get(parts.size()-2))&&
+       DocumentsContract.getDocumentId(source.document).equals(DocumentsContract.getDocumentId(target)))
+    throw new IOException("Выберите другое имя или папку для копии");
+  }
+  File staged=File.createTempFile("local-marks-copy-", ".tmp",cache);
+  try{
+   long limit=isKmz(source.name)?KMZ_LIMIT:source.name.toLowerCase(Locale.ROOT).endsWith(".ldk")?LdkMedia.MAX_BYTES:LIMIT;
+   byte[] expected;
+   try(InputStream input=open(source);FileOutputStream output=new FileOutputStream(staged)){
+    expected=checksum(input,output,limit);
+   }
+   try(InputStream input=new FileInputStream(staged);OutputStream output=resolver.openOutputStream(target,"wt")){
+    if(output==null)throw new IOException("Не удалось открыть выбранный файл для записи");
+    checksum(input,output,limit);
+   }
+   try(InputStream input=resolver.openInputStream(target)){
+    if(input==null||!MessageDigest.isEqual(expected,checksum(input,null,limit)))
+     throw new IOException("Копия не прошла проверку");
+   }
+   try(Cursor row=resolver.query(target,new String[]{OpenableColumns.DISPLAY_NAME},null,null,null)){
+    if(row!=null&&row.moveToFirst()&&row.getString(0)!=null)return row.getString(0);
+   }catch(RuntimeException unavailable){/* The copy is verified even when its displayed name is unavailable. */}
+   return source.name;
+  }finally{staged.delete();}
  }
 
  boolean canTransferFolder(Entry entry){

@@ -25,6 +25,7 @@ public final class LifecycleFixtureProvider extends ContentProvider {
  static final String TEXT_CONTENT="Локальная заметка <b>как текст</b>";
  static final Uri TEXT = uri("lifecycle-note.txt");
  static final Uri KML = uri("lifecycle-explorer.kml");
+ static final Uri COPY_KML = uri("local-marks-copy.kml");
  static final Uri KMZ = uri("lifecycle-export.kmz");
  static final Uri KMZ_INTERRUPT = uri("lifecycle-interrupted-save.kmz");
  static final Uri LDK = uri("lifecycle-linked-groups.ldk");
@@ -52,7 +53,7 @@ public final class LifecycleFixtureProvider extends ContentProvider {
   if(PHOTO.equals(uri))return "image/png";
   if(AUDIO.equals(uri))return "audio/wav";
   if(TEXT.equals(uri))return "text/plain";
-  if(KML.equals(uri))return "application/vnd.google-earth.kml+xml";
+  if(KML.equals(uri)||COPY_KML.equals(uri))return "application/vnd.google-earth.kml+xml";
   if(KMZ.equals(uri)||KMZ_INTERRUPT.equals(uri))return "application/vnd.google-earth.kmz";
   if(LDK.equals(uri)||BROKEN_LDK.equals(uri)||TILES.equals(uri)||PGD.equals(uri)||INVALID_MAP.equals(uri)||OZI.equals(uri))return "application/octet-stream";
   if(TIFF.equals(uri))return "image/tiff";
@@ -74,7 +75,7 @@ public final class LifecycleFixtureProvider extends ContentProvider {
     }
     return ParcelFileDescriptor.open(file,ParcelFileDescriptor.parseMode(mode));
    }
-   if(KMZ.equals(uri)||KML.equals(uri)||TILES.equals(uri)||PGD.equals(uri)||TIFF.equals(uri)||OZI.equals(uri)
+   if(KMZ.equals(uri)||KML.equals(uri)||COPY_KML.equals(uri)||TILES.equals(uri)||PGD.equals(uri)||TIFF.equals(uri)||OZI.equals(uri)
        ||OZI_IMAGE.equals(uri)||INVALID_MAP.equals(uri)||TILE_ARCHIVE.equals(uri)||GEOPACKAGE.equals(uri)||RMAPS.equals(uri)){
     return ParcelFileDescriptor.open(file,ParcelFileDescriptor.parseMode(mode));
    }

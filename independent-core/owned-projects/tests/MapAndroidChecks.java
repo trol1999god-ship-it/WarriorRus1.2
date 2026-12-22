@@ -6192,7 +6192,25 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
    try{
     click("АКТИВИРОВАТЬ");waitText("Импортированные метки");
     check(tree.getHits()==1,"device folder access requires an explicit Android grant");
+    clickDescription("Меню локальных меток");clickDescription("Медиафайлы");
+    check(tree.getHits()==2,"the media root requests its own Android folder grant");
    }finally{removeMonitor(tree);}
+   library.getPreferences(0).edit().putString("mediaTree",LifecycleFixtureProvider.MAP_TREE.toString()).commit();
+   clickDescription("Меню локальных меток");clickDescription("Медиафайлы");
+   waitText("QA-folder");waitText("readme.txt");
+   check(library.getPreferences(0).getString("deviceTree",null)==null,
+     "the chosen media folder is separate from the device folder");
+   clickDescription("Меню локальных меток");clickDescription("Мои метки");
+   click("Несортированные метки");waitText("Метки текущего проекта");
+   ActivityMonitor projectMarks=addMonitor("org.rabochaya.projects.ObjectManagerActivity",null,false);
+   try{
+    click("Метки текущего проекта");
+    check(waitForMonitorWithTimeout(projectMarks,12000)!=null,"unsorted draft marks open the current project");
+    waitText("QA_MAP_POINT");
+    sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK);
+    waitText("Метки текущего проекта");
+   }finally{removeMonitor(projectMarks);}
+   sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK);
 
    click("Импортированные метки");
    createLocalMarksFolder("QA исходная");
@@ -6223,6 +6241,24 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
    check(!source.exists()&&destination.isFile()&&Arrays.equals(hash(expected),hash(destination)),
      "moving a local file keeps every byte and removes its old copy");
    mapEvidence("local-marks-moved","after","Вставить здесь","verified file in its new folder");
+   clickDescription("Действия папки");clickDescription("Расположение папки");
+   waitText(destination.getParent());
+   click("Закрыть");
+   IntentFilter save=new IntentFilter(Intent.ACTION_CREATE_DOCUMENT);
+   save.addCategory(Intent.CATEGORY_OPENABLE);
+   save.addDataType("application/vnd.google-earth.kml+xml");
+   ActivityMonitor export=addMonitor(save,new ActivityResult(Activity.RESULT_OK,
+     new Intent().setData(LifecycleFixtureProvider.COPY_KML)),true);
+   try{
+    check(waitText(file).performAction(AccessibilityNodeInfo.ACTION_LONG_CLICK),"the same file can be copied to Android storage");
+    clickDescription("Сохранить копию…");waitText("Копия сохранена");
+    try(InputStream input=context.getContentResolver().openInputStream(LifecycleFixtureProvider.COPY_KML)){
+     byte[] saved=new byte[content.length];new DataInputStream(input).readFully(saved);
+     check(export.getHits()==1&&Arrays.equals(saved,content)&&input.read()==-1,"external copy preserves the exact file bytes");
+    }
+    check(destination.isFile()&&Arrays.equals(hash(expected),hash(destination)),"saving a copy preserves the local file");
+    mapEvidence("local-marks-copy","after","Копия сохранена","file copied through the Android create-document picker");
+   }finally{removeMonitor(export);}
 
    library.getPreferences(0).edit().putString("deviceTree",LifecycleFixtureProvider.MAP_TREE.toString()).commit();
    clickDescription("Закрыть локальные метки");
