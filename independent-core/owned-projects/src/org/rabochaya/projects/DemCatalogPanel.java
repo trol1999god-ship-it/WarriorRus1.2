@@ -31,7 +31,7 @@ final class DemCatalogPanel extends LinearLayout {
   void open(double[] bounds);
  }
 
- private static final int TEXT=0xff17324a;
+ private static final int TEXT=MultiCam.INK;
  private static final int[] DEFAULT_COLORS={0xff77c299,0xffcbdb89,0xffa3bb82,0xffd0d5da,0xffedc58b,0xff93adce};
  private final Activity owner;
  private final long project;
@@ -195,7 +195,7 @@ final class DemCatalogPanel extends LinearLayout {
   FrameLayout card=new FrameLayout(owner);
   artwork(card,style);
   View veil=new View(owner);
-  veil.setBackgroundColor(0x75ffffff);
+  veil.setBackgroundColor(0x8c1a2118);
   card.addView(veil,new FrameLayout.LayoutParams(-1,-1));
   LinearLayout row=new LinearLayout(owner);
   row.setPadding(dp(6),dp(5),0,dp(5));

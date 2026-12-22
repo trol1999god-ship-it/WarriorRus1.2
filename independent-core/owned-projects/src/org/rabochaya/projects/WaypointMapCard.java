@@ -29,7 +29,7 @@ import java.util.TimeZone;
 
 /** Point callout and scrollable details opened from the map. */
 final class WaypointMapCard {
- private static final int PANEL=0xff232e1e, INK=0xffedf1e8;
+ private static final int PANEL=MultiCam.PAPER, INK=MultiCam.INK;
  private final Activity owner;
  private final LocalMapView map;
  private final KmlProject.Feature feature;
@@ -141,6 +141,7 @@ final class WaypointMapCard {
 
   LinearLayout header=new LinearLayout(owner);
   header.setGravity(Gravity.CENTER_VERTICAL);
+  header.setBackground(MultiCam.header(owner));
   header.setPadding(dp(14),dp(10),dp(8),dp(10));
   TextView pin=text("",16,Typeface.NORMAL);
   pin.setCompoundDrawables(icon("center_pin",24),null,null,null);
@@ -213,7 +214,7 @@ final class WaypointMapCard {
   TextView row=text(item.title,16,Typeface.NORMAL);
   row.setGravity(Gravity.CENTER_VERTICAL);
   row.setPadding(dp(18),0,dp(14),0);
-  row.setCompoundDrawables(icon(item.icon,20),null,null,null);
+  row.setCompoundDrawables(icon(MultiCam.action(item.title,item.icon),23),null,null,null);
   row.setCompoundDrawablePadding(dp(13));
   row.setOnClickListener(v->{if(item.dismissOnAction)dialog.dismiss();item.action.run();});
   body.addView(row,new LinearLayout.LayoutParams(-1,dp(48)));
@@ -223,7 +224,7 @@ final class WaypointMapCard {
   int count=actions.size()+1;
   int width=Math.max(1,map.getWidth()-dp(20));
   int columns=Math.max(2,Math.min(count,width/dp(94)));
-  int cell=Math.min(dp(112),width/columns);
+  int cell=Math.min(dp(133),width/columns);
   LinearLayout row=null;
   for(int index=0;index<count;index++){
    if(index%columns==0){
@@ -236,10 +237,12 @@ final class WaypointMapCard {
    button.setContentDescription(action.title);
    button.setGravity(Gravity.CENTER);
    button.setPadding(dp(4),dp(7),dp(4),dp(6));
-   button.setCompoundDrawables(null,icon(action.icon,28),null,null);
+   button.setCompoundDrawables(null,icon(MultiCam.action(action.title,action.icon),30),null,null);
    button.setCompoundDrawablePadding(dp(4));
-   button.setMinHeight(dp(62));
-   button.setBackground(WorkspaceUi.panel(owner,0xff303d2b,0xff3d4d36,6));
+   button.setMinHeight(dp(74));
+   boolean danger=action==delete;
+   button.setBackground(WorkspaceUi.panel(owner,danger?0xff392a23:MultiCam.TILE,danger?0x66ff7875:MultiCam.LINE,10));
+   if(danger)button.setTextColor(MultiCam.DANGER);
    button.setOnClickListener(v->{if(action.dismissOnAction)card.dismiss();action.action.run();});
    LinearLayout.LayoutParams size=new LinearLayout.LayoutParams(cell-dp(6),-1);
    size.setMargins(dp(3),dp(5),dp(3),dp(5));
@@ -261,7 +264,9 @@ final class WaypointMapCard {
   LinearLayout row=new LinearLayout(owner);
   row.setGravity(Gravity.CENTER_VERTICAL);
   row.setPadding(dp(8),dp(8),dp(8),dp(4));
-  TextView label=text(title,12,Typeface.NORMAL);
+  TextView label=text(title,12,Typeface.BOLD);
+  label.setLetterSpacing(.07f);
+  label.setTextColor(MultiCam.GOLD);
   row.addView(label,new LinearLayout.LayoutParams(-2,-2));
   LinearLayout.LayoutParams line=new LinearLayout.LayoutParams(0,dp(1),1);
   line.leftMargin=dp(8);
@@ -278,11 +283,11 @@ final class WaypointMapCard {
 
  private void addValue(LinearLayout body,String heading,String value){
   LinearLayout row=new LinearLayout(owner);
-  TextView label=text(heading,12,Typeface.ITALIC);
+  TextView label=text(heading,14,Typeface.NORMAL);
   label.setGravity(Gravity.RIGHT);
   label.setPadding(0,0,dp(8),0);
-  row.addView(label,new LinearLayout.LayoutParams(dp(84),-2));
-  row.addView(text(value,13,Typeface.BOLD),new LinearLayout.LayoutParams(0,-2,1));
+  row.addView(label,new LinearLayout.LayoutParams(dp(112),-2));
+  row.addView(text(value,15,Typeface.BOLD),new LinearLayout.LayoutParams(0,-2,1));
   body.addView(row,new LinearLayout.LayoutParams(-1,-2));
  }
 

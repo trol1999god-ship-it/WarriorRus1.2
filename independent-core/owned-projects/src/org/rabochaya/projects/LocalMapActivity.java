@@ -143,7 +143,9 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
   createCompassPanel(scene,edge);
   coordinates=label("Координаты центра · WGS 84",11);coordinates.setBackground(MapHud.panel(this));coordinates.setTextColor(MapHud.INK);coordinates.setContentDescription("Настройки координат центра");coordinates.setOnClickListener(v->coordinateOptions());coordinates.setVisibility(getPreferences(0).getBoolean("show_coordinates",true)?View.VISIBLE:View.GONE);
   coordinates.setIncludeFontPadding(false);
-  coordinates.setPadding(edge,WorkspaceUi.dp(this,2),edge,WorkspaceUi.dp(this,2));
+  coordinates.setTypeface(WorkspaceUi.font(this),android.graphics.Typeface.BOLD);
+  coordinates.setLineSpacing(WorkspaceUi.dp(this,3),1f);
+  coordinates.setPadding(WorkspaceUi.dp(this,12),WorkspaceUi.dp(this,8),WorkspaceUi.dp(this,12),WorkspaceUi.dp(this,8));
   coordinateBar.addView(coordinates,new LinearLayout.LayoutParams(-2,-2,1));
   targetStatus=label("",11);
   targetStatus.setBackground(MapHud.panel(this));
@@ -193,6 +195,7 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
   });
   zoomButtons=new LinearLayout(this);
   zoomButtons.setOrientation(LinearLayout.VERTICAL);
+  zoomButtons.setBackground(MultiCam.pattern(this,182,12));
   zoomButtons.setVisibility(getPreferences(0).getBoolean("show_zoom",true)?View.VISIBLE:View.GONE);
   FrameLayout.LayoutParams zoomLayout=new FrameLayout.LayoutParams(control,-2,Gravity.BOTTOM|Gravity.RIGHT);
   zoomLayout.setMargins(0,0,edge,bottom);
@@ -572,7 +575,7 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
    changeTileDetail(step);
    return true;
   });
-  MapHud.insetButton(this,button,6,11);
+  MapHud.insetButton(this,button,3,11);
   return button;
  }
  private WorkspaceUi.Item dockAction(String title,Runnable action){return item(title,()->{if(!busy)action.run();});}
@@ -835,7 +838,7 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
   TextView section=new TextView(theme);
   section.setText(title);
   section.setTextSize(12);
-  section.setTextColor(0xffd5ddca);
+  section.setTextColor(MultiCam.SUB);
   section.setPadding(0,WorkspaceUi.dp(this,6),0,0);
   return section;
  }
@@ -1004,7 +1007,9 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
  }
  private android.graphics.drawable.Drawable panelBackground(){
   SharedPreferences prefs=getPreferences(0);
-  if(prefs.contains(CanvasPanelStyle.BACKGROUND_ARGB)||!prefs.contains("map_panel_color"))
+  if(!prefs.contains(CanvasPanelStyle.BACKGROUND_ARGB)&&!prefs.contains("map_panel_color"))
+   return MapHud.panel(this);
+  if(prefs.contains(CanvasPanelStyle.BACKGROUND_ARGB))
    return new android.graphics.drawable.ColorDrawable(panelBackgroundColor());
   return statusBackground(prefs.getInt("map_panel_color",0));
  }
@@ -1014,9 +1019,10 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
   int size=CanvasPanelStyle.textSize(prefs);
   int background=panelBackgroundColor();
   int ink=(android.graphics.Color.red(background)*299+android.graphics.Color.green(background)*587
-      +android.graphics.Color.blue(background)*114)<128000?MapHud.INK:WorkspaceUi.TEXT;
+      +android.graphics.Color.blue(background)*114)<128000?MapHud.INK:0xff172014;
   for(TextView view:new TextView[]{coordinates,targetStatus,tileCoverage,scaleValue}){
-   view.setBackground(panelBackground());
+   boolean stock=!prefs.contains(CanvasPanelStyle.BACKGROUND_ARGB)&&!prefs.contains("map_panel_color");
+   view.setBackground(stock&&view==coordinates?MultiCam.pattern(this,55,11):panelBackground());
    view.setTextColor(ink);
    view.setTextSize(size);
   }
@@ -1058,7 +1064,7 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
    android.text.SpannableString text=new android.text.SpannableString(title+"\n"+summary);
    int begin=title.length()+1;
    text.setSpan(new android.text.style.RelativeSizeSpan(.85f),begin,text.length(),0);
-   text.setSpan(new android.text.style.ForegroundColorSpan(0xff555555),begin,text.length(),0);
+   text.setSpan(new android.text.style.ForegroundColorSpan(MultiCam.SUB),begin,text.length(),0);
    CheckBox control=new CheckBox(this);
    control.setText(text);
    control.setTextSize(16);
@@ -1865,19 +1871,19 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
     .setPositiveButton("Закрыть",null);
   return displayDialog.create();
  }
- private void newProject(){if(!canLeave())return;final EditText name=new EditText(this);name.setTextColor(0xff202020);name.setBackgroundColor(-1);final AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Новый проект").setView(name).setPositiveButton("Создать",null).setNegativeButton("Отмена",null).create();dialog.setOnShowListener(d->dialog.getButton(-1).setOnClickListener(v->{String title=name.getText().toString().trim();if(title.isEmpty()||title.length()>1000){name.setError("Название: от 1 до 1000 символов");return;}busy=true;dialog.dismiss();worker.execute(()->{try{final long id=ProjectSession.create(this,title);runOnUiThread(()->{if(!disposed){LocalMapActivity.open(this,id);finish();}});}catch(final Exception e){runOnUiThread(()->{if(!disposed){busy=false;error("Не удалось создать проект: "+e.getMessage());}});}});}));dialog.show();}
- private TextView coordinateCaption(String text){TextView label=new TextView(this);label.setText(text);label.setTextColor(0xff202020);label.setTypeface(WorkspaceUi.font(this));return label;}
+ private void newProject(){if(!canLeave())return;final EditText name=new EditText(this);name.setTextColor(MultiCam.INK);name.setBackgroundColor(MultiCam.TILE);final AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Новый проект").setView(name).setPositiveButton("Создать",null).setNegativeButton("Отмена",null).create();dialog.setOnShowListener(d->dialog.getButton(-1).setOnClickListener(v->{String title=name.getText().toString().trim();if(title.isEmpty()||title.length()>1000){name.setError("Название: от 1 до 1000 символов");return;}busy=true;dialog.dismiss();worker.execute(()->{try{final long id=ProjectSession.create(this,title);runOnUiThread(()->{if(!disposed){LocalMapActivity.open(this,id);finish();}});}catch(final Exception e){runOnUiThread(()->{if(!disposed){busy=false;error("Не удалось создать проект: "+e.getMessage());}});}});}));dialog.show();}
+ private TextView coordinateCaption(String text){TextView label=new TextView(this);label.setText(text);label.setTextColor(MultiCam.INK);label.setTypeface(WorkspaceUi.font(this));return label;}
  private CoordinatePicker coordinateSpinner(LinearLayout form,int selected,String description,String[] names){
   CoordinatePicker picker=new CoordinatePicker(this,selected,description,names,false,true);
   form.addView(picker,new LinearLayout.LayoutParams(-1,-2));
   return picker;
  }
- private LinearLayout coordinateForm(){LinearLayout form=new LinearLayout(this);form.setOrientation(LinearLayout.VERTICAL);int pad=WorkspaceUi.dp(this,16);form.setPadding(pad,pad,pad,pad);form.setBackgroundColor(-1);return form;}
+ private LinearLayout coordinateForm(){LinearLayout form=new LinearLayout(this);form.setOrientation(LinearLayout.VERTICAL);int pad=WorkspaceUi.dp(this,16);form.setPadding(pad,pad,pad,pad);form.setBackgroundColor(MultiCam.TILE);return form;}
  private void refreshCoordinates(){if(map!=null){double[] v=map.viewport();center(MapMath.lat(v[1]),MapMath.lon(v[0]),v[2]);}}
  private void coordinateOptions(){
   LinearLayout form=coordinateForm();
   String[] names=CoordinateSettings.locationFormatNames();
-  form.addView(coordinateCaption("Формат местоположения"));final CoordinatePicker primary=coordinateSpinner(form,CoordinateSettings.primary(this),"Основной формат координат",names);form.addView(coordinateCaption("Доп. формат местоположения"));final CoordinatePicker secondary=coordinateSpinner(form,CoordinateSettings.secondary(this),"Дополнительный формат координат",names);final CheckBox enabled=new CheckBox(this);enabled.setText("Показывать дополнительные координаты");enabled.setTextColor(0xff202020);enabled.setTypeface(WorkspaceUi.font(this));enabled.setChecked(CoordinateSettings.prefs(this).getBoolean("show_secondary",true));form.addView(enabled);
+  form.addView(coordinateCaption("Формат местоположения"));final CoordinatePicker primary=coordinateSpinner(form,CoordinateSettings.primary(this),"Основной формат координат",names);form.addView(coordinateCaption("Доп. формат местоположения"));final CoordinatePicker secondary=coordinateSpinner(form,CoordinateSettings.secondary(this),"Дополнительный формат координат",names);final CheckBox enabled=new CheckBox(this);enabled.setText("Показывать дополнительные координаты");enabled.setTextColor(MultiCam.INK);enabled.setTypeface(WorkspaceUi.font(this));enabled.setChecked(CoordinateSettings.prefs(this).getBoolean("show_secondary",true));form.addView(enabled);
   ScrollView scroll=new ScrollView(this);scroll.addView(form);new AlertDialog.Builder(this).setTitle("Координаты центра карты").setView(scroll).setPositiveButton("Сохранить",(d,w)->{CoordinateSettings.prefs(this).edit().putInt("primary",primary.choice()).putInt("secondary",secondary.choice()).putBoolean("show_secondary",enabled.isChecked()).commit();map.setGridFormats(CoordinateSettings.primary(this),CoordinateSettings.secondary(this));refreshCoordinates();}).setNegativeButton("Отмена",null).setNeutralButton("Копировать",(d,w)->{if(map!=null){double[] v=map.viewport();android.content.ClipboardManager clipboard=(android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE);if(clipboard!=null){int selected=primary.choice();double lat=MapMath.lat(v[1]),lon=MapMath.lon(v[0]);String text=CoordinateSettings.name(this,selected)+": "+CoordinateSettings.display(this,lat,lon,selected);if(enabled.isChecked()){int second=secondary.choice();text+="\n"+CoordinateSettings.name(this,second)+": "+CoordinateSettings.display(this,lat,lon,second);}clipboard.setPrimaryClip(ClipData.newPlainText("Координаты центра карты",text));Toast.makeText(this,"Координаты скопированы",Toast.LENGTH_SHORT).show();}}}).show();
  }
  private void search(){
@@ -1890,7 +1896,7 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
   form.setPadding(pad,0,pad,0);
   TextView criterion=new TextView(theme);
   criterion.setText("Критерий поиска");
-  criterion.setTextColor(0xffedf1e8);
+  criterion.setTextColor(MultiCam.INK);
   form.addView(criterion);
   int selected=getPreferences(0).getInt("map_search_format",-1);
   if(selected>Coordinates.MGRS&&CoordinateSettings.catalog(this).get(selected)==null
@@ -2027,7 +2033,7 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
  private void pickTiff(){if(!canLeave())return;Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_LOCAL_ONLY,true);startActivityForResult(i,IMPORT_TIFF);}
  private void pickOzi(){if(!canLeave())return;Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_LOCAL_ONLY,true).putExtra(Intent.EXTRA_ALLOW_MULTIPLE,true);startActivityForResult(i,IMPORT_OZI);}
  private String selectedName(Uri uri)throws IOException{if(!"content".equals(uri.getScheme())&&!"file".equals(uri.getScheme()))throw new IOException("Выберите локальные файлы");String name=null;if("content".equals(uri.getScheme()))try(android.database.Cursor cursor=getContentResolver().query(uri,new String[]{android.provider.OpenableColumns.DISPLAY_NAME},null,null,null)){if(cursor!=null&&cursor.moveToFirst())name=cursor.getString(0);}if(name==null&&"file".equals(uri.getScheme()))name=new File(uri.getPath()).getName();if(name==null||name.isEmpty()||name.length()>255||name.indexOf('/')>=0||name.indexOf('\\')>=0)throw new IOException("Не удалось определить имя выбранного файла");return name;}
- private void selectedOzi(Intent intent){if(!canLeave())return;try{ClipData clip=intent.getClipData();if(clip==null||clip.getItemCount()!=2)throw new IOException("Выберите одновременно два файла: .map и его PNG/JPEG/BMP/GIF/OZF2");Uri first=clip.getItemAt(0).getUri(),second=clip.getItemAt(1).getUri();if(first==null||second==null||first.equals(second))throw new IOException("Нужны два разных локальных файла");String firstName=selectedName(first),secondName=selectedName(second);boolean firstMap=firstName.toLowerCase(Locale.ROOT).endsWith(".map"),secondMap=secondName.toLowerCase(Locale.ROOT).endsWith(".map");if(firstMap==secondMap)throw new IOException("Нужны один .map и одно изображение");final Uri calibration=firstMap?first:second,image=firstMap?second:first;final String imageName=firstMap?secondName:firstName;final CheckBox legacy=new CheckBox(this);legacy.setText("Кодировка .map: Windows-1251 (явно)");legacy.setTextColor(0xff202020);legacy.setMinHeight((int)(48*getResources().getDisplayMetrics().density));legacy.setChecked(false);AlertDialog confirm=new AlertDialog.Builder(this).setTitle("Импорт Ozi").setView(legacy).setMessage("Явно выбраны .map и "+imageName+". По умолчанию UTF-8/ASCII; Windows-1251 только по явному выбору ниже. WGS 84 / Latitude–Longitude, affine по минимум 3 точкам, MSF=1, полный PNG/JPEG, raw BMP24/32 (INFO40, без alpha), один полный статический GIF или незашифрованный OZF2. .map до 128 КиБ; GIF до 16 МиБ / 4 млн пикселей, декодирование до 15 секунд, остальные изображения до 512 МиБ. Результат до 512 МиБ / 20 000 тайлов. Только после успешной проверки будет заменён приватный MBTiles этого проекта. Исходные файлы и объекты сохранятся.").setPositiveButton("Импортировать",(d,w)->importOzi(calibration,image,imageName,legacy.isChecked()?OziCalibration.Encoding.WINDOWS1251:OziCalibration.Encoding.UTF8)).setNegativeButton("Отмена",null).create();confirm.setOnShowListener(d->compositionFont(confirm.getWindow().getDecorView()));confirm.show();}catch(Exception e){error(e.getMessage());}}
+ private void selectedOzi(Intent intent){if(!canLeave())return;try{ClipData clip=intent.getClipData();if(clip==null||clip.getItemCount()!=2)throw new IOException("Выберите одновременно два файла: .map и его PNG/JPEG/BMP/GIF/OZF2");Uri first=clip.getItemAt(0).getUri(),second=clip.getItemAt(1).getUri();if(first==null||second==null||first.equals(second))throw new IOException("Нужны два разных локальных файла");String firstName=selectedName(first),secondName=selectedName(second);boolean firstMap=firstName.toLowerCase(Locale.ROOT).endsWith(".map"),secondMap=secondName.toLowerCase(Locale.ROOT).endsWith(".map");if(firstMap==secondMap)throw new IOException("Нужны один .map и одно изображение");final Uri calibration=firstMap?first:second,image=firstMap?second:first;final String imageName=firstMap?secondName:firstName;final CheckBox legacy=new CheckBox(this);legacy.setText("Кодировка .map: Windows-1251 (явно)");legacy.setTextColor(MultiCam.INK);legacy.setMinHeight((int)(48*getResources().getDisplayMetrics().density));legacy.setChecked(false);AlertDialog confirm=new AlertDialog.Builder(this).setTitle("Импорт Ozi").setView(legacy).setMessage("Явно выбраны .map и "+imageName+". По умолчанию UTF-8/ASCII; Windows-1251 только по явному выбору ниже. WGS 84 / Latitude–Longitude, affine по минимум 3 точкам, MSF=1, полный PNG/JPEG, raw BMP24/32 (INFO40, без alpha), один полный статический GIF или незашифрованный OZF2. .map до 128 КиБ; GIF до 16 МиБ / 4 млн пикселей, декодирование до 15 секунд, остальные изображения до 512 МиБ. Результат до 512 МиБ / 20 000 тайлов. Только после успешной проверки будет заменён приватный MBTiles этого проекта. Исходные файлы и объекты сохранятся.").setPositiveButton("Импортировать",(d,w)->importOzi(calibration,image,imageName,legacy.isChecked()?OziCalibration.Encoding.WINDOWS1251:OziCalibration.Encoding.UTF8)).setNegativeButton("Отмена",null).create();confirm.setOnShowListener(d->compositionFont(confirm.getWindow().getDecorView()));confirm.show();}catch(Exception e){error(e.getMessage());}}
  private void copyRasterInput(Uri uri,File destination,long limit)throws IOException{try(InputStream in=getContentResolver().openInputStream(uri);FileOutputStream out=new FileOutputStream(destination)){if(in==null)throw new IOException("Не удалось открыть выбранный файл");byte[] buffer=new byte[65536];long count=0;int n;while((n=in.read(buffer))!=-1){if(disposed)throw new IOException("Импорт отменён");if(n>limit-count)throw new IOException("Выбранный файл превышает предел импорта");count+=n;out.write(buffer,0,n);}out.getFD().sync();}}
  private void importOzi(final Uri calibration,final Uri image,final String imageName,final OziCalibration.Encoding encoding){final String expected;try{expected=LocalRasterStore.stamp(mapFile());}catch(IOException e){error(e.getMessage());return;}busy=true;setMapFeedback("Проверка и преобразование Ozi…");worker.execute(()->{File mapSource=null,imageSource=null,prepared=null;String failure=null;double[] bounds=null;try{mapSource=File.createTempFile("ozi-calibration-",".map",getFilesDir());imageSource=File.createTempFile("ozi-image-",".tmp",getFilesDir());copyRasterInput(calibration,mapSource,OziCalibration.MAX_BYTES);copyRasterInput(image,imageSource,Long.MAX_VALUE);try(OziRaster raster=new OziRaster(mapSource,imageSource,imageName,encoding)){GeoRasterTransform t=raster.transform();bounds=new double[]{t.west,t.south,t.east,t.north};}prepared=File.createTempFile("ozi-map-",".mbtiles",getFilesDir());OziImport.write(mapSource,imageSource,imageName,prepared,(done,total)->{if(disposed)throw new IOException("Импорт отменён");},encoding);try(OfflineTiles checked=new OfflineTiles(prepared)){}synchronized(LocalRasterStore.class){if(disposed)throw new IOException("Импорт отменён");ProjectStore store=new ProjectStore(this);try{store.load(projectId);}finally{store.close();}LocalRasterStore.replace(prepared,mapFile(),expected);prepared=null;}}catch(Exception e){failure=e.getMessage();}finally{if(mapSource!=null)mapSource.delete();if(imageSource!=null)imageSource.delete();if(prepared!=null)prepared.delete();}importFinished(failure,bounds);});}
  private void confirmHillshade(){if(!canLeave())return;final long owner=projectId;try{final String sourceStamp,targetStamp;synchronized(LocalRasterStore.class){if(!DemActivity.file(this,owner).isFile())throw new IOException("Сначала установите DEM этого проекта");try(HgtRaster source=HgtRaster.owned(DemActivity.file(this,owner),owner)){}sourceStamp=LocalRasterStore.stamp(DemActivity.file(this,owner));targetStamp=LocalRasterStore.stamp(mapFile());}AlertDialog confirm=new AlertDialog.Builder(this).setTitle("Создать рельеф DEM").setMessage("Из установленного HGT будет создана серая отмывка: свет с азимута 315°, высота света 45°, без увеличения высот. WGS84, метры SRTM; прозрачные ячейки при NoData. \n\n«Создать» заменит сохранённую локальную карту этого проекта. Исходный DEM, объекты, вложения и кеш сохранятся. До 512 МиБ / 20 000 тайлов. В составе карт локальный слой добавляется явно.").setPositiveButton("Создать",(d,w)->buildHillshade(owner,sourceStamp,targetStamp)).setNegativeButton("Отмена",null).create();confirm.setOnShowListener(d->compositionFont(confirm.getWindow().getDecorView()));confirm.show();}catch(Exception e){error("Рельеф не создан: "+e.getMessage());}}
@@ -2072,7 +2078,7 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
 
  private void mapSnapshotOptions() {
   if(busy||map==null||pendingMapSnapshot!=null)return;
-  AlertDialog.Builder builder=new AlertDialog.Builder(this,android.R.style.Theme_Material_Dialog_Alert);
+  AlertDialog.Builder builder=new AlertDialog.Builder(this);
   Context theme=builder.getContext();
   LinearLayout form=new LinearLayout(theme);
   form.setOrientation(LinearLayout.VERTICAL);
@@ -2153,9 +2159,9 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
   WorkspaceUi.showDialog(this,dialog);
   android.graphics.drawable.GradientDrawable panel=new android.graphics.drawable.GradientDrawable(
     android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
-    new int[]{0xff35402b,0xff222b1c});
+    new int[]{MultiCam.PANEL,MultiCam.PAPER});
   panel.setCornerRadius(WorkspaceUi.dp(this,8));
-  panel.setStroke(WorkspaceUi.dp(this,1),0xff444f39);
+  panel.setStroke(WorkspaceUi.dp(this,1),MultiCam.EDGE);
   dialog.getWindow().setBackgroundDrawable(new android.graphics.drawable.InsetDrawable(
     panel,WorkspaceUi.dp(this,16)));
   dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setTextColor(0xffe4e8dd);
@@ -2199,7 +2205,7 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
   Context theme=form.getContext();
   Spinner spinner=new Spinner(theme,Spinner.MODE_DROPDOWN);
   spinner.setContentDescription(label);
-  spinner.setBackgroundTintList(android.content.res.ColorStateList.valueOf(0xffd5ddca));
+  spinner.setBackgroundTintList(android.content.res.ColorStateList.valueOf(MultiCam.SUB));
   android.graphics.drawable.GradientDrawable popup=new android.graphics.drawable.GradientDrawable();
   popup.setColor(0xff293322);
   popup.setCornerRadius(WorkspaceUi.dp(this,6));
@@ -2935,13 +2941,13 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
 
  private EditText field(LinearLayout form,String hint,String value,boolean multiline,boolean properties){
   TextView caption=new TextView(this);caption.setText(hint);caption.setTypeface(WorkspaceUi.font(this));
-  caption.setTextColor(properties?0xffedf1e8:WorkspaceUi.TEXT);form.addView(caption);
+  caption.setTextColor(properties?MultiCam.INK:WorkspaceUi.TEXT);form.addView(caption);
   EditText input=new EditText(this);
   input.setText(value);
-  input.setTextColor(properties?0xffedf1e8:0xff202020);
-  input.setHintTextColor(properties?0xffc7d0bc:0xff606060);
-  if(properties)input.setBackgroundTintList(android.content.res.ColorStateList.valueOf(0xffc7bc64));
-  else input.setBackgroundColor(0xffffffff);
+  input.setTextColor(properties?MultiCam.INK:MultiCam.INK);
+  input.setHintTextColor(properties?0xffc7d0bc:MultiCam.SUB);
+  if(properties)input.setBackgroundTintList(android.content.res.ColorStateList.valueOf(MultiCam.GOLD));
+  else input.setBackgroundColor(MultiCam.TILE);
   input.setSingleLine(!multiline);
   input.setInputType(android.text.InputType.TYPE_CLASS_TEXT|(multiline?android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE:0));
   input.setTypeface(WorkspaceUi.font(this));
@@ -2959,7 +2965,7 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
   row.setGravity(Gravity.CENTER_VERTICAL);
   row.setPadding(inset,0,inset,0);
   row.setMinHeight(WorkspaceUi.dp(this,42));
-  row.setBackground(WorkspaceUi.panel(this,0xff3a482d,0xff48563d,2));
+  row.setBackground(WorkspaceUi.panel(this,MultiCam.TILE,MultiCam.LINE,2));
   android.graphics.drawable.Drawable icon=MapHud.controlIcon(this,glyph);
   icon.setBounds(0,0,size,size);
   row.setCompoundDrawables(icon,null,null,null);
@@ -2992,7 +2998,7 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
   LinearLayout form=editFields();
   int horizontal=WorkspaceUi.dp(this,properties?20:18),vertical=WorkspaceUi.dp(this,12);
   form.setPadding(horizontal,vertical,horizontal,vertical);
-  if(!properties)form.setBackgroundColor(0xffedf5fb);
+  if(!properties)form.setBackgroundColor(MultiCam.PAPER);
   final EditText name=field(form,properties?"Имя":"Название",
     state!=null?state.getString("name",""):feature==null?"":feature.name,false,properties);
   LinearLayout noteFields=editFields();

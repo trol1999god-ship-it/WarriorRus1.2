@@ -49,6 +49,7 @@ public final class MapCatalogActivity extends Activity {
   setContentView(root);
   LinearLayout header=new LinearLayout(this);
   header.setGravity(Gravity.CENTER_VERTICAL);
+  header.setBackground(MultiCam.header(this));
   root.addView(header,new LinearLayout.LayoutParams(-1,dp(66)));
   menuButton=icon("☰","Меню онлайн-карт",this::menu);
   header.addView(menuButton,new LinearLayout.LayoutParams(dp(48),-1));
@@ -56,7 +57,7 @@ public final class MapCatalogActivity extends Activity {
   title.setPadding(dp(9),0,0,0);
   header.addView(title,new LinearLayout.LayoutParams(0,-2,1));
   TextView close=icon("×",availableMaps&&!layerPick?"Закрыть доступные карты":"Закрыть онлайн-карты",this::finish);
-  close.setTextColor(0xffd27165);
+  close.setTextColor(MultiCam.DANGER);
   header.addView(close,new LinearLayout.LayoutParams(dp(44),-1));
   actionsButton=icon("⋮","Действия каталога",this::menu);
   header.addView(actionsButton,new LinearLayout.LayoutParams(dp(44),-1));
@@ -70,7 +71,7 @@ public final class MapCatalogActivity extends Activity {
   onlinePane.setOrientation(LinearLayout.VERTICAL);
   details.addView(onlinePane,new FrameLayout.LayoutParams(-1,-1));
   addCacheMeter();
-  state=label("Чтение локального кеша…",12,0xffc7e1f8);
+  state=label("Чтение локального кеша…",12,MultiCam.SUB);
   state.setPadding(dp(16),0,dp(16),dp(6));
   onlinePane.addView(state);
   scroll=new ScrollView(this);
@@ -80,7 +81,7 @@ public final class MapCatalogActivity extends Activity {
   scroll.addView(list);
   if(availableMaps){
    sectionPane=new ScrollView(this);
-   sectionPane.setBackgroundColor(0xfff5f8fc);
+   sectionPane.setBackgroundColor(MultiCam.PAPER);
    details.addView(sectionPane,new FrameLayout.LayoutParams(-1,-1));
    sectionBody=new LinearLayout(this);
    sectionBody.setOrientation(LinearLayout.VERTICAL);
@@ -92,14 +93,14 @@ public final class MapCatalogActivity extends Activity {
  }
  private void addTree(LinearLayout panes){
   ScrollView treeScroll=new ScrollView(this);
-  treeScroll.setBackgroundColor(0xffe6eef7);
+  treeScroll.setBackgroundColor(MultiCam.PANEL);
   int width=dp(Math.min(180,getResources().getConfiguration().screenWidthDp*.39f));
   panes.addView(treeScroll,new LinearLayout.LayoutParams(width,-1));
   LinearLayout tree=new LinearLayout(this);
   tree.setOrientation(LinearLayout.VERTICAL);
   tree.setPadding(dp(4),dp(9),dp(4),dp(9));
   treeScroll.addView(tree);
-  String[] icons={"maps","layer_info","files"};
+  String[] icons={"maps","slope","files"};
   for(int index=0;index<SECTIONS.length;index++){
    final int destination=index;
    Button row=new Button(this);
@@ -108,7 +109,7 @@ public final class MapCatalogActivity extends Activity {
    row.setTypeface(WorkspaceUi.font(this));
    row.setAllCaps(false);
    row.setTextSize(13);
-   row.setTextColor(0xff17324a);
+   row.setTextColor(MultiCam.INK);
    row.setGravity(Gravity.LEFT|Gravity.CENTER_VERTICAL);
    row.setPadding(dp(6),dp(6),dp(5),dp(6));
    row.setMinHeight(dp(48));
@@ -121,7 +122,7 @@ public final class MapCatalogActivity extends Activity {
    if(layerPick&&index==1)row.setVisibility(View.GONE);
   }
   View divider=new View(this);
-  divider.setBackgroundColor(0xffb3c5d6);
+  divider.setBackgroundColor(MultiCam.LINE);
   panes.addView(divider,new LinearLayout.LayoutParams(dp(1),-1));
  }
  private void addCacheMeter(){
@@ -131,7 +132,7 @@ public final class MapCatalogActivity extends Activity {
   onlinePane.addView(storage,new LinearLayout.LayoutParams(-1,dp(50)));
   long total=getFilesDir().getTotalSpace(),used=Math.max(0,total-getFilesDir().getUsableSpace());
   FrameLayout meter=new FrameLayout(this);
-  meter.setBackgroundColor(0xffc7e1f8);
+  meter.setBackgroundColor(MultiCam.TILE);
   storage.addView(meter,new LinearLayout.LayoutParams(0,dp(18),1));
   ProgressBar bar=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);
   bar.setMax(1000);
@@ -153,7 +154,7 @@ public final class MapCatalogActivity extends Activity {
   for(int i=0;i<bookmarks.length;i++){
    boolean selected=i==section;
    bookmarks[i].setSelected(selected);
-   bookmarks[i].setBackground(WorkspaceUi.panel(this,selected?0xffcadff6:0xffe6eef7,selected?0xff9bbbdc:0xffe6eef7,3));
+   bookmarks[i].setBackground(WorkspaceUi.panel(this,selected?MultiCam.TILE:MultiCam.PANEL,selected?MultiCam.GOLD:MultiCam.PANEL,3));
   }
   if(online)return;
   sectionBody.removeAllViews();
@@ -224,7 +225,7 @@ public final class MapCatalogActivity extends Activity {
   });
  }
  private void sectionText(String text,int size){
-  TextView row=label(text,size,0xff17324a);
+  TextView row=label(text,size,MultiCam.INK);
   row.setPadding(0,dp(6),0,dp(6));
   sectionBody.addView(row,new LinearLayout.LayoutParams(-1,-2));
  }
@@ -358,14 +359,14 @@ public final class MapCatalogActivity extends Activity {
  private void render(){if(disposed)return;int y=Math.max(restoreY,scroll.getScrollY());restoreY=0;list.removeAllViews();boolean only=prefs.getBoolean("cached_only",false);String selected=OnlineMapSettings.prefs(this).getString("catalog","");int shown=0;
   for(String group:CatalogIndex.groups()){
    ArrayList<MapCatalog.Entry> entries=new ArrayList<>();for(MapCatalog.Entry e:CatalogIndex.entries(group)){long[] n=cache.get(e.key);if(!only||loading||(n!=null&&n[0]>0))entries.add(e);}if(entries.isEmpty())continue;shown+=entries.size();MapCatalog.Entry current=CatalogIndex.find(selected);boolean open=prefs.getBoolean("expanded_"+group,current!=null&&current.group.equals(group));
-   LinearLayout heading=new LinearLayout(this);heading.setGravity(Gravity.CENTER_VERTICAL);heading.setPadding(dp(12),dp(10),dp(12),dp(10));heading.setMinimumHeight(dp(62));TextView arrow=label(open?"⬆":"⬇",24,WorkspaceUi.MUTED);heading.addView(arrow,new LinearLayout.LayoutParams(dp(36),dp(44)));LinearLayout names=new LinearLayout(this);names.setOrientation(LinearLayout.VERTICAL);TextView title=label(group.toUpperCase(Locale.ROOT),18,-1);names.addView(title);if(open){TextView copyright=label(entries.get(0).source.attribution,12,0xffc7e1f8);copyright.setMaxLines(2);names.addView(copyright);}heading.addView(names,new LinearLayout.LayoutParams(0,-2,1));heading.setContentDescription(group);heading.setOnClickListener(v->{prefs.edit().putBoolean("expanded_"+group,!open).commit();render();});list.addView(heading);View line=new View(this);line.setBackgroundColor(WorkspaceUi.MUTED);list.addView(line,new LinearLayout.LayoutParams(-1,dp(1)));
+   LinearLayout heading=new LinearLayout(this);heading.setGravity(Gravity.CENTER_VERTICAL);heading.setPadding(dp(12),dp(10),dp(12),dp(10));heading.setMinimumHeight(dp(62));TextView arrow=label(open?"⬆":"⬇",24,WorkspaceUi.MUTED);heading.addView(arrow,new LinearLayout.LayoutParams(dp(36),dp(44)));LinearLayout names=new LinearLayout(this);names.setOrientation(LinearLayout.VERTICAL);TextView title=label(group.toUpperCase(Locale.ROOT),18,-1);names.addView(title);if(open){TextView copyright=label(entries.get(0).source.attribution,12,MultiCam.SUB);copyright.setMaxLines(2);names.addView(copyright);}heading.addView(names,new LinearLayout.LayoutParams(0,-2,1));heading.setContentDescription(group);heading.setOnClickListener(v->{prefs.edit().putBoolean("expanded_"+group,!open).commit();render();});list.addView(heading);View line=new View(this);line.setBackgroundColor(WorkspaceUi.MUTED);list.addView(line,new LinearLayout.LayoutParams(-1,dp(1)));
    if(open)for(MapCatalog.Entry e:entries)card(e,selected.equals(e.key));
   }
   if(shown==0){TextView empty=label("В кеше пока нет сохранённых карт",17,-1);empty.setPadding(dp(20),dp(24),dp(20),dp(24));list.addView(empty);}if(!loading)state.setText(only?"Показаны карты с сохранёнными тайлами":"54 источника · 3 набора · только локальные сведения о кеше");scroll.post(()->{if(!disposed)scroll.scrollTo(0,y);});
  }
  private void card(final MapCatalog.Entry e,boolean selected){
   FrameLayout card=new FrameLayout(this);LinearLayout.LayoutParams outer=new LinearLayout.LayoutParams(-1,dp(76));outer.setMargins(dp(12),dp(6),dp(12),dp(8));list.addView(card,outer);Bitmap bitmap=previews.get(e.key);if(bitmap!=null){ImageView image=new ImageView(this);image.setImageBitmap(bitmap);image.setScaleType(ImageView.ScaleType.CENTER_CROP);card.addView(image,new FrameLayout.LayoutParams(-1,-1));}else card.setBackgroundColor(WorkspaceUi.PANEL);
-  View veil=new View(this);veil.setBackgroundColor(0x65ffffff);card.addView(veil,new FrameLayout.LayoutParams(-1,-1));LinearLayout row=new LinearLayout(this);row.setGravity(Gravity.CENTER_VERTICAL);row.setPadding(dp(12),dp(4),dp(2),dp(4));card.addView(row,new FrameLayout.LayoutParams(-1,-1));LinearLayout text=new LinearLayout(this);text.setOrientation(LinearLayout.VERTICAL);text.setGravity(Gravity.END);TextView title=label((selected?"✓ ":"")+e.source.name,19,WorkspaceUi.TEXT);title.setGravity(Gravity.END);title.setMaxLines(2);text.addView(title);long[] n=cache.get(e.key);String cacheText=loading?"Кеш: проверка…":n==null?"Кеш: недоступен":n[0]==0?"Кеш: нет":String.format(Locale.US,"Кеш: %d тайлов · %.1f МиБ",n[0],n[1]/1048576.0);TextView detail=label(e.source.cacheOnly()?"Только кеш · "+cacheText:cacheText,12,WorkspaceUi.TEXT);detail.setGravity(Gravity.END);text.addView(detail);row.addView(text,new LinearLayout.LayoutParams(0,-2,1));text.setContentDescription(e.source.name);text.setOnClickListener(v->choose(e));card.setOnClickListener(v->choose(e));TextView more=icon("☰","Действия: "+e.source.name,()->actions(e));more.setTextColor(WorkspaceUi.TEXT);row.addView(more,new LinearLayout.LayoutParams(dp(48),dp(48)));
+  View veil=new View(this);veil.setBackgroundColor(0x8c1a2118);card.addView(veil,new FrameLayout.LayoutParams(-1,-1));LinearLayout row=new LinearLayout(this);row.setGravity(Gravity.CENTER_VERTICAL);row.setPadding(dp(12),dp(4),dp(2),dp(4));card.addView(row,new FrameLayout.LayoutParams(-1,-1));LinearLayout text=new LinearLayout(this);text.setOrientation(LinearLayout.VERTICAL);text.setGravity(Gravity.END);TextView title=label((selected?"✓ ":"")+e.source.name,19,WorkspaceUi.TEXT);title.setGravity(Gravity.END);title.setMaxLines(2);text.addView(title);long[] n=cache.get(e.key);String cacheText=loading?"Кеш: проверка…":n==null?"Кеш: недоступен":n[0]==0?"Кеш: нет":String.format(Locale.US,"Кеш: %d тайлов · %.1f МиБ",n[0],n[1]/1048576.0);TextView detail=label(e.source.cacheOnly()?"Только кеш · "+cacheText:cacheText,12,WorkspaceUi.TEXT);detail.setGravity(Gravity.END);text.addView(detail);row.addView(text,new LinearLayout.LayoutParams(0,-2,1));text.setContentDescription(e.source.name);text.setOnClickListener(v->choose(e));card.setOnClickListener(v->choose(e));TextView more=icon("☰","Действия: "+e.source.name,()->actions(e));more.setTextColor(WorkspaceUi.TEXT);row.addView(more,new LinearLayout.LayoutParams(dp(48),dp(48)));
  }
  private void choose(MapCatalog.Entry e){if(!layerPick)OnlineMapSettings.select(this,e.key,project);setResult(RESULT_OK,new Intent().putExtra("catalog",e.key));finish();}
  private void returnAction(MapCatalog.Entry e,int action){if(layerPick){Toast.makeText(this,"Кеш и загрузка доступны в меню карты",Toast.LENGTH_SHORT).show();return;}if(e!=null)OnlineMapSettings.select(this,e.key,project);setResult(RESULT_OK,new Intent().putExtra(RESULT_ACTION,action));finish();}

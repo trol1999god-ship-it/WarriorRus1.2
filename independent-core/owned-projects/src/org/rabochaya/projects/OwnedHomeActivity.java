@@ -27,7 +27,7 @@ public final class OwnedHomeActivity extends Activity {
   root=new LinearLayout(this);
   root.setOrientation(LinearLayout.VERTICAL);
   root.setPadding(20,20,20,20);
-  root.setBackgroundColor(0xff232d1d);
+  root.setBackgroundColor(MultiCam.PAPER);
   setContentView(root);
   status=new TextView(this);
   status.setTextColor(-1);

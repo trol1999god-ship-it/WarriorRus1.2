@@ -96,7 +96,7 @@ final class MarkColorDialog {
    TextView chip=new TextView(owner);
    chip.setContentDescription(NAMES[index]);
    chip.setGravity(Gravity.CENTER);
-   chip.setBackground(WorkspaceUi.panel(owner,0xff39472f,0xff48563d,2));
+   chip.setBackground(WorkspaceUi.panel(owner,0xff39472f,MultiCam.LINE,2));
    GradientDrawable dot=new GradientDrawable();
    dot.setShape(GradientDrawable.OVAL);
    dot.setColor(color);
@@ -126,7 +126,7 @@ final class MarkColorDialog {
   alpha.setContentDescription("Непрозрачность цвета");
   alpha.setMax(255);
   alpha.setProgress(opacity);
-  ColorStateList gold=ColorStateList.valueOf(0xffc7bc64);
+  ColorStateList gold=ColorStateList.valueOf(MultiCam.GOLD);
   alpha.setProgressTintList(gold);
   alpha.setThumbTintList(gold);
   fields.addView(alpha,new LinearLayout.LayoutParams(-1,dp(36)));
@@ -139,7 +139,7 @@ final class MarkColorDialog {
 
   WorkspaceUi.showDialog(owner,dialog);
   WorkspaceUi.fitRecordedDialogOnWideMap(owner,dialog);
-  dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setTextColor(0xffebeee3);
+  dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setTextColor(MultiCam.INK);
   dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v->{
    if(immediateChoice){
     dialog.dismiss();

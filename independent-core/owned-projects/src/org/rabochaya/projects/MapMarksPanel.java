@@ -38,7 +38,7 @@ final class MapMarksPanel extends LinearLayout {
   "Расстояние от центра экрана (1–9)","Расстояние от центра экрана (9–1)",
   "Высота (1–9)","Высота (9–1)","Иконка (1–9)"
  };
- private static final int PAPER=0xff212c1c, INK=0xffeff2e9;
+ private static final int PAPER=MultiCam.PANEL, INK=MultiCam.INK;
 
  interface Actions {
   void close();
@@ -103,12 +103,12 @@ final class MapMarksPanel extends LinearLayout {
   if(order<0||order>=ORDERS.length)order=previous;
   sortRows();
   setOrientation(VERTICAL);
-  setBackgroundColor(PAPER);
+  setBackground(WorkspaceUi.panel(owner,PAPER,MultiCam.EDGE,12));
   setClickable(true);
 
   LinearLayout header=new LinearLayout(owner);
   header.setGravity(Gravity.CENTER_VERTICAL);
-  header.setBackgroundColor(0xffc7c8c4);
+  header.setBackground(MultiCam.header(owner));
   ImageView icon=new ImageView(owner);
   icon.setImageDrawable(MapHud.controlIcon(owner,"marks_list"));
   icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
@@ -116,7 +116,7 @@ final class MapMarksPanel extends LinearLayout {
   icon.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
   header.addView(icon,new LayoutParams(dp(28),dp(36)));
   TextView title=label(TITLE,15,Color.WHITE);
-  title.setTypeface(WorkspaceUi.font(owner),Typeface.ITALIC);
+  title.setTypeface(WorkspaceUi.font(owner),Typeface.BOLD);
   title.setSingleLine(true);
   header.addView(title,new LayoutParams(0,-2,1));
   header.addView(control("files","Локальные метки",actions::localMarks),new LayoutParams(dp(36),dp(36)));
@@ -129,7 +129,7 @@ final class MapMarksPanel extends LinearLayout {
   group.setPadding(dp(10),dp(6),dp(8),dp(3));
   LinearLayout labels=new LinearLayout(owner);
   labels.setOrientation(VERTICAL);
-  groupName=label("МЕТКИ",13,INK);
+  groupName=label("МЕТКИ",13,MultiCam.GOLD);
   groupCount=label(rows.size()+" элем.",11,INK);
   labels.addView(groupName);
   labels.addView(groupCount);
@@ -183,7 +183,7 @@ final class MapMarksPanel extends LinearLayout {
   return pointSet==null?Collections.emptyList():Collections.singletonList(pointSet);
  }
 
- private int compactHeight(){return dp(Math.min(3,rows.size())*52);}
+ private int compactHeight(){return dp(Math.min(3,rows.size())*60);}
 
  void setOnSide(boolean side){
   this.side=side;
@@ -345,7 +345,7 @@ final class MapMarksPanel extends LinearLayout {
   WorkspaceUi.showDialog(owner,dialog);
   WorkspaceUi.fitRecordedDialogOnWideMap(owner,dialog);
   android.widget.Button cancel=dialog.getButton(AlertDialog.BUTTON_NEGATIVE);
-  cancel.setCompoundDrawables(menuIcon("close",16),null,null,null);
+  cancel.setCompoundDrawables(menuIcon("cancel",20),null,null,null);
   cancel.setCompoundDrawablePadding(dp(4));
  }
 
@@ -353,7 +353,7 @@ final class MapMarksPanel extends LinearLayout {
   LinearLayout row=new LinearLayout(owner);
   row.setGravity(Gravity.CENTER_VERTICAL);
   row.setPadding(0,dp(6),0,0);
-  row.addView(label(text,12,INK),new LayoutParams(-2,-2));
+  row.addView(label(text,12,MultiCam.GOLD),new LayoutParams(-2,-2));
   View line=new View(owner);
   line.setBackgroundColor(0xff46513b);
   LayoutParams position=new LayoutParams(0,dp(1),1);
@@ -363,10 +363,10 @@ final class MapMarksPanel extends LinearLayout {
  }
 
  private Drawable orderIndicator(){
-  GradientDrawable border=circle(0xff34566e,16);
+  GradientDrawable border=circle(MultiCam.TILE,16);
   border.setStroke(dp(1),0xffd0dce1);
   GradientDrawable base=circle(0xffe6edf2,16);
-  LayerDrawable selected=new LayerDrawable(new Drawable[]{base,circle(0xff56b585,8)});
+  LayerDrawable selected=new LayerDrawable(new Drawable[]{base,circle(MultiCam.GOLD,8)});
   int inset=dp(4);
   selected.setLayerInset(1,inset,inset,inset,inset);
   StateListDrawable indicator=new StateListDrawable();
@@ -387,7 +387,7 @@ final class MapMarksPanel extends LinearLayout {
   TextView row=label(text,16,INK);
   row.setMinHeight(dp(48));
   row.setGravity(Gravity.CENTER_VERTICAL);
-  row.setCompoundDrawables(menuIcon(glyph,23),null,null,null);
+  row.setCompoundDrawables(menuIcon(MultiCam.action(text,glyph),23),null,null,null);
   row.setCompoundDrawablePadding(dp(12));
   row.setOnClickListener(v->{dialog.dismiss();action.run();});
   list.addView(row,new LayoutParams(-1,-2));
@@ -504,7 +504,7 @@ final class MapMarksPanel extends LinearLayout {
 
   MarkRow(){
    super(owner);
-   setMinimumHeight(dp(52));
+   setMinimumHeight(dp(60));
    setPadding(dp(10),0,dp(16),0);
    setGravity(Gravity.CENTER_VERTICAL);
    icon=new ImageView(owner);

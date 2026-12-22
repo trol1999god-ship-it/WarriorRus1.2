@@ -36,9 +36,8 @@ final class MapLayersPanel extends LinearLayout {
  static final String TITLE="Карты на экране";
  static final String MANAGE="Слои карты";
  private static final String FAVORITES="Избранные карты и наборы карт";
- private static final int PAPER=0xfff4f6e8;
- private static final int INK=0xff181b16;
- private static final int STRIP=0xffc7c8c4;
+ private static final int PAPER=MultiCam.TILE;
+ private static final int INK=MultiCam.INK;
  private final Activity owner;
  private final Actions actions;
  private final boolean editable;
@@ -57,12 +56,12 @@ final class MapLayersPanel extends LinearLayout {
   this.actions=actions;
   previews=new CatalogPreviews(owner.getAssets());
   setOrientation(VERTICAL);
-  setBackgroundColor(0xff212c1c);
+  setBackground(WorkspaceUi.panel(owner,MultiCam.PANEL,MultiCam.EDGE,12));
   setClickable(true);
 
   header=new LinearLayout(owner);
   header.setGravity(Gravity.CENTER_VERTICAL);
-  header.setBackgroundColor(STRIP);
+  header.setBackground(MultiCam.header(owner));
   ImageView layers=new ImageView(owner);
   layers.setImageDrawable(MapHud.controlIcon(owner,"layers"));
   layers.setScaleType(ImageView.ScaleType.FIT_CENTER);
@@ -73,7 +72,7 @@ final class MapLayersPanel extends LinearLayout {
   layers.setBackgroundColor(Color.TRANSPARENT);
   header.addView(layers,new LayoutParams(dp(28),dp(32)));
   TextView title=label(TITLE,15,Color.WHITE);
-  title.setTypeface(WorkspaceUi.font(owner),Typeface.ITALIC);
+  title.setTypeface(WorkspaceUi.font(owner),Typeface.BOLD);
   title.setSingleLine(true);
   title.setEllipsize(android.text.TextUtils.TruncateAt.END);
   header.addView(title,new LayoutParams(0,-2,1));
@@ -149,14 +148,14 @@ final class MapLayersPanel extends LinearLayout {
   card.setGravity(Gravity.CENTER_VERTICAL);
   card.setMinimumHeight(dp(56));
   GradientDrawable background=new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
-    new int[]{0xfff8f8ee,PAPER,0xffe6eef3});
-  background.setStroke(dp(1),0xffafbaa6);
+    new int[]{MultiCam.PAPER,PAPER,MultiCam.PANEL});
+  background.setStroke(dp(1),MultiCam.LINE);
   Bitmap bitmap=base||"catalog".equals(layer.kind)?previews.get(layer.key):null;
   if(bitmap==null)card.setBackground(background);
   else{
    BitmapDrawable preview=new BitmapDrawable(owner.getResources(),bitmap);
    preview.setGravity(Gravity.FILL);
-   preview.setAlpha(82);
+   preview.setAlpha(56);
    LayerDrawable surface=new LayerDrawable(new Drawable[]{background,preview}){
     @Override public int getMinimumHeight(){return 0;}
    };
@@ -236,7 +235,7 @@ final class MapLayersPanel extends LinearLayout {
  }
 
  private void action(LinearLayout list,AlertDialog dialog,String text,String glyph,Runnable action){
-  TextView row=label(text,16,0xffedf1e8);
+  TextView row=label(text,16,MultiCam.INK);
   row.setGravity(Gravity.CENTER_VERTICAL);
   row.setMinHeight(dp(48));
   row.setPadding(dp(16),0,dp(16),0);
@@ -271,10 +270,10 @@ final class MapLayersPanel extends LinearLayout {
   opacityBar.setOrientation(VERTICAL);
   LinearLayout toolbar=new LinearLayout(owner);
   toolbar.setGravity(Gravity.CENTER_VERTICAL);
-  toolbar.setBackgroundColor(STRIP);
+  toolbar.setBackground(MultiCam.header(owner));
   toolbar.addView(control("opacity",null,null),new LayoutParams(dp(32),dp(36)));
   TextView title=label("Непрозрачность · "+name(layer),15,Color.WHITE);
-  title.setTypeface(WorkspaceUi.font(owner),Typeface.ITALIC);
+  title.setTypeface(WorkspaceUi.font(owner),Typeface.BOLD);
   title.setSingleLine(true);
   title.setEllipsize(android.text.TextUtils.TruncateAt.END);
   toolbar.addView(title,new LayoutParams(0,-2,1));
@@ -283,7 +282,7 @@ final class MapLayersPanel extends LinearLayout {
   slider.setMax(100);
   slider.setProgress(layer.opacity);
   slider.setContentDescription("Непрозрачность слоя");
-  ColorStateList gold=ColorStateList.valueOf(0xffc2ae51);
+  ColorStateList gold=ColorStateList.valueOf(MultiCam.GOLD);
   slider.setProgressTintList(gold);
   slider.setThumbTintList(gold);
   slider.setPadding(dp(18),0,dp(18),0);

@@ -90,7 +90,17 @@ public final class KmlExplorerActivity extends Activity {
    ByteArrayOutputStream data=new ByteArrayOutputStream();
    byte[] buffer=new byte[8192];
    for(int count;(count=input.read(buffer))!=-1;)data.write(buffer,0,count);
-   return data.toString("UTF-8");
+   String html=data.toString("UTF-8");
+   // Inline only the packaged toolbar art. Keep the offline WebView policy intact.
+   for(String key:new String[]{"copy","cut","paste","delete","edit","foldernew","pattern"}){
+    int id=getResources().getIdentifier("mc_"+key,"drawable",getPackageName());
+    try(InputStream asset=getResources().openRawResource(id)){
+     data.reset();
+     for(int count;(count=asset.read(buffer))!=-1;)data.write(buffer,0,count);
+     html=html.replace("@MC_"+key+"@",Base64.encodeToString(data.toByteArray(),Base64.NO_WRAP));
+    }
+   }
+   return html;
   }
  }
 

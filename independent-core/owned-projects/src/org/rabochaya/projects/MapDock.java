@@ -34,6 +34,7 @@ final class MapDock extends LinearLayout {
   expanded = preferences.getBoolean("show_tools", true);
   toolsWidth = actions.length * touch;
 
+  setBackground(MultiCam.pattern(activity,185,12));
   scroll = new HorizontalScrollView(activity);
   scroll.setHorizontalScrollBarEnabled(false);
   tools = new LinearLayout(activity);
@@ -46,14 +47,15 @@ final class MapDock extends LinearLayout {
     compassMenu.run();
     return true;
    });
-   MapHud.insetButton(activity, button, 3, 13);
+   MapHud.insetButton(activity, button, 3, 11);
    tools.addView(button, new LayoutParams(touch, -1));
   }
   addView(scroll, new LayoutParams(-1, -1));
 
   toggle = MapHud.button(activity, "expand", "Свернуть / развернуть инструменты", ()->setExpanded(!expanded));
-  MapHud.insetButton(activity, toggle, 3, 13);
+  MapHud.insetButton(activity, toggle, 3, 11);
 
+  toggle.setBackground(MultiCam.button(activity));
   FrameLayout.LayoutParams dock = new FrameLayout.LayoutParams(touch, touch, Gravity.LEFT | Gravity.BOTTOM);
   dock.setMargins(edge, 0, 0, bottom);
   scene.addView(this, dock);

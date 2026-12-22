@@ -85,6 +85,28 @@ article .view{overscroll-behavior:contain}
  main>details[open]{z-index:5;max-width:min(620px,96vw);padding:6px;background:#f6f7fa;border:1px solid #d5dce4}
 }
 
+/* MultiCam changes only paint. The two-pane grid and all interaction rules remain shared. */
+:root{color-scheme:dark;accent-color:#f9d684}
+body,article,dialog,main>details[open]{background:#1a2118;color:#fafbf2}
+header{background:linear-gradient(90deg,#1a2118f5,#22291d85),url(data:image/png;base64,@MC_pattern@) center/475px auto}
+nav,aside,.structure,.head,.advanced,.path,.foot,.columns{background:#22291d;color:#d3d9cd}
+body :is(header,nav,article,.head,.path,.search,.foot,.columns,dialog,input,textarea,select,.structure),nav select{border-color:#516047}
+body :is(header span,.empty,.status,details,.type,aside small){color:#d3d9cd}
+nav #add,nav #paste,.active .head strong,summary{color:#f9d684}
+.active .head,.branch.here,.item.sel,.tools button,button:hover,select:hover,.item:hover,.branch:hover,.touch-keys button[aria-pressed=true]{background:#3e4935;border-color:#ad9e69}
+.active .head{border-top-color:#f9d684}
+input,textarea,select,.search,option{background:#262f22;color:#fafbf2}
+dialog button[type=submit]{background:#f9d684;color:#1a2118}
+.layer,.line{color:#77caff}.point{color:#61eabc}.area{color:#cfb7ff}.error{color:#ff9994}
+.over{background:#48452c;box-shadow:inset 0 0 0 2px #f9d684}
+nav :is(#copy,#cut,#paste,#del,#edit,#group)::before{content:'';display:inline-block;width:17px;height:17px;vertical-align:middle;background-size:contain;background-repeat:no-repeat}
+nav #copy::before{background-image:url(data:image/png;base64,@MC_copy@)}
+nav #cut::before{background-image:url(data:image/png;base64,@MC_cut@)}
+nav #paste::before{background-image:url(data:image/png;base64,@MC_paste@)}
+nav #del::before{background-image:url(data:image/png;base64,@MC_delete@)}
+nav #edit::before{background-image:url(data:image/png;base64,@MC_edit@)}
+nav #group::before{background-image:url(data:image/png;base64,@MC_foldernew@)}
+
 </style>
 
 <script>

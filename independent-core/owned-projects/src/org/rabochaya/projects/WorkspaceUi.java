@@ -77,7 +77,7 @@ public final class WorkspaceUi {
   GeometryEditorActivity.open(activity, project, element.getAttribute("id"));
  }
 
- public static final int TEXT=0xff082e4c,PANEL=0xf2c7e1f8,MUTED=0xff427da9; // Confirmed blue palette: ReferenceMenu0b78cecc; not complete13-screen parity.
+ public static final int TEXT=MultiCam.INK,PANEL=MultiCam.PANEL,MUTED=MultiCam.SUB;
  private static Typeface font;private static final Map<String,Bitmap> icons=new HashMap<>();
  public static int dp(Activity a,float n){return (int)(a.getResources().getDisplayMetrics().density*n+.5f);}
  public static Typeface font(Activity a){return font((android.content.Context)a);}
@@ -108,24 +108,15 @@ public final class WorkspaceUi {
  static void showDialog(Activity activity,android.app.AlertDialog dialog) {
   dialog.show();
   applyFont(activity,dialog.getWindow().getDecorView());
+  MultiCam.dialog(activity,dialog);
  }
  static AlertDialog.Builder recordedSettingsBuilder(Activity activity){
-  return new AlertDialog.Builder(activity,android.R.style.Theme_Material_Dialog_Alert);
+  return new AlertDialog.Builder(activity);
  }
 
  static AlertDialog recordedSettingsDialog(Activity activity,AlertDialog.Builder builder){
   AlertDialog dialog=builder.create();
-  GradientDrawable background=new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-    new int[]{0xff35402b,0xff222b1c});
-  background.setCornerRadius(dp(activity,8));
-  background.setStroke(dp(activity,1),0xff48563d);
-  dialog.setOnShowListener(ignored->{
-   dialog.getWindow().setBackgroundDrawable(new InsetDrawable(background,dp(activity,16)));
-   for(int which:new int[]{AlertDialog.BUTTON_POSITIVE,AlertDialog.BUTTON_NEGATIVE}){
-    Button button=dialog.getButton(which);
-    if(button!=null)button.setTextColor(0xffebeee3);
-   }
-  });
+  dialog.setOnShowListener(ignored->MultiCam.dialog(activity,dialog));
   return dialog;
  }
 
@@ -149,15 +140,16 @@ public final class WorkspaceUi {
   return background;
  }
  static GradientDrawable panel(Activity activity) {
-  return panel(activity, PANEL, 0xff6ca7d2, 8);
+  return panel(activity, MultiCam.TILE, MultiCam.LINE, 10);
  }
  static Button button(Activity activity, String title, Runnable action) {
   Button button = new Button(activity);
   button.setText(title);
+  MultiCam.leading(activity,button,MultiCam.action(title,null),21);
   button.setAllCaps(false);
   button.setTypeface(font(activity));
   button.setTextColor(TEXT);
-  button.setBackground(new RippleDrawable(android.content.res.ColorStateList.valueOf(0x30082e4c), panel(activity), null));
+  button.setBackground(new RippleDrawable(android.content.res.ColorStateList.valueOf(0x40f9d684), panel(activity), null));
   button.setMinHeight(dp(activity, MapHud.TOUCH_DP));
   button.setOnClickListener(view -> action.run());
   return button;
@@ -230,6 +222,8 @@ public final class WorkspaceUi {
  }
 
  private static Drawable menuIcon(Activity a,String name){
+  Drawable art=MultiCam.icon(a,name);
+  if(art!=null)return art;
   if("options".equals(name)){
    int id=a.getResources().getIdentifier("rk_menu_expand","drawable",a.getPackageName());
    return id==0?null:a.getDrawable(id);
@@ -240,31 +234,23 @@ public final class WorkspaceUi {
  private static PopupWindow buildMenu(Activity a,View anchor,MapDock dock,String title,Runnable onDismiss,
                                     boolean recorded,Item... items){
   boolean centered=dock==null;
-  final int centerSurface=0xff232e1e;
+  final int centerSurface=MultiCam.PANEL;
   LinearLayout list = new LinearLayout(a);
   list.setOrientation(LinearLayout.VERTICAL);
   int margin = dp(a, 8);
-  if(centered){
-   list.setBackground(panel(a,centerSurface,centerSurface,4));
-  }else if(recorded){
-   GradientDrawable surface=new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-     new int[]{0xfa35402b,0xfa222b1c});
-   surface.setCornerRadius(dp(a,5));
-   surface.setStroke(dp(a,1),0xff48563d);
-   list.setBackground(surface);
-  }else{
-   list.setPadding(margin,margin,margin,margin);
-   list.setBackground(panel(a));
-  }
-  int ink=recorded?0xffedf1e8:TEXT;
+  list.setBackground(panel(a,centerSurface,MultiCam.EDGE,14));
+  list.setPadding(margin,margin,margin,margin);
+  int ink=MultiCam.INK;
 
   if(title!=null){
    TextView heading = new TextView(a);
    heading.setTypeface(font(a), Typeface.BOLD);
-   heading.setText(recorded?title.toUpperCase(Locale.ROOT):title);
-   heading.setTextSize(recorded?10:18);
+   heading.setText(title);
+   heading.setBackground(MultiCam.header(a));
+   MultiCam.leading(a,heading,MultiCam.action(title,null),25);
+   heading.setTextSize(19);
    heading.setTextColor(ink);
-   heading.setPadding(dp(a,recorded?8:12),dp(a,recorded?4:8),dp(a,12),dp(a,recorded?2:8));
+   heading.setPadding(dp(a,13),dp(a,12),dp(a,12),dp(a,12));
    list.addView(heading);
   }
 
@@ -321,23 +307,30 @@ public final class WorkspaceUi {
    }else if(item.kind==Item.Kind.HEADING&&item.action!=null)row=new Button(a);
    else row=new TextView(a);
    styleMenuRow(a,row,item,ink,recorded);
+   if(centered){
+    row.setTypeface(font(a),Typeface.BOLD);
+    row.setMinHeight(dp(a,54));
+    if(list.getChildCount()==0)row.setBackground(MultiCam.header(a));
+   }
    if(centered&&item.shortcuts!=null){
     LinearLayout split=new LinearLayout(a);
     split.setGravity(Gravity.CENTER_VERTICAL);
     split.addView(row,new LinearLayout.LayoutParams(0,-2,1));
     for(Item shortcut:item.shortcuts){
      View divider=new View(a);
-     divider.setBackgroundColor(0xff3e4938);
+     divider.setBackgroundColor(MultiCam.LINE);
      split.addView(divider,new LinearLayout.LayoutParams(dp(a,1),dp(a,28)));
      ImageButton control=new ImageButton(a);
-     control.setImageDrawable(menuIcon(a,shortcut.icon));
+     control.setImageDrawable(menuIcon(a,MultiCam.action(shortcut.title,shortcut.icon)));
      control.setContentDescription(shortcut.title);
      control.setScaleType(ImageView.ScaleType.FIT_CENTER);
-     control.setBackgroundResource(android.R.drawable.list_selector_background);
+     control.setBackground(panel(a,0x1affffff,MultiCam.LINE,9));
      int padding=dp(a,10);
      control.setPadding(padding,padding,padding,padding);
      control.setOnClickListener(v->{popup.dismiss();shortcut.action.run();});
-     split.addView(control,new LinearLayout.LayoutParams(dp(a,37),dp(a,42)));
+     LinearLayout.LayoutParams key=new LinearLayout.LayoutParams(dp(a,44),dp(a,44));
+     key.setMargins(dp(a,3),0,dp(a,3),0);
+     split.addView(control,key);
     }
     group.addView(split,new LinearLayout.LayoutParams(-1,-2));
    }else group.addView(row,new LinearLayout.LayoutParams(-1,-2));
@@ -348,11 +341,11 @@ public final class WorkspaceUi {
   }
 
   Runnable resize = () -> {
-   int widthLimit = Math.max(1, Math.min(dp(a, 320), anchor.getWidth() - 2 * margin));
+   int widthLimit = Math.max(1, Math.min(dp(a, 356), anchor.getWidth() - 2 * margin));
    int width=widthLimit,xOffset=recorded?dp(a,4):margin;
    int clearance;
    if(centered){
-    width=Math.min(widthLimit,dp(a,240));
+    width=Math.min(widthLimit,dp(a,342));
     xOffset=(anchor.getWidth()-width)/2;
     clearance=(anchor.getHeight()+1)/2+dp(a,LocalMapView.CENTER_MARKER_RADIUS_DP);
    }else clearance=dock.menuClearance(anchor.getWidth());
@@ -390,7 +383,12 @@ public final class WorkspaceUi {
   row.setText(item.title);
   row.setTypeface(font(a),item.kind==Item.Kind.NOTE?Typeface.ITALIC:Typeface.NORMAL);
   row.setTextColor(ink);
-  row.setTextSize(compact?(recorded?10:13):(recorded?15:16));
+  row.setTextSize(compact?13:17);
+  if(item.kind==Item.Kind.HEADING){
+   row.setTextColor(MultiCam.GOLD);
+   row.setTypeface(font(a),Typeface.BOLD);
+   row.setLetterSpacing(.065f);
+  }
   row.setGravity(recorded?Gravity.LEFT|Gravity.CENTER_VERTICAL:Gravity.CENTER_VERTICAL);
   if(row instanceof Button&&!(row instanceof CheckBox)){
    row.setAllCaps(item.kind==Item.Kind.HEADING||item.kind==Item.Kind.OPTIONS);
@@ -403,13 +401,14 @@ public final class WorkspaceUi {
   }
   int vertical=dp(a,recorded?(compact?3:6):10);
   row.setPadding(dp(a,recorded?8:12),vertical,dp(a,recorded?8:12),vertical);
-  int height=dp(a,compact?(interactive?30:22):(recorded?42:MapHud.TOUCH_DP));
+  int height=dp(a,compact?(interactive?30:22):(recorded?46:MapHud.TOUCH_DP));
   row.setMinHeight(height);
   if(recorded&&row instanceof Button)row.setMinimumHeight(height);
-  if(item.icon!=null){
-   Drawable drawable=menuIcon(a,item.icon);
+  String visual=MultiCam.action(item.title,item.icon);
+  if(visual!=null){
+   Drawable drawable=menuIcon(a,visual);
    if(drawable!=null){
-    int size=dp(a,14);
+    int size=dp(a,23);
     drawable.setBounds(0,0,size,size);
     row.setCompoundDrawablePadding(dp(a,8));
     if(item.kind==Item.Kind.HEADING)row.setCompoundDrawables(null,null,drawable,null);

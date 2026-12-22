@@ -43,7 +43,7 @@ public final class ObjectManagerActivity extends Activity {
   parent.startActivity(new Intent(parent,ObjectManagerActivity.class).putExtra("project",project)
     .putExtra("moveMarkId",mark.getAttribute("id")).putExtra("moveMarkRevision",ObjectTree.nodeToken(mark)));
  }
- protected void onCreate(Bundle state){setTheme((getResources().getConfiguration().uiMode&android.content.res.Configuration.UI_MODE_NIGHT_MASK)==android.content.res.Configuration.UI_MODE_NIGHT_YES?android.R.style.Theme_Material_NoActionBar:android.R.style.Theme_Material_Light_NoActionBar);super.onCreate(state);project=getIntent().getLongExtra("project",-1);
+ protected void onCreate(Bundle state){super.onCreate(state);project=getIntent().getLongExtra("project",-1);
   kmzSource=getIntent().getStringExtra("kmzSource");
   kmzName=getIntent().getStringExtra("kmzName");
   kmzRevision=state==null?getIntent().getByteArrayExtra("kmzRevision"):state.getByteArray("kmzRevision");
@@ -387,7 +387,7 @@ public final class ObjectManagerActivity extends Activity {
   private final java.text.SimpleDateFormat rowDate=new java.text.SimpleDateFormat("dd.MM.yyyy\nHH:mm",Locale.ROOT);
   private int dp(int value){return WorkspaceUi.dp(ObjectManagerActivity.this,value);}
   private void paintSelection(View row,boolean checked){
-   row.setBackground(WorkspaceUi.panel(ObjectManagerActivity.this,checked?0xff4a4928:0xff232d1d,0x334c6d42,9));
+   row.setBackground(WorkspaceUi.panel(ObjectManagerActivity.this,checked?0xff4a4928:MultiCam.PAPER,0x334c6d42,9));
   }
   private void bindWidth(CheckBox check,TextView date,String name,String detail,String stamp,int width){
    boolean compact=width<dp(330);
@@ -714,7 +714,7 @@ public final class ObjectManagerActivity extends Activity {
   final EditText input=input();input.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(100000)});input.setHint(component?KmlComponentStyleEdit.title(draft.operation):description?"Описание объекта":draft.operation.equals("rename")?"Новое название":"Название папки / группы");
   if(description){input.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE|android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);input.setMinLines(4);input.setMaxLines(9);input.setGravity(Gravity.TOP);}else input.setSingleLine(true);input.setText(draft.text);form.addView(input);
   final TextView componentError=component?new TextView(this):null;
-  if(component){componentError.setTextColor((getResources().getConfiguration().uiMode&android.content.res.Configuration.UI_MODE_NIGHT_MASK)==android.content.res.Configuration.UI_MODE_NIGHT_YES?0xffff8a80:0xffb00020);componentError.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);componentError.setVisibility(View.GONE);form.addView(componentError);componentError.addOnLayoutChangeListener((view,left,top,right,bottom,oldLeft,oldTop,oldRight,oldBottom)->{if(view.isShown()&&bottom>top)view.post(()->view.requestRectangleOnScreen(new android.graphics.Rect(0,0,view.getWidth(),view.getHeight()),false));});}
+  if(component){componentError.setTextColor((getResources().getConfiguration().uiMode&android.content.res.Configuration.UI_MODE_NIGHT_MASK)==android.content.res.Configuration.UI_MODE_NIGHT_YES?0xffff8a80:MultiCam.DANGER);componentError.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);componentError.setVisibility(View.GONE);form.addView(componentError);componentError.addOnLayoutChangeListener((view,left,top,right,bottom,oldLeft,oldTop,oldRight,oldBottom)->{if(view.isShown()&&bottom>top)view.post(()->view.requestRectangleOnScreen(new android.graphics.Rect(0,0,view.getWidth(),view.getHeight()),false));});}
 
   final AlertDialog dialog=dialog().setTitle(component?KmlComponentStyleEdit.title(draft.operation):description?"Описание объекта":draft.operation.equals("rename")?"Переименовать":"Новая папка / группа").setView(scroll(form)).setPositiveButton("Сохранить",null).setNegativeButton("Отмена",null).create();editorDraft=draft;editorInput=input;editorDialog=dialog;
   dialog.setOnDismissListener(d->{if(editorDialog==dialog){editorDraft=null;editorInput=null;editorDialog=null;}});
@@ -808,7 +808,7 @@ public final class ObjectManagerActivity extends Activity {
  private void dateOptions(){dateOptions(null);}
  private void dateOptions(ObjectFormDraft draft){
   int selectedMode=draft==null?viewOptions.dates.mode:draft.choices()[0];String[] values=draft==null?new String[]{viewOptions.dates.from,viewOptions.dates.to}:draft.texts();LinearLayout form=new LinearLayout(this);form.setOrientation(LinearLayout.VERTICAL);form.setPadding(16,8,16,8);TextView info=new TextView(this);info.setText("Собственные TimeStamp / TimeSpan объекта. Это не дата создания файла. Период задаётся целыми днями UTC, обе даты включены. Пустая граница не ограничивает период.");form.addView(info);
-  Spinner mode=option(form,"Отбор по дате",KmlTimeFilter.MODES,selectedMode);EditText from=dateInput(form,"С даты (UTC)",values[0]),to=dateInput(form,"По дату (UTC)",values[1]);from.setEnabled(selectedMode==2);to.setEnabled(selectedMode==2);TextView error=new TextView(this);error.setTextColor(0xffb00020);error.setText(draft==null?"":draft.error);form.addView(error);final int[] lastMode={selectedMode};
+  Spinner mode=option(form,"Отбор по дате",KmlTimeFilter.MODES,selectedMode);EditText from=dateInput(form,"С даты (UTC)",values[0]),to=dateInput(form,"По дату (UTC)",values[1]);from.setEnabled(selectedMode==2);to.setEnabled(selectedMode==2);TextView error=new TextView(this);error.setTextColor(MultiCam.DANGER);error.setText(draft==null?"":draft.error);form.addView(error);final int[] lastMode={selectedMode};
   mode.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener(){public void onItemSelected(AdapterView<?> p,View v,int position,long id){int current=mode.getSelectedItemPosition();from.setEnabled(current==2);to.setEnabled(current==2);if(current!=lastMode[0]){error.setText("");lastMode[0]=current;}}public void onNothingSelected(AdapterView<?> p){}});
   FormUi ui=new FormUi("dates",form,new EditText[]{from,to},new Spinner[]{mode},new CheckBox[0],error);AlertDialog dialog=dialog().setTitle("Даты KML").setView(ui.pane).setPositiveButton("Применить",null).setNeutralButton("Сбросить даты",(d,w)->{viewOptions=withDates(0,"","");rememberView();render();}).setNegativeButton("Отмена",null).create();ui.bind(dialog);
   dialog.setOnShowListener(d->{ui.shown(draft);dialog.getButton(-1).setOnClickListener(v->{try{ObjectListing.Options next=withDates(mode.getSelectedItemPosition(),from.getText().toString(),to.getText().toString());viewOptions=next;rememberView();render();dialog.dismiss();}catch(IllegalArgumentException bad){error.setText(bad.getMessage());}});});dialog.show();

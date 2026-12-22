@@ -22,7 +22,7 @@ final class CenterMarkDialog {
  interface CircleConfirm { void accept(AlertDialog dialog,CenterMark mark,double radius); }
  private static final String CIRCLE_DISTANCE="circle_distance",CIRCLE_MAJOR="circle_major";
 
- private static final int INK=0xffedf1e8;
+ private static final int INK=MultiCam.INK;
  private final Activity owner;
 
  CenterMarkDialog(Activity owner){this.owner=owner;}
@@ -60,7 +60,7 @@ final class CenterMarkDialog {
   if(!circle&&kind!=CenterMark.Kind.TEXT)name.setHint("Необязательно");
   name.setContentDescription(circle?"Расстояние":"Имя");
   name.setTypeface(WorkspaceUi.font(owner));
-  name.setBackgroundTintList(ColorStateList.valueOf(0xffc7bc64));
+  name.setBackgroundTintList(ColorStateList.valueOf(MultiCam.GOLD));
   Spinner unit=circle?choice("Единица расстояния"):null;
   int distanceMode=DisplayUnits.distanceMode(owner);
   String[] units=DisplayUnits.distanceEntryUnits(distanceMode);
@@ -116,7 +116,7 @@ final class CenterMarkDialog {
   Spinner spinner=new Spinner(owner,Spinner.MODE_DROPDOWN);
   spinner.setContentDescription(description);
   spinner.setBackgroundTintList(ColorStateList.valueOf(INK));
-  spinner.setPopupBackgroundDrawable(WorkspaceUi.panel(owner,0xff35402b,0xff48563d,4));
+  spinner.setPopupBackgroundDrawable(WorkspaceUi.panel(owner,0xff35402b,MultiCam.LINE,4));
   return spinner;
  }
 

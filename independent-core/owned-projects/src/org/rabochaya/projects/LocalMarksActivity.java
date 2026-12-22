@@ -28,7 +28,7 @@ public final class LocalMarksActivity extends Activity {
  static final String SHOW_ON_MAP="show_marks_on_map";
  private static final int PICK_DEVICE=5101,PICK_DOWNLOADS=5102,IMPORT=5103,PICK_MAP=5104,
    PICK_MEDIA=5105,SAVE_COPY=5106;
- private static final int PAPER=0xff212c1c,INK=0xffeff2e9;
+ private static final int PAPER=MultiCam.PAPER,INK=MultiCam.INK;
  private final ExecutorService worker=Executors.newSingleThreadExecutor();
  private final List<LocalMarksStorage.Entry> path=new ArrayList<>(),items=new ArrayList<>();
  private LocalMarksStorage storage;
@@ -93,16 +93,19 @@ public final class LocalMarksActivity extends Activity {
  private void build(){
   LinearLayout root=column();root.setBackgroundColor(PAPER);
   LinearLayout header=new LinearLayout(this);header.setGravity(Gravity.CENTER_VERTICAL);
-  header.setBackgroundColor(0xff1e281a);
+  header.setBackground(MultiCam.pattern(this,205,0));
   header.addView(MapHud.button(this,"menu","Меню локальных меток",this::roots),new LinearLayout.LayoutParams(dp(54),dp(54)));
   LinearLayout headings=column();
-  headings.addView(text(maps?"Карты на устройстве":"Локальные метки",21));
+  TextView heading=text(maps?"Карты на устройстве":"Локальные метки",23);
+  heading.setTypeface(WorkspaceUi.font(this),android.graphics.Typeface.BOLD);
+  headings.addView(heading);
   location=text("Мои метки",15);location.setSingleLine(true);
+  MultiCam.leading(this,location,"my",18);
   headings.addView(location);
   header.addView(headings,new LinearLayout.LayoutParams(0,-2,1));
   header.addView(MapHud.button(this,"close","Закрыть локальные метки",this::finish),new LinearLayout.LayoutParams(dp(44),dp(54)));
   header.addView(MapHud.button(this,"layer_handle","Действия папки",this::folderMenu),new LinearLayout.LayoutParams(dp(44),dp(54)));
-  root.addView(header,new LinearLayout.LayoutParams(-1,dp(64)));
+  root.addView(header,new LinearLayout.LayoutParams(-1,dp(78)));
 
   activation=text("АКТИВИРОВАТЬ",14);
   activation.setGravity(Gravity.CENTER);
@@ -115,12 +118,15 @@ public final class LocalMarksActivity extends Activity {
   activateSize.gravity=Gravity.CENTER_HORIZONTAL;
   root.addView(activation,activateSize);
   insert=text("Вставить здесь",15);insert.setPadding(dp(16),dp(10),dp(16),dp(10));
+  MultiCam.leading(this,insert,"paste",23);
+  insert.setTextColor(MultiCam.GOLD);
   insert.setOnClickListener(v->paste());
   root.addView(insert,new LinearLayout.LayoutParams(-1,-2));
   projectMarks=WorkspaceUi.button(this,"Метки текущего проекта",this::openProjectMarks);
   root.addView(projectMarks,new LinearLayout.LayoutParams(-1,-2));
   projectMarks.setVisibility(View.GONE);
   ListView list=new ListView(this);list.setDivider(null);
+  list.setPadding(dp(14),0,dp(14),dp(12));
   rows=new Files();list.setAdapter(rows);
   list.setOnItemClickListener((parent,view,index,id)->{
    if(busy||index>=items.size())return;
@@ -443,18 +449,35 @@ public final class LocalMarksActivity extends Activity {
   @Override public View getView(int position,View converted,ViewGroup parent){
    LocalMarksStorage.Entry entry=items.get(position);
    LinearLayout row=new LinearLayout(LocalMarksActivity.this);
-   row.setGravity(Gravity.CENTER_VERTICAL);row.setMinimumHeight(dp(52));row.setPadding(dp(18),0,dp(12),0);
-   android.graphics.drawable.Drawable icon=MapHud.controlIcon(LocalMarksActivity.this,entry.folder?"files":"center_copy");
+   row.setGravity(Gravity.CENTER_VERTICAL);row.setMinimumHeight(dp(74));row.setPadding(dp(18),0,dp(12),0);
+   row.setBackground(new android.graphics.drawable.InsetDrawable(
+     WorkspaceUi.panel(LocalMarksActivity.this,0xff2b3527,MultiCam.LINE,10),0,dp(3),0,dp(3)));
+   String glyph="folder";
+   if(!entry.folder){
+    String name=entry.name.toLowerCase(java.util.Locale.ROOT);
+    glyph=name.endsWith(".ldk")?"ldk":name.endsWith(".kmz")?"kmz":"center_copy";
+   }else if(LocalMarksStorage.IMPORTED.equals(entry.name))glyph="down";
+   else if(LocalMarksStorage.EXPORTED.equals(entry.name))glyph="out";
+   else if(LocalMarksStorage.UNSORTED.equals(entry.name))glyph="unsorted";
+   android.graphics.drawable.Drawable icon=MapHud.controlIcon(LocalMarksActivity.this,glyph);
    android.widget.ImageView picture=new android.widget.ImageView(LocalMarksActivity.this);
    picture.setImageDrawable(icon);
    picture.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-   LinearLayout.LayoutParams pictureSize=new LinearLayout.LayoutParams(dp(23),dp(23));
+   LinearLayout.LayoutParams pictureSize=new LinearLayout.LayoutParams(dp(38),dp(38));
    pictureSize.rightMargin=dp(16);
    row.addView(picture,pictureSize);
    LinearLayout labels=column();
-   labels.addView(text(entry.name,17));
+   TextView name=text(entry.name,18);
+   name.setTypeface(WorkspaceUi.font(LocalMarksActivity.this),android.graphics.Typeface.BOLD);
+   labels.addView(name);
    if(!entry.details.isEmpty())labels.addView(text(entry.details,12));
    row.addView(labels,new LinearLayout.LayoutParams(0,-2,1));
+   if(entry.folder){
+    android.widget.ImageView arrow=new android.widget.ImageView(LocalMarksActivity.this);
+    arrow.setImageDrawable(MultiCam.icon(LocalMarksActivity.this,"next"));
+    arrow.setAlpha(.65f);
+    row.addView(arrow,new LinearLayout.LayoutParams(dp(18),dp(18)));
+   }
    return row;
   }
  }

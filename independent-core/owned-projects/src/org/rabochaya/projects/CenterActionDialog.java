@@ -12,7 +12,7 @@ import android.widget.TextView;
 
 /** Command list entered from the map's center marker. */
 final class CenterActionDialog {
- private static final int INK=0xffedf1e8;
+ private static final int INK=MultiCam.INK;
  private final Activity activity;
  private final LinearLayout list;
  private LinearLayout commands;
@@ -30,7 +30,9 @@ final class CenterActionDialog {
  }
 
  void heading(String title){
-  TextView heading=text(title,11,Typeface.NORMAL);
+  TextView heading=text(title,12,Typeface.BOLD);
+  heading.setTextColor(MultiCam.GOLD);
+  heading.setLetterSpacing(.075f);
   heading.setPadding(dp(16),dp(6),dp(16),dp(4));
   list.addView(heading);
  }
@@ -76,15 +78,19 @@ final class CenterActionDialog {
   row.setPadding(dp(nested?44:16),dp(5),dp(16),dp(5));
   row.setBackgroundResource(android.R.drawable.list_selector_background);
   android.widget.ImageView image=new android.widget.ImageView(activity);
-  Drawable glyph=MapHud.controlIcon(activity,icon);
+  Drawable glyph=MapHud.controlIcon(activity,MultiCam.action(title,icon));
   image.setImageDrawable(glyph);
-  LinearLayout.LayoutParams imageLayout=new LinearLayout.LayoutParams(dp(18),dp(18));
+  LinearLayout.LayoutParams imageLayout=new LinearLayout.LayoutParams(dp(25),dp(25));
   imageLayout.rightMargin=dp(12);
   row.addView(image,imageLayout);
   LinearLayout copy=new LinearLayout(activity);
   copy.setOrientation(LinearLayout.VERTICAL);
-  copy.addView(text(title,15,nested?Typeface.ITALIC:Typeface.NORMAL));
-  if(description!=null)copy.addView(text(description,11,Typeface.ITALIC));
+  copy.addView(text(title,nested?15:17,nested?Typeface.NORMAL:Typeface.BOLD));
+  if(description!=null){
+   TextView hint=text(description,13,Typeface.NORMAL);
+   hint.setTextColor(MultiCam.SUB);
+   copy.addView(hint);
+  }
   row.addView(copy,new LinearLayout.LayoutParams(0,-2,1));
   row.setContentDescription(title);
   row.setFocusable(true);
@@ -93,7 +99,11 @@ final class CenterActionDialog {
   return row;
  }
 
- void show(){WorkspaceUi.showDialog(activity,dialog);}
+ void show(){
+  WorkspaceUi.showDialog(activity,dialog);
+  int width=activity.getResources().getDisplayMetrics().widthPixels;
+  dialog.getWindow().setLayout(Math.min(width,dp(502)),android.view.ViewGroup.LayoutParams.WRAP_CONTENT);
+ }
 
  private TextView text(String value,int size,int style){
   TextView text=new TextView(activity);

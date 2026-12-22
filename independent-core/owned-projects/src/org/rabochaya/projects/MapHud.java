@@ -19,16 +19,16 @@ import android.widget.Toast;
 /** Map-only chrome and owned, density-independent pictograms. */
 final class MapHud {
  static final int TOUCH_DP = 48;
- static final int INK = 0xffeaf5ff;
- static final int BAR = 0xff1a344b;
- static final int SURFACE = 0xf21a344b;
- private static final int EDGE = 0xff5b86a7;
- private static final int ACCENT = 0xff81c5f2;
+ static final int INK = MultiCam.INK;
+ static final int BAR = MultiCam.PAPER;
+ static final int SURFACE = MultiCam.PANEL;
+ private static final int EDGE = MultiCam.EDGE;
+ private static final int ACCENT = MultiCam.GOLD;
 
  private MapHud() {}
 
  static GradientDrawable panel(Activity activity) {
-  return WorkspaceUi.panel(activity, SURFACE, EDGE, 6);
+  return WorkspaceUi.panel(activity, SURFACE, EDGE, 11);
  }
 
  static ImageButton button(Activity activity, String name, String label, Runnable action) {
@@ -36,7 +36,7 @@ final class MapHud {
   button.setScaleType(ImageView.ScaleType.FIT_CENTER);
   button.setImageDrawable(controlIcon(activity,name));
   button.setContentDescription(label);
-  button.setBackground(new RippleDrawable(ColorStateList.valueOf(0x4081c5f2), panel(activity), null));
+  button.setBackground(MultiCam.button(activity));
   int padding = WorkspaceUi.dp(activity, 10);
   button.setPadding(padding, padding, padding, padding);
   button.setOnClickListener(view -> action.run());
@@ -48,6 +48,8 @@ final class MapHud {
  }
 
  static Drawable controlIcon(Activity activity,String name){
+  Drawable art=MultiCam.icon(activity,name);
+  if(art!=null)return art;
   int id=activity.getResources().getIdentifier("rk_hud_"+name,"drawable",activity.getPackageName());
   if(id!=0)return activity.getDrawable(id);
   return new Glyph(name);
@@ -382,7 +384,7 @@ final class MapHud {
      paint.setStyle(Paint.Style.FILL);
      paint.setColor(0xff3a86ba);
      canvas.drawCircle(12,12,9,paint);
-     paint.setColor(0xffeaf5ff);
+     paint.setColor(MultiCam.INK);
      canvas.drawCircle(12,7,1.3f,paint);
      canvas.drawRoundRect(10.8f,10,13.2f,17.8f,1,1,paint);
      paint.setStyle(Paint.Style.STROKE);
