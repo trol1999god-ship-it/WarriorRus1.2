@@ -57,6 +57,7 @@ final class MapMarksPanel extends LinearLayout {
   void removeFromMap(KmlProject.Feature feature);
   void delete(KmlProject.Feature feature);
   void exportSet(Element folder);
+  void saveAll(List<KmlProject.Feature> features);
   double sortDistance(KmlProject.Feature feature);
   String distance(KmlProject.Feature feature);
   void clear();
@@ -305,6 +306,14 @@ final class MapMarksPanel extends LinearLayout {
   AlertDialog dialog=WorkspaceUi.recordedSettingsDialog(owner,
     WorkspaceUi.recordedSettingsBuilder(owner).setTitle(title).setView(scroll).setNegativeButton("Отмена",null));
   if(includeGroupActions){
+   menuAction(items,dialog,"Сохранить все","center_copy",()->{
+    List<KmlProject.Feature> selected=new ArrayList<>();
+    for(Mark mark:rows){
+     if(mark.feature!=null)selected.add(mark.feature);
+     else selected.addAll(mark.features);
+    }
+    actions.saveAll(selected);
+   });
    menuAction(items,dialog,"Убрать все","clear_marks",this::confirmClear);
    section(items,"ПОКАЗАТЬ");
    menuAction(items,dialog,"Показать все","eye",()->{actions.showAll();adapter.notifyDataSetChanged();});

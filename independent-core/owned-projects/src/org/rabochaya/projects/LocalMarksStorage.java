@@ -144,14 +144,29 @@ final class LocalMarksStorage {
      if(!java.util.Arrays.equals(file.getValue(),reopened.assets.get(file.getKey())))
       throw new IOException("Содержимое вложения KMZ изменилось при проверке");
    }
-   try(RandomAccessFile synced=new RandomAccessFile(staged,"rw")){synced.getFD().sync();}
-   synchronized(LocalMarksStorage.class){
-    Entry target=create(parent,filename,mime(filename));
-    if(staged.renameTo(target.file))return target;
-    delete(target);
-    throw new IOException("Не удалось записать KMZ");
-   }
+   return publishExport(staged,parent,filename);
   }finally{staged.delete();}
+ }
+
+ Entry exportedLdk(String name,byte[] archive)throws IOException{
+  String filename=checkedName(name.toLowerCase(Locale.ROOT).endsWith(".ldk")?name:name+".ldk");
+  Entry parent=restore(new File(root,EXPORTED).getPath());
+  File staged=File.createTempFile(".export-", ".ldk",parent.file);
+  try{
+   try(FileOutputStream output=new FileOutputStream(staged)){output.write(archive);}
+   try(InputStream input=new FileInputStream(staged)){ObjectExchange.read(input,false);}
+   return publishExport(staged,parent,filename);
+  }finally{staged.delete();}
+ }
+
+ private Entry publishExport(File staged,Entry parent,String filename)throws IOException{
+  try(RandomAccessFile synced=new RandomAccessFile(staged,"rw")){synced.getFD().sync();}
+  synchronized(LocalMarksStorage.class){
+   Entry target=create(parent,filename,mime(filename));
+   if(staged.renameTo(target.file))return target;
+   delete(target);
+   throw new IOException("Не удалось записать «"+filename+"»");
+  }
  }
 
  Entry rename(Entry parent,Entry from,String requested)throws IOException{

@@ -1399,6 +1399,7 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
    }
    public void delete(KmlProject.Feature feature){confirmMarkDeletion(feature);}
    public void exportSet(Element folder){exportLocalSet(folder);}
+   public void saveAll(List<KmlProject.Feature> selected){saveLocalLdk(selected);}
    public double sortDistance(KmlProject.Feature feature){
     return map.distanceFromCenter(feature);
    }
@@ -1583,6 +1584,78 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
  private void openLocalMarks(){
   if(!canLeave())return;
   startActivityForResult(LocalMarksActivity.library(this,projectId),LOCAL_MARKS);
+ }
+
+ private void saveLocalLdk(List<KmlProject.Feature> selected){
+  if(busy||!canLeave()||selected.isEmpty())return;
+  Element first=selected.get(0).element;
+  Element document=first.getOwnerDocument().getDocumentElement();
+  Element root=KmlProject.child(document,"Document");
+  if(root==null)root=document;
+  Set<Element> included=Collections.newSetFromMap(new IdentityHashMap<>());
+  for(KmlProject.Feature feature:selected)included.add(feature.element);
+  List<String> keys=new ArrayList<>();
+  for(ObjectTree.Row row:ObjectTree.rows(root))if(included.contains(row.element))keys.add(row.key);
+  if(keys.size()!=included.size()){error("Список меток изменился");return;}
+  String version=ObjectTree.token(root);
+  EditText label=new EditText(this);
+  label.setSingleLine(true);
+  label.setHint("Необязательно");
+  AlertDialog save=WorkspaceUi.recordedSettingsDialog(this,WorkspaceUi.recordedSettingsBuilder(this)
+    .setTitle("Сохранить все").setMessage("Имя").setView(label)
+    .setNegativeButton("Отмена",null).setPositiveButton("OK",null));
+  WorkspaceUi.showDialog(this,save);
+  save.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
+   if(busy)return;
+   String entered=label.getText().toString().trim();
+   String name=entered.isEmpty()?"Метки "+new java.text.SimpleDateFormat("yyyy-MM-dd HHmmss",Locale.ROOT)
+     .format(new Date()):entered;
+   busy=true;
+   save.setCancelable(false);
+   save.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(false);
+   save.getButton(AlertDialog.BUTTON_NEGATIVE).setEnabled(false);
+   worker.execute(()->{
+    ProjectStore store=new ProjectStore(this);
+    try{
+     Element current=store.load(projectId).root();
+     Set<Element> features=Collections.newSetFromMap(new IdentityHashMap<>());
+     for(String key:ObjectTree.selection(current,keys,version))features.add(ObjectTree.resolve(current,key));
+     byte[] archive=LdkWriter.write(current,features);
+     LocalMarksStorage.Entry file=new LocalMarksStorage(this).exportedLdk(name,archive);
+     runOnUiThread(()->{
+      if(disposed)return;
+      busy=false;
+      save.dismiss();
+      ldkSaved(file.name);
+     });
+    }catch(IOException|RuntimeException failure){
+     runOnUiThread(()->{
+      if(disposed)return;
+      busy=false;
+      save.setCancelable(true);
+      save.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(true);
+      save.getButton(AlertDialog.BUTTON_NEGATIVE).setEnabled(true);
+      label.setError(failure.getMessage());
+     });
+    }finally{store.close();}
+   });
+  });
+ }
+
+ private void ldkSaved(String name){
+  WorkspaceUi.showDialog(this,WorkspaceUi.recordedSettingsDialog(this,WorkspaceUi.recordedSettingsBuilder(this)
+   .setTitle("Данные успешно сохранены.").setMessage(name)
+   .setNegativeButton("Поделиться",(dialog,which)->{
+    Uri uri=MarksExportProvider.uri(this,name);
+    Intent send=new Intent(Intent.ACTION_SEND).setType("application/octet-stream")
+      .putExtra(Intent.EXTRA_STREAM,uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+    send.setClipData(ClipData.newRawUri(name,uri));
+    try{startActivity(Intent.createChooser(send,"Поделиться"));}
+    catch(ActivityNotFoundException unavailable){error("Android не нашёл приложение для отправки");}
+   })
+   .setNeutralButton("Открыть",(dialog,which)->startActivityForResult(LocalMarksActivity.library(this,projectId)
+     .putExtra("exports",true).putExtra("open_export",name),LOCAL_MARKS))
+   .setPositiveButton("OK",null)));
  }
 
  private void exportLocalSet(Element folder){

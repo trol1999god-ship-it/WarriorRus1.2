@@ -32,6 +32,7 @@ public final class LocalMarksActivity extends Activity {
  private LocalMarksStorage.Entry clipboard;
  private boolean cut,busy,disposed,maps;
  private long project;
+ private String requestedExport;
  private TextView location,status,activation,insert;
  private Files rows;
 
@@ -47,6 +48,7 @@ public final class LocalMarksActivity extends Activity {
   super.onCreate(state);
   project=getIntent().getLongExtra("project",-1);
   maps=getIntent().getBooleanExtra("maps",false);
+  if(state==null&&!maps)requestedExport=getIntent().getStringExtra("open_export");
   build();
   try{
    storage=new LocalMarksStorage(this);
@@ -331,6 +333,11 @@ public final class LocalMarksActivity extends Activity {
    rows.notifyDataSetChanged();
    status.setText(activation.getVisibility()==View.VISIBLE?"Вы не предоставили приложению право доступа к файлам.":
      items.isEmpty()?"Папка пуста.":"");
+   String pending=requestedExport;
+   requestedExport=null;
+   if(pending!=null)for(LocalMarksStorage.Entry entry:result){
+    if(!entry.folder&&entry.name.equals(pending)){openFile(entry);break;}
+   }
   });
  }
 

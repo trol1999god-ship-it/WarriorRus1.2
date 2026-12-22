@@ -3127,6 +3127,7 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
    mapEvidence("field-point-set","after","Метки на экране","point set and independent waypoint are separate rows");
    click("QA_POINT_SET");waitText("QA_MEMBER_A");waitText("QA_MEMBER_B");
    sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK);waitText("QA_SINGLE");
+   saveVisibleGroupsLdk(context,store,id);
    sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK);stableMainMap();
    ActivityMonitor local=addMonitor("org.rabochaya.projects.LocalMarksActivity",null,false);
    try{
@@ -3168,6 +3169,31 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
    if(id>0)call(store,"remove",new Class[]{long.class},id);
    call(store,"close",new Class[]{});
   }
+ }
+
+ private void saveVisibleGroupsLdk(Context context,Object store,long id)throws Exception{
+  String name="QA field save all";
+  File output=new File(context.getFilesDir(),"local-marks/Экспортированные метки/"+name+".ldk");
+  byte[] original=(byte[])call(call(store,"load",new Class[]{long.class},id),"xml",new Class[]{});
+  try{
+   clickDescription("Меню меток");click("Сохранить все");inputs(name);click("Отмена");
+   check(!output.exists(),"cancelled group save produces no file");
+   clickDescription("Меню меток");click("Сохранить все");inputs(name);click("OK");
+   waitText("Данные успешно сохранены.");waitText(name+".ldk");
+   waitText("Открыть");waitText("Поделиться");
+   try(InputStream input=new FileInputStream(output)){
+    Object reopened=staticCall("ObjectExchange","read",new Class[]{InputStream.class,boolean.class},input,false);
+    check(((List)call(reopened,"features",new Class[]{boolean.class},false)).size()==3,"all three landmarks reopen from LDK");
+    org.w3c.dom.Element root=(org.w3c.dom.Element)call(reopened,"root",new Class[]{});
+    org.w3c.dom.Element group=directElement(root,"Folder");
+    check(group!=null&&"QA_POINT_SET".equals(directElement(group,"name").getTextContent())
+      &&group.getElementsByTagNameNS("*","Placemark").getLength()==2,"LDK reopens the two member points as one group");
+   }
+   check(Arrays.equals(original,(byte[])call(call(store,"load",new Class[]{long.class},id),"xml",new Class[]{})),
+     "saving groups leaves the source project unchanged");
+   mapEvidence("field-save-all-ldk","after","Сохранить все","LDK file, open and share commands");
+   click("OK");waitText("QA_SINGLE");
+  }finally{output.delete();}
  }
 
  private void groupedMarksOnMap(Context context,Activity owner,Object store,long id,double[] viewport)throws Exception{

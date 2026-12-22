@@ -20,4 +20,5 @@
   <activity android:name="org.rabochaya.projects.MediaPlaybackActivity" android:exported="false"/>
   <activity android:name="org.rabochaya.projects.LocalMapActivity" android:exported="false" android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout"/>
   <provider android:name="org.rabochaya.projects.CenterPhotoProvider" android:authorities="org.rabochaya.karta.camera" android:exported="false" android:grantUriPermissions="true"/>
+  <provider android:name="org.rabochaya.projects.MarksExportProvider" android:authorities="org.rabochaya.karta.mark-exports" android:exported="false" android:grantUriPermissions="true"/>
  </application></manifest>
