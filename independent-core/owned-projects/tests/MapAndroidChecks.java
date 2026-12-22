@@ -3139,7 +3139,7 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
    sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK);activity=owner;stableMainMap();
 
    clickDescription("Метки");click("Поиск на карте");
-   clickDescription("Критерий поиска");click("WGS 84 · градусы");inputs("54.5 38.5");
+   clickDescription("Критерий поиска");click("WGS 84 · градусы");inputs("54.5 38.5","");
    click("Найти");stableMainMap();
    double[] entered=(double[])call(surface,"viewport",new Class[]{});
    check(Math.abs((Double)staticCall("MapMath","lat",new Class[]{double.class},entered[1])-54.5)<1e-7
@@ -3154,11 +3154,61 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
    waitText("Подписи квадратов сетки");
    click("Отмена");stableMainMap();
    check(Arrays.equals(entered,(double[])call(surface,"viewport",new Class[]{})),"crop selection and cancellation preserve the camera");
+
+   clickDescription("Метки");click("Поиск на карте");clickDescription("Критерий поиска");
+   click("Спроектировать местоположение");inputs("0","1000");
+   click("Найти");stableMainMap();
+   double[] projected=(double[])call(surface,"viewport",new Class[]{});
+   double projectedLat=(Double)staticCall("MapMath","lat",new Class[]{double.class},projected[1]);
+   check(projectedLat>54.508&&projectedLat<54.510&&Math.abs(projected[0]-entered[0])<1e-10,
+     "projection moves one kilometre toward geographic north from the reticle");
+   groupedMarksOnMap(context,owner,store,id,projected);
   }finally{
    if(activity!=null){Activity owner=activity;runOnMainSync(owner::finish);}
    if(id>0)call(store,"remove",new Class[]{long.class},id);
    call(store,"close",new Class[]{});
   }
+ }
+
+ private void groupedMarksOnMap(Context context,Activity owner,Object store,long id,double[] viewport)throws Exception{
+  String name="QA field groups.kmz";
+  File input=new File(context.getFilesDir(),"local-marks/Импортированные метки/"+name);
+  String icon="files/qa-icon.png";
+  ByteArrayOutputStream png=new ByteArrayOutputStream();
+  Bitmap sample=Bitmap.createBitmap(8,8,Bitmap.Config.ARGB_8888);
+  sample.eraseColor(Color.RED);
+  sample.compress(Bitmap.CompressFormat.PNG,100,png);
+  sample.recycle();
+  byte[] image=png.toByteArray();
+  String xml="<kml xmlns='http://www.opengis.net/kml/2.2'><Document><Style id='qa_icon'>"
+    +"<IconStyle><Icon><href>"+icon+"</href></Icon></IconStyle></Style>"
+    +"<Folder><name>QA layer</name><Folder><name>QA subfolder</name>"
+    +"<Placemark><name>QA archive point</name><styleUrl>#qa_icon</styleUrl>"
+    +"<Point><coordinates>38.5,54.5,12</coordinates></Point></Placemark></Folder></Folder></Document></kml>";
+  try{
+   try(java.util.zip.ZipOutputStream archive=new java.util.zip.ZipOutputStream(new FileOutputStream(input))){
+    archive.putNextEntry(new java.util.zip.ZipEntry("doc.kml"));
+    archive.write(xml.getBytes("UTF-8"));archive.closeEntry();
+    archive.putNextEntry(new java.util.zip.ZipEntry(icon));
+    archive.write(image);archive.closeEntry();
+   }
+   byte[] original=hash(input);
+   clickDescription("Метки");click("Все метки");click("Импортированные метки");
+   check(waitText(name).performAction(AccessibilityNodeInfo.ACTION_LONG_CLICK),"the KMZ file has an action menu");
+   clickDescription("Показать на карте");waitText("Метки на экране");waitText(name);
+   activity=owner;
+   check(!visibleText("QA archive point"),"the archive is one row on the map");
+   click(name);click("QA layer");click("QA subfolder");waitText("QA archive point");
+   mapEvidence("field-file-groups","after","Показать на карте","a file keeps nested groups in on-screen marks");
+   sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK);waitText("QA subfolder");
+   sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK);waitText("QA layer");
+   sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK);waitText(name);
+   sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK);View map=stableMainMap();
+   check(Arrays.equals(viewport,(double[])call(map,"viewport",new Class[]{})),"opening an archive preserves the camera");
+   Object loaded=call(store,"load",new Class[]{long.class},id);
+   check(Arrays.equals(image,assets(loaded).get(icon))&&Arrays.equals(original,hash(input)),
+     "adding a KMZ retains the icon payload and leaves the original unchanged");
+  }finally{input.delete();}
  }
 
  void mapMarksPanel()throws Exception{
@@ -3170,7 +3220,7 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
    id=(Long)call(store,"insert",new Class[]{codec,String.class},doc,"QA_MARKS_PANEL");
    byte[] original=(byte[])call(call(store,"load",new Class[]{long.class},id),"xml",new Class[]{});
    Activity owner=new MapLayersChecks(this).main(id);
-   owner.getPreferences(0).edit().putBoolean("onscreen_marks_name_descending",false).commit();
+   owner.getPreferences(0).edit().putInt("onscreen_marks_order",2).commit();
    setViewport(.5,.5,2);
    android.view.View viewport=stableMainMap();
    int width=viewport.getWidth(),height=viewport.getHeight();

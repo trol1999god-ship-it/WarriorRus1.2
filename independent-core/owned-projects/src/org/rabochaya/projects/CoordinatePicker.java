@@ -19,11 +19,12 @@ import java.util.Arrays;
 /** Keeps the existing format shortcuts and opens one searchable EPSG catalogue for every coordinate entry. */
 final class CoordinatePicker extends Spinner {
     static final String MORE="Другие системы (EPSG)…";
+    static final int PROJECT=-2;
     interface Change {void choose(int format);}
 
     private final Activity owner;
     private final String[] formats;
-    private final boolean nameSearch;
+    private final boolean searchModes;
     private final boolean chooseByRegion;
     private int choice;
     private Change changed;
@@ -32,11 +33,11 @@ final class CoordinatePicker extends Spinner {
         this(owner,format,description,formats,false,false);
     }
 
-    CoordinatePicker(Activity owner,int format,String description,String[] formats,boolean nameSearch,boolean chooseByRegion) {
+    CoordinatePicker(Activity owner,int format,String description,String[] formats,boolean searchModes,boolean chooseByRegion) {
         super(owner);
         this.owner=owner;
         this.formats=formats;
-        this.nameSearch=nameSearch;
+        this.searchModes=searchModes;
         this.chooseByRegion=chooseByRegion;
         choice=format;
         setContentDescription(description);
@@ -69,7 +70,10 @@ final class CoordinatePicker extends Spinner {
 
     private void rebuild() {
         ArrayList<String> items=new ArrayList<>();
-        if(nameSearch)items.add("Поиск по имени");
+        if(searchModes){
+            items.add("Спроектировать местоположение");
+            items.add("Поиск по имени");
+        }
         items.addAll(Arrays.asList(formats));
         if(choice>=formats.length)items.add(CoordinateSettings.name(owner,choice));
         items.add(MORE);
@@ -79,7 +83,7 @@ final class CoordinatePicker extends Spinner {
         setSelection(index());
     }
 
-    private int offset(){return nameSearch?1:0;}
+    private int offset(){return searchModes?2:0;}
     private int standardCount(){return formats.length+offset();}
     private int index(){return choice<formats.length?choice+offset():standardCount();}
 

@@ -25,7 +25,7 @@ final class NorthReference {
         if(reference==2&&!Double.isNaN(convergence))
             return new Reading(corrected(magnetic,declination,convergence),"Координатный азимут");
         return new Reading(corrected(magnetic,declination,0),
-            reference==2?"Истинный азимут (сетка UTM недоступна)":"Истинный азимут");
+            reference==2?"Истинный азимут (координатная сетка недоступна)":"Истинный азимут");
     }
 
     static double corrected(double magnetic,double declination,double convergence){
@@ -35,10 +35,15 @@ final class NorthReference {
 
     static double gridConvergence(double lat,double lon){
         try{
-            Coordinates.Grid grid=Coordinates.toUtm(lat,lon);
+            Coordinates.Grid grid=Coordinates.toGrid(lat,lon);
             boolean forward=grid.northing<=9999990;
-            double next=grid.northing+(forward?10:-10);
-            Coordinates.Position point=Coordinates.fromUtm(new Coordinates.Grid(grid.zone,grid.north,grid.easting,next));
+            Coordinates.Position point;
+            try{
+                point=Coordinates.fromGrid(new Coordinates.Grid(grid.zone,grid.north,grid.easting,grid.northing+(forward?10:-10)));
+            }catch(IllegalArgumentException edge){
+                forward=!forward;
+                point=Coordinates.fromGrid(new Coordinates.Grid(grid.zone,grid.north,grid.easting,grid.northing+(forward?10:-10)));
+            }
             double a=Math.toRadians(forward?lat:point.lat),b=Math.toRadians(forward?point.lat:lat);
             double delta=Math.toRadians(forward?point.lon-lon:lon-point.lon);
             return Math.toDegrees(Math.atan2(Math.sin(delta)*Math.cos(b),

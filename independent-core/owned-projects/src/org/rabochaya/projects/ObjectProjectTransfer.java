@@ -9,6 +9,7 @@ import org.w3c.dom.*;
 
 /** Builds a local transfer from the selected objects and their document dependencies. */
 final class ObjectProjectTransfer {
+ static final String MAP_ARCHIVE = "rk-map-archive";
  private static final Pattern HTML_TAG = Pattern.compile(
    "<!--.*?-->|<[a-zA-Z][a-zA-Z0-9:-]*(?:[^<>\"']++|\"[^\"]*\"|'[^']*')*>", Pattern.DOTALL);
  private static final Pattern HTML_ATTRIBUTE = Pattern.compile(
@@ -42,6 +43,17 @@ final class ObjectProjectTransfer {
     .getBytes(java.nio.charset.StandardCharsets.UTF_8));
   new ObjectProjectTransfer(source, output, true).append(Collections.singletonList(key), token, "");
   return output;
+ }
+
+ static void appendArchive(KmlProject source, KmlProject destination, String name) throws IOException {
+  Element sourceRoot=source.root(), targetRoot=destination.root();
+  List<String> keys=new ArrayList<>();
+  for(ObjectTree.Row row:ObjectTree.rows(sourceRoot))if(row.depth==0)keys.add(row.key);
+  if(keys.isEmpty()||source.features(false).isEmpty())throw new IOException("В файле нет меток для карты");
+  Element folder=ObjectTree.createChildFolder(targetRoot,"",name,System.currentTimeMillis());
+  ObjectExchange.data(folder,MAP_ARCHIVE,"1");
+  List<ObjectTree.Row> targetRows=ObjectTree.rows(targetRoot);
+  append(source,destination,keys,ObjectTree.token(sourceRoot),targetRows.get(targetRows.size()-1).key);
  }
 
  private void append(List<String> keys, String token, String targetKey) throws IOException {

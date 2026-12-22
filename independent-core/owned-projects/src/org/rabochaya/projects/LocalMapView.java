@@ -608,7 +608,7 @@ public final class LocalMapView extends View {
  }
 
  private CoordinateCatalog gridCatalog(int first,int second,double centerY){
-  return Math.max(first,second)>Coordinates.MGRS||grid.needsPolarCatalog(MapMath.lat(centerY))?
+  return Math.max(first,second)>Coordinates.MGRS?
       CoordinateSettings.catalog(getContext()):CoordinateCatalog.EMPTY;
  }
 
@@ -1356,6 +1356,13 @@ public final class LocalMapView extends View {
   tapX=x;tapY=y;tapTime=time;
   removeCallbacks(confirmMapTap);
   postDelayed(confirmMapTap,timeout);
+ }
+
+ double distanceFromCenter(KmlProject.Feature feature){
+  double distance=Double.POSITIVE_INFINITY;
+  for(KmlProject.Geometry geometry:feature.shapes)
+   distance=Math.min(distance,MapHitTest.distance(geometry.type,displayedRings(geometry),cx,cy,1,0,0,0,0));
+  return Double.isInfinite(distance)?Double.NaN:distance;
  }
 
  private void pickMapPoint(float x,float y){

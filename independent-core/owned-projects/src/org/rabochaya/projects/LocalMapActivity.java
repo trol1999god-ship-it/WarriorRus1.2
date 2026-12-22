@@ -1371,14 +1371,15 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
     if(!marksPresentation.hidden.remove(id))marksPresentation.hidden.add(id);
     map.showFeatures(visibleMapFeatures());
    }
-   public void hideAll(){
-    for(KmlProject.Feature feature:rows)marksPresentation.hidden.add(markId(feature));
+   public void setHidden(List<KmlProject.Feature> group,boolean hidden){
+    for(KmlProject.Feature feature:group){
+     if(hidden)marksPresentation.hidden.add(markId(feature));
+     else marksPresentation.hidden.remove(markId(feature));
+    }
     map.showFeatures(visibleMapFeatures());
    }
-   public void showAll(){
-    for(KmlProject.Feature feature:rows)marksPresentation.hidden.remove(markId(feature));
-    map.showFeatures(visibleMapFeatures());
-   }
+   public void hideAll(){setHidden(rows,true);}
+   public void showAll(){setHidden(rows,false);}
    public void center(KmlProject.Feature feature){if(canMoveMap())map.focus(feature);}
    public WorkspaceUi.Item target(KmlProject.Feature feature){
     double[] point=singleMarkPoint(feature);
@@ -1398,6 +1399,9 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
    }
    public void delete(KmlProject.Feature feature){confirmMarkDeletion(feature);}
    public void exportSet(Element folder){exportLocalSet(folder);}
+   public double sortDistance(KmlProject.Feature feature){
+    return map.distanceFromCenter(feature);
+   }
    public String distance(KmlProject.Feature feature){
     double[] point=singleMarkPoint(feature);
     if(point==null)return "";
@@ -1593,6 +1597,8 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
   label.setSingleLine(true);
   label.setHint("Имя");
   String name=ObjectTree.displayName(folder).replace('/','_').replace('\\','_');
+  if("1".equals(FeatureEdits.property(folder,ObjectProjectTransfer.MAP_ARCHIVE))&&LocalMarksStorage.supported(name))
+   name=name.substring(0,name.lastIndexOf('.'));
   label.setText(name);
   AlertDialog save=WorkspaceUi.recordedSettingsDialog(this,WorkspaceUi.recordedSettingsBuilder(this)
     .setTitle("Экспортировать как…").setMessage("KMZ · "+LocalMarksStorage.EXPORTED).setView(label)
@@ -1825,19 +1831,30 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
   single.setText("Единое поле (для копирования/вставки)");
   single.setChecked(getPreferences(0).getBoolean("map_search_single",true));
   form.addView(single);
+  int distanceMode=DisplayUnits.distanceMode(this);
+  Spinner distanceUnits=new Spinner(theme);
+  ArrayAdapter<String> units=new ArrayAdapter<>(theme,android.R.layout.simple_spinner_item,
+    DisplayUnits.distanceEntryUnits(distanceMode));
+  units.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+  distanceUnits.setAdapter(units);
+  distanceUnits.setContentDescription("Единица расстояния");
+  form.addView(distanceUnits,new LinearLayout.LayoutParams(-1,-2));
   Runnable fields=()->{
    int choice=format.choice();
+   boolean project=choice==CoordinatePicker.PROJECT;
    double[] center=map.viewport();
    CoordinateCatalog.Entry entry=choice<=Coordinates.MGRS?null:
      CoordinateSettings.catalog(this).resolve(choice,MapMath.lat(center[1]),MapMath.lon(center[0]));
    boolean pair=choice>=0&&choice!=Coordinates.UTM&&choice!=Coordinates.MGRS;
    boolean split=pair&&!single.isChecked();
    single.setVisibility(pair?View.VISIBLE:View.GONE);
-   second.setVisibility(split?View.VISIBLE:View.GONE);
+   second.setVisibility(split||project?View.VISIBLE:View.GONE);
+   distanceUnits.setVisibility(project?View.VISIBLE:View.GONE);
    String axis1=entry==null?"Широта":entry.first,axis2=entry==null?"Долгота":entry.second;
-   second.setHint(axis2);
-   if(choice<0)first.setHint("Поиск по имени");
-   else if(choice==Coordinates.UTM)first.setHint("Зона N/S E N");
+   second.setHint(project?"Расстояние":axis2);
+   if(project)first.setHint("Азимут от истинного севера, °");
+   else if(choice<0)first.setHint("Поиск по имени");
+   else if(choice==Coordinates.UTM)first.setHint("Зона или UPS · N/S · E · N");
    else if(choice==Coordinates.MGRS)first.setHint("15S WC 80817 51205");
    else first.setHint(split?axis1:axis1+" "+axis2);
   };
@@ -1853,7 +1870,7 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
   dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
    int choice=format.choice();
    String input=first.getText().toString().trim();
-   if(choice<0){
+   if(choice==-1){
     if(input.isEmpty()){first.setError("Введите название");return;}
     String query=input.toLowerCase(Locale.ROOT);
     ArrayList<KmlProject.Feature> found=new ArrayList<>();
@@ -1864,9 +1881,21 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
     dialog.dismiss();
     featureList("Основные результаты",found);
    }else try{
-    if(second.getVisibility()==View.VISIBLE)input+=";"+second.getText().toString().trim();
     double[] center=map.viewport();
-    Coordinates.Position target=CoordinateSettings.parse(this,input,choice,MapMath.lat(center[1]),MapMath.lon(center[0]));
+    double latitude=MapMath.lat(center[1]),longitude=MapMath.lon(center[0]);
+    Coordinates.Position target;
+    if(choice==CoordinatePicker.PROJECT){
+     double azimuth=Coordinates.number(input);
+     double distance=Coordinates.number(second.getText().toString().trim());
+     double metres=DisplayUnits.distanceEntryMetres(distance,distanceMode,distanceUnits.getSelectedItemPosition()==1);
+     if(!(azimuth>=0&&azimuth<=360))throw new IllegalArgumentException("Введите азимут от 0 до 360°");
+     if(!(metres>0&&metres<=Math.PI*6378137))throw new IllegalArgumentException("Введите положительное расстояние до половины окружности Земли");
+     double[] destination=CenterCircle.destination(longitude,latitude,metres,Math.toRadians(azimuth));
+     target=new Coordinates.Position(destination[1],destination[0]);
+    }else{
+     if(second.getVisibility()==View.VISIBLE)input+=";"+second.getText().toString().trim();
+     target=CoordinateSettings.parse(this,input,choice,latitude,longitude);
+    }
     if(Math.abs(target.lat)>85.05112878)throw new IllegalArgumentException("Широта вне покрытия карты");
     map.restore(MapMath.x(target.lon),MapMath.y(target.lat),center[2]);
     saveSearch(choice,single.isChecked());
@@ -2437,7 +2466,13 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
    runOnUiThread(()->{if(!disposed)Toast.makeText(this,"Снимок карты сохранён",Toast.LENGTH_SHORT).show();});
   });
  }
- protected void onActivityResult(int request,int result,Intent intent){super.onActivityResult(request,result,intent);if(request==LOCAL_MARKS){if(result==RESULT_OK&&!busy)load();return;}if(request==CAPTURE_CENTER_AUDIO){finishCenterAudio(result,intent);return;}if(request==CAPTURE_CENTER_PHOTO){finishCenterPhoto(result);return;}if(request==EXPORT_MAP_SNAPSHOT){finishMapSnapshot(result,intent);return;}if(request==DEM){if(result==RESULT_OK)show(true);return;}if(request==LAYERS){refreshMapOnResume=false;if(result==RESULT_OK){show(true);if(intent!=null)fitImportedBounds(intent.getDoubleArrayExtra(MapCatalogActivity.RASTER_BOUNDS),true);}return;}if(request==CATALOG){if(result==RESULT_OK){refreshMapOnResume=false;int action=intent==null?0:intent.getIntExtra(MapCatalogActivity.RESULT_ACTION,0);if(action==MapCatalogActivity.ACTION_SETTINGS)onlineSettings();else if(action==MapCatalogActivity.ACTION_EXPORT){refreshMapOnResume=true;startActivity(new Intent(this,CacheExportActivity.class).putExtra("project",projectId));}else{show(true);if(intent!=null)fitImportedBounds(intent.getDoubleArrayExtra(MapCatalogActivity.RASTER_BOUNDS),intent.getBooleanExtra(MapCatalogActivity.RASTER_OVERLAY,false));}}return;}if(request==IMPORT_OZI&&result==RESULT_OK&&intent!=null&&!busy){selectedOzi(intent);return;}if(request==IMPORT_TIFF&&result==RESULT_OK&&intent!=null&&intent.getData()!=null&&!busy){final Uri selected=intent.getData();AlertDialog confirm=new AlertDialog.Builder(this).setTitle("Импорт GeoTIFF").setMessage("Локальная копия заменит сохранённый MBTiles этого проекта после успешной проверки. Поддержаны RGB/gray8 strips/tiles: raw или Deflate, EPSG:4326/3857, без DEM. Поворот/скос: raw strips или TIFF tiles. Исходный файл и объекты сохраняются.").setPositiveButton("Импортировать",(d,w)->importMap(selected,true)).setNegativeButton("Отмена",null).create();confirm.setOnShowListener(d->compositionFont(confirm.getWindow().getDecorView()));confirm.show();return;}if(request!=IMPORT_MAP||result!=RESULT_OK||intent==null||intent.getData()==null||busy)return;importMap(intent.getData());}
+ protected void onActivityResult(int request,int result,Intent intent){super.onActivityResult(request,result,intent);if(request==LOCAL_MARKS){
+  if(result==RESULT_OK&&!busy){
+   if(intent!=null&&intent.getBooleanExtra(LocalMarksActivity.SHOW_ON_MAP,false))marksPanelOpen=true;
+   load();
+  }
+  return;
+ }if(request==CAPTURE_CENTER_AUDIO){finishCenterAudio(result,intent);return;}if(request==CAPTURE_CENTER_PHOTO){finishCenterPhoto(result);return;}if(request==EXPORT_MAP_SNAPSHOT){finishMapSnapshot(result,intent);return;}if(request==DEM){if(result==RESULT_OK)show(true);return;}if(request==LAYERS){refreshMapOnResume=false;if(result==RESULT_OK){show(true);if(intent!=null)fitImportedBounds(intent.getDoubleArrayExtra(MapCatalogActivity.RASTER_BOUNDS),true);}return;}if(request==CATALOG){if(result==RESULT_OK){refreshMapOnResume=false;int action=intent==null?0:intent.getIntExtra(MapCatalogActivity.RESULT_ACTION,0);if(action==MapCatalogActivity.ACTION_SETTINGS)onlineSettings();else if(action==MapCatalogActivity.ACTION_EXPORT){refreshMapOnResume=true;startActivity(new Intent(this,CacheExportActivity.class).putExtra("project",projectId));}else{show(true);if(intent!=null)fitImportedBounds(intent.getDoubleArrayExtra(MapCatalogActivity.RASTER_BOUNDS),intent.getBooleanExtra(MapCatalogActivity.RASTER_OVERLAY,false));}}return;}if(request==IMPORT_OZI&&result==RESULT_OK&&intent!=null&&!busy){selectedOzi(intent);return;}if(request==IMPORT_TIFF&&result==RESULT_OK&&intent!=null&&intent.getData()!=null&&!busy){final Uri selected=intent.getData();AlertDialog confirm=new AlertDialog.Builder(this).setTitle("Импорт GeoTIFF").setMessage("Локальная копия заменит сохранённый MBTiles этого проекта после успешной проверки. Поддержаны RGB/gray8 strips/tiles: raw или Deflate, EPSG:4326/3857, без DEM. Поворот/скос: raw strips или TIFF tiles. Исходный файл и объекты сохраняются.").setPositiveButton("Импортировать",(d,w)->importMap(selected,true)).setNegativeButton("Отмена",null).create();confirm.setOnShowListener(d->compositionFont(confirm.getWindow().getDecorView()));confirm.show();return;}if(request!=IMPORT_MAP||result!=RESULT_OK||intent==null||intent.getData()==null||busy)return;importMap(intent.getData());}
  private void importMap(final Uri uri){importMap(uri,false);}
  private void importMap(final Uri uri,final boolean tiff){
   if(!"content".equals(uri.getScheme())&&!"file".equals(uri.getScheme())){error("Выберите локальный файл");return;}

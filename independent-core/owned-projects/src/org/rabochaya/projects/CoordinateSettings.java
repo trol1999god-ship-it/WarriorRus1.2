@@ -96,20 +96,20 @@ public final class CoordinateSettings {
         catch(IllegalArgumentException unavailable){return "вне диапазона выбранной системы";}
     }
 
-    private static String panelName(Context context,int format) {
+    private static String panelName(Context context,int format,double latitude) {
         if(format>Coordinates.MGRS){
             CoordinateCatalog.Family family=catalog(context).family(format);
             return family==null?"EPSG:"+format:family.name;
         }
-        if(format==Coordinates.UTM)return "UTM";
+        if(format==Coordinates.UTM)return PolarGrid.applies(latitude)?"UPS":"UTM";
         if(format==Coordinates.MGRS)return "MGRS";
         return "WGS 84";
     }
 
     public static String panel(Context context,double lat,double lon,double zoom) {
         int first=primary(context),second=secondary(context);
-        String result=panelName(context,first)+": "+display(context,lat,lon,first)+String.format(Locale.US," · z%.1f",zoom);
-        if(prefs(context).getBoolean("show_secondary",true))result+="\n"+panelName(context,second)+": "+display(context,lat,lon,second);
+        String result=panelName(context,first,lat)+": "+display(context,lat,lon,first)+String.format(Locale.US," · z%.1f",zoom);
+        if(prefs(context).getBoolean("show_secondary",true))result+="\n"+panelName(context,second,lat)+": "+display(context,lat,lon,second);
         return result;
     }
 }

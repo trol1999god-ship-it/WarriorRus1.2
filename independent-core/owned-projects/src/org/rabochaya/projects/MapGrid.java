@@ -33,16 +33,11 @@ final class MapGrid {
         this.stepMetres = stepMetres == 1000 || stepMetres == 2000 || stepMetres == 5000 ? stepMetres : 0;
     }
 
-    boolean needsPolarCatalog(double latitude) {
-        return stepMetres > 0 && (latitude < -80 || latitude >= 84);
-    }
-
     private int gridFormat(int format, CoordinateCatalog catalog, double latitude) {
         if (format < 0 || stepMetres == 0) return format;
         CoordinateCatalog.Entry entry = catalog.resolve(format,latitude,MapMath.lon(cx));
         if(catalog.family(format)!=null)return format;
         if (entry != null && !entry.geographic) return format;
-        if (needsPolarCatalog(latitude)) return latitude < 0 ? 32761 : 32661;
         return format <= Coordinates.MGRS && format >= Coordinates.UTM ? format : Coordinates.UTM;
     }
 
@@ -266,8 +261,7 @@ final class MapGrid {
 
     private void drawProjected(Canvas canvas,int format,boolean secondary,boolean labelsOnly) {
         double lat = MapMath.lat(cy);
-        if (lat < -80 || lat >= 84) return;
-        Coordinates.Grid centre = Coordinates.toUtm(lat,MapMath.lon(cx));
+        Coordinates.Grid centre = Coordinates.toGrid(lat,MapMath.lon(cx));
         double metresPerPixel = Math.cos(Math.toRadians(lat))*2*Math.PI*RADIUS/world;
         boolean fixed = stepMetres > 0;
         if (fixed && stepMetres < metresPerPixel * MIN_FIXED_CELL_PIXELS) return;
@@ -299,9 +293,10 @@ final class MapGrid {
         for(int i=0;i<=SAMPLES;i++){
             double varying=origin+reach*(2.0*i/SAMPLES-1);
             try{
-                Coordinates.Position point=Coordinates.fromUtm(new Coordinates.Grid(centre.zone,centre.north,
+                Coordinates.Position point=Coordinates.fromGrid(new Coordinates.Grid(centre.zone,centre.north,
                         easting?fixed:varying,easting?varying:fixed));
-                if(Coordinates.zone(point.lat,point.lon)!=centre.zone){segment=false;continue;}
+                int zone=PolarGrid.applies(point.lat)?0:Coordinates.zone(point.lat,point.lon);
+                if(zone!=centre.zone){segment=false;continue;}
                 float x=pixelX(MapMath.delta(MapMath.x(point.lon),cx)), y=pixelY(MapMath.y(point.lat));
                 pathPoint(x,y,segment);
                 segment=true;

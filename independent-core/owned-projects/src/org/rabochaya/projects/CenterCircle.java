@@ -20,7 +20,7 @@ final class CenterCircle {
   return ring;
  }
 
- private static double[] destination(double lon,double lat,double distance,double bearing){
+ static double[] destination(double lon,double lat,double distance,double bearing){
   double reduced=Math.atan2((1-F)*Math.sin(Math.toRadians(lat)),Math.cos(Math.toRadians(lat)));
   double sinU=Math.sin(reduced),cosU=Math.cos(reduced);
   double sinBearing=Math.sin(bearing),cosBearing=Math.cos(bearing);

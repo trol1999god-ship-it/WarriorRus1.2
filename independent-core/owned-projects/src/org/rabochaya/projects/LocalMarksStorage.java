@@ -126,7 +126,7 @@ final class LocalMarksStorage {
    if(metadata==null||!metadata.moveToFirst())throw new IOException("Не удалось прочитать имя файла");
    name=metadata.getString(0);
   }
-  if(!supported(name))throw new IOException("Выберите файл KML, KMZ, GPX, LDK или GeoJSON");
+  if(!supported(name))throw new IOException("Выберите KML, KMZ, GPX, LDK, GeoJSON или XML с метками");
   return transfer(new Entry(null,uri,name,false),parent,false);
  }
 
@@ -138,8 +138,11 @@ final class LocalMarksStorage {
    KmzArchive.write(project,project.xml(),new FileOutputStream(staged));
    try(InputStream input=new FileInputStream(staged)){
     KmlProject reopened=KmlProject.read(input,true);
-    if(!project.assets.keySet().equals(reopened.assets.keySet()))
+    if(!project.entry.equals(reopened.entry)||!project.assets.keySet().equals(reopened.assets.keySet()))
      throw new IOException("Состав вложений KMZ изменился при проверке");
+    for(java.util.Map.Entry<String,byte[]> file:project.assets.entrySet())
+     if(!java.util.Arrays.equals(file.getValue(),reopened.assets.get(file.getKey())))
+      throw new IOException("Содержимое вложения KMZ изменилось при проверке");
    }
    try(RandomAccessFile synced=new RandomAccessFile(staged,"rw")){synced.getFD().sync();}
    synchronized(LocalMarksStorage.class){
@@ -149,6 +152,31 @@ final class LocalMarksStorage {
     throw new IOException("Не удалось записать KMZ");
    }
   }finally{staged.delete();}
+ }
+
+ Entry rename(Entry parent,Entry from,String requested)throws IOException{
+  if(from.folder&&!canTransferFolder(from))throw new IOException("Служебная папка приложения");
+  String name=checkedName(requested);
+  if(!from.folder&&supported(from.name)&&
+      !name.toLowerCase(Locale.ROOT).endsWith(from.name.substring(from.name.lastIndexOf('.')).toLowerCase(Locale.ROOT)))
+   throw new IOException("Сохраните расширение файла меток");
+  synchronized(LocalMarksStorage.class){
+   if(from.name.equals(name))return from;
+   boolean present=false;
+   for(Entry item:children(parent)){
+    if(item.address().equals(from.address()))present=true;
+    else if(item.name.equalsIgnoreCase(name))throw new IOException("Это имя уже используется");
+   }
+   if(!present)throw new IOException("Файл или папка больше недоступны");
+   if(from.file!=null){
+    File destination=inside(new File(parent.file,name));
+    if(destination.exists()||!inside(from.file).renameTo(destination))throw new IOException("Не удалось переименовать");
+    return new Entry(destination,null,name,from.folder);
+   }
+   Uri renamed=DocumentsContract.renameDocument(resolver,from.document,name);
+   if(renamed==null)throw new IOException("Хранилище не разрешило переименование");
+   return document(renamed);
+  }
  }
 
  Entry transfer(Entry source,Entry parent,boolean move)throws IOException{
@@ -388,7 +416,7 @@ final class LocalMarksStorage {
   }catch(NoSuchAlgorithmException failure){throw new IllegalStateException(failure);}
  }
 
- static boolean supported(String name){return name!=null&&name.toLowerCase(Locale.ROOT).matches(".+\\.(kml|kmz|gpx|ldk|geojson)");}
+ static boolean supported(String name){return name!=null&&name.toLowerCase(Locale.ROOT).matches(".+\\.(kml|kmz|gpx|ldk|geojson|xml)");}
  static boolean isKmz(String name){return name.toLowerCase(Locale.ROOT).endsWith(".kmz");}
  private static String mime(String name){
   if(isKmz(name))return "application/vnd.google-earth.kmz";
@@ -396,6 +424,7 @@ final class LocalMarksStorage {
   if(lower.endsWith(".kml"))return "application/vnd.google-earth.kml+xml";
   if(lower.endsWith(".gpx"))return "application/gpx+xml";
   if(lower.endsWith(".geojson"))return "application/geo+json";
+  if(lower.endsWith(".xml"))return "application/xml";
   return "application/octet-stream";
  }
 }

@@ -165,7 +165,7 @@ for mode in a.modes:
                                                  'route-endpoints-properties','route-endpoints-map')],
    'mapmarkspanel':[(step,'after') for step in ('onscreen-marks','onscreen-marks-sort','onscreen-marks-group','onscreen-marks-clear','onscreen-marks-return')],
    'pgdmap':[('pgd-map-layer','after')],
-   'fieldfeedback':[(step,'after') for step in ('field-compass','field-point-set','field-all-marks','field-snapshot-crop')],
+   'fieldfeedback':[(step,'after') for step in ('field-compass','field-point-set','field-all-marks','field-snapshot-crop','field-file-groups')],
    'tilearchives':[(step,'after') for step in ('device-file-managers','tile-archive-rows','tile-sqlite-format')],
    'demcatalog':[(step,'after') for step in ('dem-catalog','dem-actions','dem-details')],
    'coordinates':[(step,'after') for step in ('epsg-catalog','epsg-centre')],

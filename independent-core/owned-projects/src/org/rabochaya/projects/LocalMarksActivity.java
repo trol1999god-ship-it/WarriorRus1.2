@@ -23,6 +23,7 @@ import java.util.concurrent.Executors;
 
 /** The one-pane native library of local marks. */
 public final class LocalMarksActivity extends Activity {
+ static final String SHOW_ON_MAP="show_marks_on_map";
  private static final int PICK_DEVICE=5101,PICK_DOWNLOADS=5102,IMPORT=5103,PICK_MAP=5104;
  private static final int PAPER=0xff212c1c,INK=0xffeff2e9;
  private final ExecutorService worker=Executors.newSingleThreadExecutor();
@@ -238,9 +239,29 @@ public final class LocalMarksActivity extends Activity {
   menu.command("Открыть",null,"center_open_with",()->{
    if(file.folder){path.add(file);refresh();}else openFile(file);
   });
+  if(!file.folder&&project>0)
+   menu.command("Показать на карте",null,"maps",()->showOnMap(file));
+  menu.command("Переименовать",null,"layer_details",()->rename(file));
   menu.command("Копировать",null,"center_copy",()->select(file,false));
   menu.command("Вырезать",null,"center_copy",()->select(file,true));
   menu.show();
+ }
+
+ private void rename(LocalMarksStorage.Entry file){
+  EditText input=new EditText(this);
+  input.setSingleLine(true);
+  input.setText(file.name);
+  input.setHint("Имя");
+  LocalMarksStorage.Entry parent=current();
+  WorkspaceUi.showDialog(this,WorkspaceUi.recordedSettingsDialog(this,WorkspaceUi.recordedSettingsBuilder(this)
+   .setTitle("Переименовать").setView(input).setNegativeButton("Отмена",null)
+   .setPositiveButton("OK",(dialog,which)->{
+    String name=input.getText().toString();
+    run(()->storage.rename(parent,file,name),renamed->{
+     if(clipboard!=null&&clipboard.address().equals(file.address()))clipboard=renamed;
+     refresh();
+    });
+   })));
  }
 
  private void select(LocalMarksStorage.Entry file,boolean move){
@@ -273,6 +294,27 @@ public final class LocalMarksActivity extends Activity {
     store.close();
    }
   },this::startActivity);
+ }
+
+ private void showOnMap(LocalMarksStorage.Entry file){
+  run(()->{
+   KmlProject source;
+   try(InputStream input=storage.open(file)){
+    source=ObjectExchange.read(input,LocalMarksStorage.isKmz(file.name));
+   }
+   ProjectStore store=new ProjectStore(this);
+   try{
+    android.database.sqlite.SQLiteDatabase db=store.getWritableDatabase();
+    db.beginTransaction();
+    try{
+     KmlProject destination=store.load(project);
+     ObjectProjectTransfer.appendArchive(source,destination,file.name);
+     ProjectWrites.savePreservingAssets(store,project,destination);
+     db.setTransactionSuccessful();
+    }finally{db.endTransaction();}
+   }finally{store.close();}
+   return new Intent().putExtra(SHOW_ON_MAP,true);
+  },result->{setResult(RESULT_OK,result);finish();});
  }
 
  private LocalMarksStorage.Entry current(){return path.get(path.size()-1);}

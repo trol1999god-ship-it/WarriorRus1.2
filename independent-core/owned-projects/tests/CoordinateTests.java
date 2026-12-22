@@ -36,7 +36,26 @@ public final class CoordinateTests {
   for(String bad:new String[]{"00 N 500000 0","61 N 500000 0","37 U 500000 0","37 N NaN 0","37 N 99999 0","37 N 900000 0","37 N 500000 -1","37 N 500000 10000001","37 N 500000 9999999"})reject(bad,3);
   for(String bad:new String[]{"0NAA1234567890","61NAA1234567890","32XAA1234567890","31NIA1234567890","31NAA1","31NAA123","31NAA","31NAA123456789012","31CAA0000000000","31NAA0000000000"})reject(bad,4);
   for(double lat:new double[]{84,90,-80.00001})try{Coordinates.toUtm(lat,0);throw new AssertionError("Accepted latitude "+lat);}catch(IllegalArgumentException expected){checks++;}
+  // EPSG:5041/5042 controls from PROJ, independently of the Java projection.
+  polar(85,35,"UPS N 2318597.271 1544995.942","Z FC 18597 44995");
+  polar(85,-35,"UPS N 1681402.729 1544995.942","Y UC 81402 44995");
+  polar(-85,140,"UPS S 2357041.129 1574494.952","B FH 57041 74494");
+  polar(-85,-140,"UPS S 1642958.871 1574494.952","A UH 42958 74494");
+  check(Coordinates.format(90,0,Coordinates.MGRS).equals("Z AH 00000 00000"),"north pole MGRS");
+  check(Coordinates.format(-90,0,Coordinates.MGRS).equals("B AN 00000 00000"),"south pole MGRS");
+  reject("UPS N 1000000 1000000",Coordinates.UTM);
+  reject("Z JA 00000 00000",Coordinates.MGRS);
+  reject("Z ZH 00000 00000",Coordinates.MGRS);
   String[] names=Coordinates.names();names[0]="modified";check(!Coordinates.name(0).equals("modified"),"format metadata not mutable");
   System.out.println("PASS Coordinates: "+checks+" assertions");
+ }
+ static void polar(double latitude,double longitude,String ups,String mgrs){
+  check(Coordinates.format(latitude,longitude,Coordinates.UTM).equals(ups),"UPS PROJ control "+ups);
+  Coordinates.Position position=Coordinates.parse(ups,Coordinates.UTM);
+  eq(position.lat,latitude,1e-8);eq(position.lon,longitude,1e-7);
+  String grid=Coordinates.format(latitude,longitude,Coordinates.MGRS);
+  check(grid.equals(mgrs),"polar MGRS control "+grid+" != "+mgrs);
+  position=Coordinates.parse(grid,Coordinates.MGRS);
+  eq(position.lat,latitude,7e-6);eq(position.lon,longitude,8e-5);
  }
 }

@@ -23,6 +23,7 @@ import android.widget.TextView;
 import java.text.Collator;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Date;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
@@ -32,7 +33,11 @@ import org.w3c.dom.Node;
 /** Local marks list docked beside the existing map. */
 final class MapMarksPanel extends LinearLayout {
  static final String TITLE="Метки на экране";
- private static final String[] NAME_ORDER={"Имя (a–z)","Имя (z–a)"};
+ private static final String[] ORDERS={
+  "Тип (a–z)","Тип (z–a)","Имя (a–z)","Имя (z–a)","Дата (1–9)","Дата (9–1)",
+  "Расстояние от центра экрана (1–9)","Расстояние от центра экрана (9–1)",
+  "Высота (1–9)","Высота (9–1)","Иконка (1–9)"
+ };
  private static final int PAPER=0xff212c1c, INK=0xffeff2e9;
 
  interface Actions {
@@ -40,6 +45,7 @@ final class MapMarksPanel extends LinearLayout {
   void localMarks();
   boolean hidden(KmlProject.Feature feature);
   void toggle(KmlProject.Feature feature);
+  void setHidden(List<KmlProject.Feature> features,boolean hidden);
   void showAll();
   void hideAll();
   void center(KmlProject.Feature feature);
@@ -51,6 +57,7 @@ final class MapMarksPanel extends LinearLayout {
   void removeFromMap(KmlProject.Feature feature);
   void delete(KmlProject.Feature feature);
   void exportSet(Element folder);
+  double sortDistance(KmlProject.Feature feature);
   String distance(KmlProject.Feature feature);
   void clear();
  }
@@ -59,33 +66,36 @@ final class MapMarksPanel extends LinearLayout {
  private final Actions actions;
  private final List<Mark> topLevel=new ArrayList<>();
  private List<Mark> rows=topLevel;
- private Mark openedSet;
+ private final List<Mark> trail=new ArrayList<>();
  private final TextView groupName,groupCount;
  private final ListView list;
  private final Rows adapter;
  private boolean side;
- private boolean descending;
+ private int order;
  private ImageButton sortButton;
 
  MapMarksPanel(Activity owner,List<KmlProject.Feature> features,Actions actions){
   super(owner);
   this.owner=owner;
   this.actions=actions;
-  Map<Element,Mark> pointSets=new IdentityHashMap<>();
+  Map<Element,Mark> groups=new IdentityHashMap<>();
   for(KmlProject.Feature feature:features){
-   Element folder=pointSet(feature.element);
-   if(folder==null)topLevel.add(new Mark(feature));
-   else{
-    Mark set=pointSets.get(folder);
-    if(set==null){
-     set=new Mark(folder);
-     pointSets.put(folder,set);
-     topLevel.add(set);
+   List<Mark> siblings=topLevel;
+   for(Element folder:displayFolders(feature.element)){
+    Mark group=groups.get(folder);
+    if(group==null){
+     group=new Mark(folder);
+     groups.put(folder,group);
+     siblings.add(group);
     }
-    set.children.add(new Mark(feature));
+    group.features.add(feature);
+    siblings=group.children;
    }
+   siblings.add(new Mark(feature));
   }
-  descending=owner.getPreferences(0).getBoolean("onscreen_marks_name_descending",false);
+  int previous=owner.getPreferences(0).getBoolean("onscreen_marks_name_descending",false)?3:2;
+  order=owner.getPreferences(0).getInt("onscreen_marks_order",previous);
+  if(order<0||order>=ORDERS.length)order=previous;
   sortRows();
   setOrientation(VERTICAL);
   setBackgroundColor(PAPER);
@@ -120,7 +130,7 @@ final class MapMarksPanel extends LinearLayout {
   labels.addView(groupCount);
   group.addView(labels,new LayoutParams(0,-2,1));
   if(!rows.isEmpty()){
-   sortButton=control(descending?"sort_name_down":"sort_name","Сортировать по…",this::chooseSort);
+   sortButton=control(sortIcon(),"Сортировать по…",this::chooseSort);
    group.addView(sortButton,new LayoutParams(dp(36),dp(36)));
    group.addView(control("layer_handle","Меню меток",this::groupMenu),new LayoutParams(dp(36),dp(36)));
   }
@@ -144,17 +154,28 @@ final class MapMarksPanel extends LinearLayout {
   final KmlProject.Feature feature;
   final Element folder;
   final List<Mark> children=new ArrayList<>();
+  final List<KmlProject.Feature> features=new ArrayList<>();
   Mark(KmlProject.Feature feature){this.feature=feature;folder=null;name=feature.name;}
   Mark(Element folder){feature=null;this.folder=folder;name=ObjectTree.displayName(folder);}
  }
 
- private static Element pointSet(Element feature){
-  if(feature==null)return null;
+ private static List<Element> displayFolders(Element feature){
+  List<Element> folders=new ArrayList<>();
+  if(feature==null)return folders;
+  Element pointSet=null;
+  int archiveDepth=0;
   for(Node node=feature.getParentNode();node instanceof Element;node=node.getParentNode()){
    Element folder=(Element)node;
-   if("1".equals(FeatureEdits.property(folder,CenterMark.POINT_SET)))return folder;
+   if(ObjectTree.is(folder,"Folder")||ObjectTree.is(folder,"Document"))folders.add(folder);
+   if(pointSet==null&&"1".equals(FeatureEdits.property(folder,CenterMark.POINT_SET)))pointSet=folder;
+   if("1".equals(FeatureEdits.property(folder,ObjectProjectTransfer.MAP_ARCHIVE)))archiveDepth=folders.size();
   }
-  return null;
+  if(archiveDepth>0){
+   List<Element> archiveFolders=folders.subList(0,archiveDepth);
+   Collections.reverse(archiveFolders);
+   return archiveFolders;
+  }
+  return pointSet==null?Collections.emptyList():Collections.singletonList(pointSet);
  }
 
  private int compactHeight(){return dp(Math.min(3,rows.size())*52);}
@@ -166,7 +187,7 @@ final class MapMarksPanel extends LinearLayout {
 
  private void open(Mark mark){
   if(mark.feature!=null){featureMenu(mark.feature);return;}
-  openedSet=mark;
+  trail.add(mark);
   setRows(mark.children,mark.name);
  }
 
@@ -179,9 +200,10 @@ final class MapMarksPanel extends LinearLayout {
  }
 
  boolean back(){
-  if(openedSet==null)return false;
-  openedSet=null;
-  setRows(topLevel,"МЕТКИ");
+  if(trail.isEmpty())return false;
+  trail.remove(trail.size()-1);
+  Mark parent=trail.isEmpty()?null:trail.get(trail.size()-1);
+  setRows(parent==null?topLevel:parent.children,parent==null?"МЕТКИ":parent.name);
   return true;
  }
 
@@ -201,7 +223,69 @@ final class MapMarksPanel extends LinearLayout {
 
  private void sortRows(){
   Collator names=ObjectListing.listingCollator();
-  Collections.sort(rows,(a,b)->descending?names.compare(b.name,a.name):names.compare(a.name,b.name));
+  boolean descending=(order&1)!=0;
+  Map<Mark,Double> values=new IdentityHashMap<>();
+  Map<Mark,String> labels=new IdentityHashMap<>();
+  if(order>=4&&order<=9)for(Mark mark:rows)values.put(mark,measurement(mark,order/2));
+  if(order==10){
+   Map<org.w3c.dom.Document,KmlComponentStyle.Resolver> styles=new IdentityHashMap<>();
+   for(Mark mark:rows){
+    if(mark.folder!=null){labels.put(mark,"0");continue;}
+    Element feature=mark.feature.element;
+    KmlComponentStyle.Resolver resolver=styles.get(feature.getOwnerDocument());
+    if(resolver==null){
+     resolver=new KmlComponentStyle.Resolver(feature.getOwnerDocument());
+     styles.put(feature.getOwnerDocument(),resolver);
+    }
+    String href=resolver.resolve(feature).symbol.get("href");
+    labels.put(mark,href==null||href.isEmpty()?type(mark):href);
+   }
+  }
+  Collections.sort(rows,(a,b)->{
+   int sorted;
+   switch(order/2){
+    case 0:sorted=names.compare(type(a),type(b));break;
+    case 1:return descending?names.compare(b.name,a.name):names.compare(a.name,b.name);
+    case 5:sorted=labels.get(a).compareTo(labels.get(b));break;
+    default:
+     double first=values.get(a),second=values.get(b);
+     if(Double.isNaN(first)!=Double.isNaN(second))return Double.isNaN(first)?1:-1;
+     sorted=Double.compare(first,second);
+   }
+   return sorted==0?names.compare(a.name,b.name):descending?-sorted:sorted;
+  });
+ }
+
+ private String type(Mark mark){
+  if(mark.folder!=null)return "Папка";
+  String kind=FeatureEdits.property(mark.feature.element,ObjectExchange.KIND);
+  if("rte".equals(kind))return "Маршрут";
+  if("trk".equals(kind))return "Трек";
+  if(mark.feature.shapes.isEmpty())return "";
+  switch(mark.feature.shapes.get(0).type){
+   case "Point":return "Точка";
+   case "LineString":return "Путь";
+   case "Polygon":return "Область";
+   default:return mark.feature.shapes.get(0).type;
+  }
+ }
+
+ private double measurement(Mark mark,int kind){
+  if(kind==2){
+   Element element=mark.folder==null?mark.feature.element:mark.folder;
+   String created=FeatureEdits.property(element,"createdAt");
+   Date time=created.isEmpty()?null:KmlTimeFilter.instant(created.replaceFirst("([+-]\\d{2})(\\d{2})$","$1:$2"));
+   if(time==null)time=KmlTimeFilter.read(element).instant();
+   return time==null?Double.NaN:time.getTime();
+  }
+  if(mark.feature==null||mark.feature.shapes.isEmpty())return Double.NaN;
+  if(kind==4){
+   KmlProject.Geometry shape=mark.feature.shapes.get(0);
+   if(shape.rings.isEmpty()||shape.rings.get(0).isEmpty())return Double.NaN;
+   double[] point=shape.rings.get(0).get(0);
+   return point.length>2?point[2]:Double.NaN;
+  }
+  return actions.sortDistance(mark.feature);
  }
 
  private void chooseSort(){
@@ -227,18 +311,18 @@ final class MapMarksPanel extends LinearLayout {
    menuAction(items,dialog,"Скрыть все","eye_off",()->{actions.hideAll();adapter.notifyDataSetChanged();});
    section(items,"СОРТИРОВАТЬ ПО…");
   }
-  for(int index=0;index<NAME_ORDER.length;index++){
-   final boolean reverse=index==1;
+  for(int index=0;index<ORDERS.length;index++){
+   final int selection=index;
    RadioButton order=new RadioButton(owner);
-   order.setText(NAME_ORDER[index]);
+   order.setText(ORDERS[index]);
    order.setTextColor(INK);
    order.setTextSize(16);
    order.setButtonTintList(null);
    order.setButtonDrawable(orderIndicator());
    order.setPadding(dp(12),0,0,0);
-   order.setChecked(descending==reverse);
+   order.setChecked(this.order==selection);
    order.setMinHeight(dp(42));
-   order.setOnClickListener(v->{changeNameOrder(reverse);dialog.dismiss();});
+   order.setOnClickListener(v->{changeOrder(selection);dialog.dismiss();});
    items.addView(order,new LayoutParams(-1,-2));
   }
   showMenu(dialog);
@@ -302,10 +386,12 @@ final class MapMarksPanel extends LinearLayout {
   return icon;
  }
 
- private void changeNameOrder(boolean reverse){
-  descending=reverse;
-  owner.getPreferences(0).edit().putBoolean("onscreen_marks_name_descending",descending).apply();
-  sortButton.setImageDrawable(MapHud.controlIcon(owner,descending?"sort_name_down":"sort_name"));
+ private String sortIcon(){return (order&1)!=0?"sort_name_down":"sort_name";}
+
+ private void changeOrder(int selection){
+  order=selection;
+  owner.getPreferences(0).edit().putInt("onscreen_marks_order",selection).apply();
+  sortButton.setImageDrawable(MapHud.controlIcon(owner,sortIcon()));
   sortRows();
   adapter.notifyDataSetChanged();
   list.setSelection(0);
@@ -442,14 +528,13 @@ final class MapMarksPanel extends LinearLayout {
 
   private boolean hidden(){
    if(mark.feature!=null)return actions.hidden(mark.feature);
-   for(Mark child:mark.children)if(!actions.hidden(child.feature))return false;
+   for(KmlProject.Feature feature:mark.features)if(!actions.hidden(feature))return false;
    return true;
   }
 
   private void toggleVisibility(){
    if(mark.feature!=null){toggle(mark.feature);return;}
-   boolean hide=!hidden();
-   for(Mark child:mark.children)if(actions.hidden(child.feature)!=hide)actions.toggle(child.feature);
+   actions.setHidden(mark.features,!hidden());
    adapter.notifyDataSetChanged();
   }
 
