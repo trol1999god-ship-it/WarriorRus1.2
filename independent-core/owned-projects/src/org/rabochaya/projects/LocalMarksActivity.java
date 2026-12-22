@@ -257,8 +257,9 @@ public final class LocalMarksActivity extends Activity {
      throw new IOException("Система не предоставила доступ к выбранной папке");
     openTree(uri);
     if((intent.getFlags()&Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)!=0){
-     int permissions=intent.getFlags()&(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
-     getContentResolver().takePersistableUriPermission(uri,permissions);
+     if((intent.getFlags()&Intent.FLAG_GRANT_WRITE_URI_PERMISSION)!=0)
+      getContentResolver().takePersistableUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+     else getContentResolver().takePersistableUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION);
      android.content.SharedPreferences.Editor prefs=getPreferences(0).edit().putString(treeKey(request),uri.toString());
      if(request==PICK_DEVICE)prefs.remove("mapFolderStack");
      prefs.apply();

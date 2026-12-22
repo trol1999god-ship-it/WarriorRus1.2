@@ -163,8 +163,12 @@ final class DemCatalogChecks {
   do{
    m.runOnMainSync(()->{
     Bitmap bitmap=(Bitmap)previews.get(heights);
-    if(previews.size()==6&&bitmap!=null)
-     ready.set(bitmap.getPixel(12,12)!=bitmap.getPixel(bitmap.getWidth()-12,bitmap.getHeight()-12));
+    if(previews.size()==6&&bitmap!=null){
+     // The fixture is a uniform incline with a step at the centre.
+     int x=bitmap.getWidth()/2,y=bitmap.getHeight()/2;
+     int bottom=bitmap.getPixel(x-1,y),top=bitmap.getPixel(x,y);
+     ready.set(Color.blue(bottom)>Color.red(bottom)&&Color.red(top)>Color.blue(top));
+    }
    });
    if(!ready.get())SystemClock.sleep(50);
   }while(!ready.get()&&SystemClock.elapsedRealtime()<deadline);
@@ -198,11 +202,11 @@ final class DemCatalogChecks {
       5.2,10.5)==Color.TRANSPARENT,"gentle terrain is excluded from the steep slope layer");
     m.check(Color.alpha(colour)<200,"opacity is capped for "+name);
     if("HEIGHTS".equals(name)){
-     ordinary=colour;
+     ordinary=(Integer)m.call(raster,"color",new Class[]{double.class,double.class},5.4991,10.5);
      int summit=(Integer)m.call(raster,"color",new Class[]{double.class,double.class},5.5009,10.5);
      m.check(Color.blue(ordinary)>Color.red(ordinary)&&Color.red(summit)>Color.blue(summit),"the local valley is blue and the summit is red");
     }
-    if("DETAIL".equals(name))detail=colour;
+    if("DETAIL".equals(name))detail=(Integer)m.call(raster,"color",new Class[]{double.class,double.class},5.4991,10.5);
    }finally{m.call(raster,"close",new Class[]{});}
   }
   m.check(ordinary!=detail,"detail colours are stretched over the local elevation range");
