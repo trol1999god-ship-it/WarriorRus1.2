@@ -1014,6 +1014,7 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
   return statusBackground(prefs.getInt("map_panel_color",0));
  }
  void mapPanelStyleChanged(){if(map!=null)applyMapAppearance();}
+ private boolean stockReadout;
  private void applyMapAppearance(){
   SharedPreferences prefs=getPreferences(0);
   int size=CanvasPanelStyle.textSize(prefs);
@@ -1022,6 +1023,11 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
       +android.graphics.Color.blue(background)*114)<128000?MapHud.INK:0xff172014;
   for(TextView view:new TextView[]{coordinates,targetStatus,tileCoverage,scaleValue}){
    boolean stock=!prefs.contains(CanvasPanelStyle.BACKGROUND_ARGB)&&!prefs.contains("map_panel_color");
+   if(view==coordinates&&stockReadout!=stock){
+    stockReadout=stock;
+    String value=view.getText().toString();
+    view.setText(stock?MultiCam.readout(value):value);
+   }
    view.setBackground(stock&&view==coordinates?MultiCam.pattern(this,55,11):panelBackground());
    view.setTextColor(ink);
    view.setTextSize(size);
@@ -2651,7 +2657,7 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
   else text+=(Double.isNaN(local)?"\nВысота: ":"\nDEM: ")
     +DisplayUnits.elevation(height,DisplayUnits.distanceMode(this));
   if (text.contentEquals(panel.getText())) return;
-  panel.setText(text);
+  panel.setText(stockReadout?MultiCam.readout(text):text);
   // The initial viewport is calculated during layout, after the panel was measured.
   if (panel.isInLayout()) panel.post(panel::requestLayout);
  }

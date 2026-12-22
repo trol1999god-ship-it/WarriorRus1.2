@@ -153,6 +153,7 @@ final class WaypointMapCard {
   TextView editButton=text("",16,Typeface.NORMAL);
   editButton.setContentDescription("Изменить свойства");
   editButton.setGravity(Gravity.CENTER);
+  editButton.setBackground(MultiCam.button(owner));
   editButton.setPadding(dp(12),0,0,0);
   editButton.setCompoundDrawables(icon("mark_edit",20),null,null,null);
   editButton.setOnClickListener(view->{card.dismiss();edit.run();});
@@ -253,7 +254,8 @@ final class WaypointMapCard {
  private ImageButton shortcut(WorkspaceUi.Item action,Runnable onClick){
   ImageButton button=new ImageButton(owner);
   button.setContentDescription(action.title);
-  button.setBackgroundColor(Color.TRANSPARENT);
+  button.setBackground(WorkspaceUi.panel(owner,MultiCam.TILE,MultiCam.LINE,7));
+  button.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
   button.setPadding(dp(10),dp(10),dp(10),dp(10));
   button.setImageDrawable(MapHud.controlIcon(owner,action.icon));
   button.setOnClickListener(v->onClick.run());

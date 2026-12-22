@@ -129,6 +129,18 @@ final class MultiCam {
   view.setCompoundDrawablePadding(WorkspaceUi.dp(a,11));
  }
 
+ static CharSequence readout(String value){
+  android.text.SpannableString styled=new android.text.SpannableString(value);
+  for(int start=0;start<value.length();){
+   int end=value.indexOf('\n',start),colon=value.indexOf(':',start);
+   if(colon>start&&(end<0||colon<end))
+    styled.setSpan(new android.text.style.ForegroundColorSpan(GOLD),start,colon,android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+   if(end<0)break;
+   start=end+1;
+  }
+  return styled;
+ }
+
  static Drawable button(Activity a){
   return new RippleDrawable(ColorStateList.valueOf(0x40f9d684),
     WorkspaceUi.panel(a,0xf420281b,EDGE,10),null);
@@ -156,6 +168,10 @@ final class MultiCam {
    if(button==null||button.getVisibility()!=View.VISIBLE)continue;
    button.setTextColor(INK);
    button.setAllCaps(false);
+   if(id==AlertDialog.BUTTON_NEGATIVE){
+    button.setBackground(WorkspaceUi.panel(a,TILE,LINE,9));
+    button.setPadding(WorkspaceUi.dp(a,12),0,WorkspaceUi.dp(a,12),0);
+   }
    leading(a,button,action(button.getText().toString(),null),20);
   }
  }

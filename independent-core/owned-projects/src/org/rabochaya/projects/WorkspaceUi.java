@@ -302,7 +302,9 @@ public final class WorkspaceUi {
     CheckBox checkable=new CheckBox(a);
     checkable.setChecked(item.checked);
     checkable.setEnabled(item.action!=null);
-    checkable.setButtonTintList(android.content.res.ColorStateList.valueOf(ink));
+    checkable.setButtonTintList(android.content.res.ColorStateList.valueOf(MultiCam.GOLD));
+    checkable.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+    checkable.setTextDirection(View.TEXT_DIRECTION_LTR);
     row=checkable;
    }else if(item.kind==Item.Kind.HEADING&&item.action!=null)row=new Button(a);
    else row=new TextView(a);
@@ -341,11 +343,11 @@ public final class WorkspaceUi {
   }
 
   Runnable resize = () -> {
-   int widthLimit = Math.max(1, Math.min(dp(a, 356), anchor.getWidth() - 2 * margin));
+   int widthLimit = Math.max(1, Math.min(dp(a, 412), anchor.getWidth() - 2 * margin));
    int width=widthLimit,xOffset=recorded?dp(a,4):margin;
    int clearance;
    if(centered){
-    width=Math.min(widthLimit,dp(a,342));
+    width=Math.min(Math.max(1,anchor.getWidth()-2*margin),dp(a,402));
     xOffset=(anchor.getWidth()-width)/2;
     clearance=(anchor.getHeight()+1)/2+dp(a,LocalMapView.CENTER_MARKER_RADIUS_DP);
    }else clearance=dock.menuClearance(anchor.getWidth());
@@ -389,7 +391,7 @@ public final class WorkspaceUi {
    row.setTypeface(font(a),Typeface.BOLD);
    row.setLetterSpacing(.065f);
   }
-  row.setGravity(recorded?Gravity.LEFT|Gravity.CENTER_VERTICAL:Gravity.CENTER_VERTICAL);
+  row.setGravity(recorded||row instanceof CheckBox?Gravity.LEFT|Gravity.CENTER_VERTICAL:Gravity.CENTER_VERTICAL);
   if(row instanceof Button&&!(row instanceof CheckBox)){
    row.setAllCaps(item.kind==Item.Kind.HEADING||item.kind==Item.Kind.OPTIONS);
    row.setMinWidth(0);

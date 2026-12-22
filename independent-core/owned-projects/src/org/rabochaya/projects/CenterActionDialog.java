@@ -23,10 +23,21 @@ final class CenterActionDialog {
   list=new LinearLayout(activity);
   list.setOrientation(LinearLayout.VERTICAL);
   commands=list;
+  list.setShowDividers(LinearLayout.SHOW_DIVIDER_MIDDLE);
+  android.graphics.drawable.GradientDrawable line=new android.graphics.drawable.GradientDrawable();
+  line.setColor(MultiCam.LINE);
+  line.setSize(1,1);
+  list.setDividerDrawable(line);
+  list.setDividerPadding(dp(14));
   ScrollView scroll=new ScrollView(activity);
   scroll.addView(list);
   dialog=WorkspaceUi.recordedSettingsDialog(activity,WorkspaceUi.recordedSettingsBuilder(activity)
     .setTitle(title).setView(scroll).setNegativeButton("Отмена",null));
+ }
+
+ CenterActionDialog titleIcon(String glyph){
+  dialog.setIcon(MultiCam.icon(activity,glyph));
+  return this;
  }
 
  void heading(String title){
@@ -85,7 +96,7 @@ final class CenterActionDialog {
   row.addView(image,imageLayout);
   LinearLayout copy=new LinearLayout(activity);
   copy.setOrientation(LinearLayout.VERTICAL);
-  copy.addView(text(title,nested?15:17,nested?Typeface.NORMAL:Typeface.BOLD));
+  copy.addView(text(title,nested?15:17,nested||description==null?Typeface.NORMAL:Typeface.BOLD));
   if(description!=null){
    TextView hint=text(description,13,Typeface.NORMAL);
    hint.setTextColor(MultiCam.SUB);

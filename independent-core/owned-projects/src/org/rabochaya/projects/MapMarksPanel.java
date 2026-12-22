@@ -142,7 +142,8 @@ final class MapMarksPanel extends LinearLayout {
   addView(group,new LayoutParams(-1,-2));
 
   list=new ListView(owner);
-  list.setDivider(null);
+  list.setDivider(new android.graphics.drawable.ColorDrawable(MultiCam.LINE));
+  list.setDividerHeight(1);
   list.setCacheColorHint(Color.TRANSPARENT);
   adapter=new Rows();
   list.setAdapter(adapter);
@@ -440,7 +441,10 @@ final class MapMarksPanel extends LinearLayout {
    menuAction(items,dialog,"Изменить точки","mark_line",()->actions.points(feature));
   menuAction(items,dialog,"Перенести в папку","files",()->actions.moveToFolder(feature));
   menuAction(items,dialog,"Удалить","mark_delete",()->actions.delete(feature));
+  String shape=feature.shapes.isEmpty()?"":feature.shapes.get(0).type;
+  dialog.setIcon(MultiCam.icon(owner,"Point".equals(shape)?"pin":"Polygon".equals(shape)?"area":"route"));
   showMenu(dialog);
+  dialog.getWindow().setLayout(Math.min(owner.getResources().getDisplayMetrics().widthPixels,dp(502)),-2);
  }
 
  private void confirmClear(){
@@ -479,7 +483,7 @@ final class MapMarksPanel extends LinearLayout {
   button.setScaleType(ImageView.ScaleType.FIT_CENTER);
   button.setPadding(dp(7),dp(7),dp(7),dp(7));
   button.setContentDescription(name);
-  button.setBackgroundColor(Color.TRANSPARENT);
+  button.setBackground(new android.graphics.drawable.InsetDrawable(MultiCam.button(owner),dp(2)));
   button.setOnClickListener(v->run.run());
   return button;
  }

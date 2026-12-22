@@ -110,6 +110,9 @@ print('INSTALL application and instrumentation',flush=True)
 install=['install','-r']+(['--no-streaming'] if a.no_streaming else [])
 adb(*install,a.app.resolve(),timeout=a.install_timeout);adb(*install,a.tests.resolve(),timeout=a.install_timeout)
 sha=hashlib.sha256(a.app.read_bytes()).hexdigest();records=[]
+# The isolated tablet design check uses the artwork's canvas on the disposable emulator.
+if a.modes==['localmarks'] and adb('shell','getprop','ro.build.version.sdk').strip()=='35':
+ adb('shell','wm','size','1440x900')
 for mode in a.modes:
  if a.keep_going and mode.endswith('reopen') and (not records or not records[-1]['passed']):
   records.append({'mode':mode,'passed':False,'skipped':True,'reason':'Preceding fixture failed','seconds':0})
@@ -173,7 +176,7 @@ for mode in a.modes:
    'tilearchives':[(step,'after') for step in ('device-file-managers','tile-archive-rows','tile-sqlite-format')],
    'demcatalog':[(step,'after') for step in ('dem-catalog','dem-actions','dem-details')],
    'coordinates':[(step,'after') for step in ('epsg-catalog','epsg-centre')],
-   'localmarks':[(step,'after') for step in ('mc-01-map','mc-02-center','mc-03-create','mc-04-tools','mc-05-options','mc-06-card','mc-07-list','mc-08-context','mc-09-file','mc-10-folder','local-marks-root','local-marks-moved','local-marks-copy','device-map-library','device-map-return-folder')],
+   'localmarks':[(step,'after') for step in ('mc-01-map','mc-02-center','mc-03-create','mc-04-tools','mc-05-options','mc-06-card','mc-07-list','mc-08-context','mc-09-file','mc-10-folder','mc-storage','local-marks-root','local-marks-moved','local-marks-copy','device-map-library','device-map-return-folder')],
    'kmzwriteback':[(step,'after') for step in ('local-kmz-saved','waypoint-kmz-card','waypoint-export-formats')],
    'mappanel':[(step,'after') for step in ('onscreen-maps-menu','onscreen-maps-options','onscreen-layers','onscreen-layer-menu','onscreen-layer-removed','onscreen-layer-return')],
    'mapsnapshot':[(step,'after') for step in ('snapshot-options','snapshot-cancel','snapshot-cdr-layers','snapshot-jpeg-layers')],

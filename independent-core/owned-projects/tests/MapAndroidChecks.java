@@ -6226,6 +6226,7 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
    check(activity==owner&&Math.abs(centre[0]-.5)<1e-7&&Math.abs(centre[1]-.5)<1e-7,"menus retain the map centre");
    tapLocal(x+291,y-42);
    clickDescription("Открыть карточку · Мост");waitText("Центрировать");
+   expandWaypointCard(surface);waitText("МЕСТОПОЛОЖЕНИЕ");
    mapEvidence("mc-06-card","after","Мост","labelled waypoint shortcuts");
    sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK);stableMainMap();
    clickDescription("Метки");click("Метки на экране");waitText("Мост");
@@ -6266,7 +6267,9 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
    try{
     click("АКТИВИРОВАТЬ");waitText("Импортированные метки");
     check(tree.getHits()==1,"device folder access requires an explicit Android grant");
-    clickDescription("Меню локальных меток");clickDescription("Медиафайлы");
+    clickDescription("Меню локальных меток");waitText("Медиафайлы");
+    mapEvidence("mc-storage","after","Локальные метки","four storage locations");
+    clickDescription("Медиафайлы");
     check(tree.getHits()==2,"the media root requests its own Android folder grant");
    }finally{removeMonitor(tree);}
    library.getPreferences(0).edit().putString("mediaTree",LifecycleFixtureProvider.MAP_TREE.toString()).commit();
@@ -6320,7 +6323,7 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
      "moving a local file keeps every byte and removes its old copy");
    mapEvidence("local-marks-moved","after","Вставить здесь","verified file in its new folder");
    clickDescription("Действия папки");clickDescription("Расположение папки");
-   waitText(destination.getParent());
+   waitText(destination.getParentFile().getCanonicalPath());
    click("Закрыть");
    IntentFilter save=new IntentFilter(Intent.ACTION_CREATE_DOCUMENT);
    save.addCategory(Intent.CATEGORY_OPENABLE);

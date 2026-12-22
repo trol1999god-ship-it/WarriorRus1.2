@@ -233,7 +233,7 @@ public final class LocalMarksActivity extends Activity {
 
  private void folderMenu(){
   if(busy||storage==null)return;
-  CenterActionDialog menu=new CenterActionDialog(this,current().name);
+  CenterActionDialog menu=new CenterActionDialog(this,current().name).titleIcon("my");
   if(maps){
    menu.command("Память устройства",null,"files",()->pickTree(PICK_DEVICE));
    menu.command("Файлы Android",null,"center_open_with",()->pickDocument(PICK_MAP));
@@ -285,8 +285,16 @@ public final class LocalMarksActivity extends Activity {
     })));
  }
 
+ private static String fileGlyph(LocalMarksStorage.Entry file){
+  if(file.folder)return "folder";
+  String name=file.name.toLowerCase(java.util.Locale.ROOT);
+  if(name.endsWith(".ldk"))return "ldk";
+  if(name.endsWith(".kmz")||name.endsWith(".kml"))return "kmz";
+  return "details";
+ }
+
  private void fileMenu(LocalMarksStorage.Entry file){
-  CenterActionDialog menu=new CenterActionDialog(this,file.name);
+  CenterActionDialog menu=new CenterActionDialog(this,file.name).titleIcon(fileGlyph(file));
   menu.command("Открыть",null,"center_open_with",()->{
    if(file.folder){path.add(file);refresh();}else openFile(file);
   });
@@ -457,8 +465,7 @@ public final class LocalMarksActivity extends Activity {
    row.setPadding(dp(18),0,dp(15),0);
    String glyph="folder";
    if(!entry.folder){
-    String name=entry.name.toLowerCase(java.util.Locale.ROOT);
-    glyph=name.endsWith(".ldk")?"ldk":name.endsWith(".kmz")?"kmz":"center_copy";
+    glyph=fileGlyph(entry);
    }else if(LocalMarksStorage.IMPORTED.equals(entry.name))glyph="down";
    else if(LocalMarksStorage.EXPORTED.equals(entry.name))glyph="out";
    else if(LocalMarksStorage.UNSORTED.equals(entry.name))glyph="unsorted";
