@@ -7,6 +7,7 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
  private static final int CAPTURE_CENTER_PHOTO=4305;
  private static final int CAPTURE_CENTER_AUDIO=4306;
  private static final int LOCAL_MARKS=4307;
+ static final String EXTERNAL_MAP_NAME="external_map_name";
  private static final int IMPORT_MAP=4301,IMPORT_TIFF=4302,IMPORT_OZI=4303,EXPORT_MAP_SNAPSHOT=4304,DEM=4602,CATALOG=4502,LAYERS=4503;private PopupWindow popup;private boolean mapInputLocked,mapOnly;private FrameLayout mapScene;private final IdentityHashMap<View,Integer> chromeAccessibility=new IdentityHashMap<>();private String pendingMapSnapshot;
  private boolean layersPanelOpen;
  private MapLayersPanel layersPanel;
@@ -98,7 +99,7 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
  private void button(LinearLayout row,String name,final Runnable action){Button b=WorkspaceUi.button(this,name,()->{if(!busy)action.run();});b.setTextSize(12);LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,(int)(50*getResources().getDisplayMetrics().density),1);p.setMargins(2,2,2,2);row.addView(b,p);}
  private File mapFile(){return LocalRasterStore.mapFile(this,projectId,"");}
  private void message(String s){root.removeAllViews();root.addView(label(s,17));}
- private void load(){busy=true;message("Открытие локальной карты…");worker.execute(()->{ProjectStore store=new ProjectStore(this);try{final KmlProject snapshot=store.load(projectId);final List<KmlProject.Feature> f=snapshot.features(true);final KmlSymbolAssets icons=new KmlSymbolAssets(snapshot.root().getOwnerDocument(),snapshot.entry,snapshot.assets);runOnUiThread(()->{if(!disposed){features=f;symbolAssets=icons;busy=false;ProjectSession.remember(this,projectId);show(true);restoreEditForm();}});}catch(final Exception e){runOnUiThread(()->{if(!disposed){busy=false;message("Не удалось открыть проект: "+e.getMessage());LinearLayout row=new LinearLayout(this);root.addView(row);button(row,"К списку",()->finish());}});}finally{store.close();}});}
+ private void load(){busy=true;message("Открытие локальной карты…");worker.execute(()->{ProjectStore store=new ProjectStore(this);try{final KmlProject snapshot=store.load(projectId);final List<KmlProject.Feature> f=snapshot.features(true);final KmlSymbolAssets icons=new KmlSymbolAssets(snapshot.root().getOwnerDocument(),snapshot.entry,snapshot.assets);runOnUiThread(()->{if(!disposed){features=f;symbolAssets=icons;busy=false;ProjectSession.remember(this,projectId);show(true);restoreEditForm();openExternalMap();}});}catch(final Exception e){runOnUiThread(()->{if(!disposed){busy=false;message("Не удалось открыть проект: "+e.getMessage());LinearLayout row=new LinearLayout(this);root.addView(row);button(row,"К списку",()->finish());}});}finally{store.close();}});}
  private void show(boolean restore){
   if(waypointCard!=null)waypointCard.dismiss();
   if(centerLine!=null){pendingCenterLine=centerLine.state();centerLine=null;}
@@ -1200,10 +1201,25 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
  }
 
  private void openMapCatalog(){
+  openMapCatalog(null,null);
+ }
+ private void openMapCatalog(Uri file,String name){
   if(!canLeave())return;
   refreshMapOnResume=true;
-  startActivityForResult(new Intent(this,MapCatalogActivity.class).putExtra("project",projectId)
+  startActivityForResult(new Intent(this,MapCatalogActivity.class).setData(file)
+    .putExtra("project",projectId).putExtra(EXTERNAL_MAP_NAME,name)
     .putExtra(MapCatalogActivity.AVAILABLE_MAPS,true),CATALOG);
+ }
+ private void openExternalMap(){
+  Intent incoming=getIntent();
+  Uri uri=incoming.getData();
+  String name=incoming.getStringExtra(EXTERNAL_MAP_NAME);
+  if(uri==null||name==null)return;
+  incoming.setData(null).removeExtra(EXTERNAL_MAP_NAME);
+  if(name.toLowerCase(Locale.ROOT).endsWith(".hgt")){
+   startActivityForResult(new Intent(this,DemActivity.class).setData(uri)
+     .putExtra("project",projectId),DEM);
+  }else openMapCatalog(uri,name);
  }
  private void showMapLayersPanel(){
   if(!canLeave()||mapScene==null)return;

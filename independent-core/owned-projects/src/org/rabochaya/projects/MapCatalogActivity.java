@@ -9,7 +9,7 @@ public final class MapCatalogActivity extends Activity {
  static final String RASTER_OVERLAY="raster_overlay";
  static final String INSTALLED_LAYER="installed_layer";
  private static final String[] SECTIONS={"Онлайн-карты","Высота над уровнем моря","Память устройства"};
- private static final int PICK_MAP=4511,PICK_OZI=4512,OPEN_DEM=4513;
+ private static final int PICK_MAP=4511,PICK_OZI=4512,OPEN_DEM=4513,PICK_OZI_IMAGE=4514;
  private long project;
  private LinearLayout list,onlinePane,sectionBody;
  private ScrollView scroll,sectionPane;
@@ -37,6 +37,7 @@ public final class MapCatalogActivity extends Activity {
   WorkspaceUi.systemBars(this);
   build();
   scan();
+  if(saved==null&&getIntent().getData()!=null)openExternalMap();
  }
  private int dp(float value){return (int)(value*getResources().getDisplayMetrics().density+.5f);}
  private TextView label(String value,int size,int color){TextView t=new TextView(this);t.setText(value);t.setTypeface(WorkspaceUi.font(this));t.setTextSize(size);t.setTextColor(color);t.setGravity(Gravity.CENTER_VERTICAL);return t;}
@@ -254,12 +255,28 @@ public final class MapCatalogActivity extends Activity {
   try{startActivityForResult(picker,ozi?PICK_OZI:PICK_MAP);}
   catch(ActivityNotFoundException failure){memoryError("В системе нет средства выбора файлов");}
  }
+ private void openExternalMap(){
+  Uri file=getIntent().getData();
+  String name=getIntent().getStringExtra(LocalMapActivity.EXTERNAL_MAP_NAME);
+  showSection(2);
+  try{
+   if(DeviceMapImport.isOzi(name)){
+    Intent picker=new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*")
+      .addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_LOCAL_ONLY,true);
+    startActivityForResult(picker,PICK_OZI_IMAGE);
+   }else confirmImport(file,name,null,null);
+  }catch(Exception failure){memoryError(failure.getMessage());}
+ }
  @Override protected void onActivityResult(int request,int result,Intent data){
   super.onActivityResult(request,result,data);
   if(request==OPEN_DEM){showSection(section);return;}
-  if((request!=PICK_MAP&&request!=PICK_OZI)||result!=RESULT_OK||data==null||importing)return;
+  if((request!=PICK_MAP&&request!=PICK_OZI&&request!=PICK_OZI_IMAGE)||result!=RESULT_OK||data==null||importing)return;
   try{
-   if(request==PICK_OZI){
+   if(request==PICK_OZI_IMAGE){
+    Uri image=data.getData();
+    confirmImport(getIntent().getData(),getIntent().getStringExtra(LocalMapActivity.EXTERNAL_MAP_NAME),
+      image,DeviceMapImport.name(this,image));
+   }else if(request==PICK_OZI){
     ClipData pair=data.getClipData();
     if(pair==null||pair.getItemCount()!=2)throw new IOException("Выберите одновременно .map и его изображение");
     Uri first=pair.getItemAt(0).getUri(),second=pair.getItemAt(1).getUri();

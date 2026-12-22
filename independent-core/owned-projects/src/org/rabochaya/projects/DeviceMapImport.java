@@ -40,6 +40,10 @@ final class DeviceMapImport {
  static boolean isSQLiteFamily(String name){
   return name.toLowerCase(Locale.ROOT).matches(".*\\.(sqlitedb|sqlite3?|db3|db)");
  }
+ static boolean supports(String name){
+  return isSQLiteFamily(name)||name.toLowerCase(Locale.ROOT)
+    .matches(".+\\.(mbtiles|gpkg|tiff?|pgd|map|zip)");
+ }
 
  static Installed install(Context context,long project,MapCompositionSettings.Snapshot previous,
                      Uri map,String mapName,Uri image,String imageName,OziCalibration.Encoding encoding,
