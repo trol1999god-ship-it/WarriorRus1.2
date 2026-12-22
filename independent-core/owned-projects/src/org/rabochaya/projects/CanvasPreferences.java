@@ -32,8 +32,8 @@ public final class CanvasPreferences extends PreferenceFragment {
     static final String TAG = "category_canvas";
 
     private static final String OVERVIEW = "overview";
-    private static final int SURFACE = 0xff232d1d;
-    private static final int HEADER = 0xff20291b;
+    private static final int SURFACE = MultiCam.PAPER;
+    private static final int HEADER = MultiCam.PAPER;
     private int previousStatusColor, previousNavigationColor;
     private boolean overviewBarsApplied;
 
@@ -137,16 +137,16 @@ public final class CanvasPreferences extends PreferenceFragment {
         LocalMapActivity activity = (LocalMapActivity) getActivity();
         LinearLayout screen = new LinearLayout(activity);
         screen.setOrientation(LinearLayout.VERTICAL);
-        screen.setBackgroundColor(overview() ? SURFACE : 0xfffafafa);
+        screen.setBackgroundColor(SURFACE);
         Toolbar toolbar = new Toolbar(activity);
         toolbar.setTitle("Настройки");
+        toolbar.setBackground(MultiCam.header(activity));
+        toolbar.setTitleTextColor(MultiCam.INK);
         if (overview()) {
-            toolbar.setBackgroundColor(HEADER);
-            toolbar.setTitleTextColor(0xffedf1e8);
             TextView close = new TextView(activity);
             close.setText("×");
             close.setTextSize(25);
-            close.setTextColor(0xffd66b55);
+            close.setTextColor(MultiCam.DANGER);
             close.setGravity(Gravity.CENTER);
             close.setContentDescription("Закрыть настройки");
             close.setOnClickListener(v -> activity.onBackPressed());
@@ -169,7 +169,7 @@ public final class CanvasPreferences extends PreferenceFragment {
         if (!overview()) return;
         ListView list = (ListView) view.findViewById(android.R.id.list);
         list.setBackgroundColor(SURFACE);
-        list.setDivider(new ColorDrawable(0xff303a28));
+        list.setDivider(new ColorDrawable(MultiCam.LINE));
         list.setDividerHeight(WorkspaceUi.dp(getActivity(), 1));
     }
 
@@ -332,7 +332,7 @@ public final class CanvasPreferences extends PreferenceFragment {
                             row=new CheckedTextView(getContext());
                             row.setLayoutParams(new AbsListView.LayoutParams(-1,-2));
                             row.setCheckMarkDrawable(android.R.drawable.btn_radio);
-                            row.setTextColor(0xffebeee3);
+                            row.setTextColor(MultiCam.INK);
                             row.setTextSize(16);
                             row.setGravity(Gravity.CENTER_VERTICAL);
                             row.setMinHeight(WorkspaceUi.dp(activity,52));

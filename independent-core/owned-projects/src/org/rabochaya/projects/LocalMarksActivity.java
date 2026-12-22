@@ -94,8 +94,10 @@ public final class LocalMarksActivity extends Activity {
   LinearLayout root=column();root.setBackgroundColor(PAPER);
   LinearLayout header=new LinearLayout(this);header.setGravity(Gravity.CENTER_VERTICAL);
   header.setBackground(MultiCam.pattern(this,205,0));
+  header.setPadding(dp(13),0,dp(13),0);
   header.addView(MapHud.button(this,"menu","Меню локальных меток",this::roots),new LinearLayout.LayoutParams(dp(54),dp(54)));
   LinearLayout headings=column();
+  headings.setPadding(dp(12),0,dp(8),0);
   TextView heading=text(maps?"Карты на устройстве":"Локальные метки",23);
   heading.setTypeface(WorkspaceUi.font(this),android.graphics.Typeface.BOLD);
   headings.addView(heading);
@@ -449,9 +451,10 @@ public final class LocalMarksActivity extends Activity {
   @Override public View getView(int position,View converted,ViewGroup parent){
    LocalMarksStorage.Entry entry=items.get(position);
    LinearLayout row=new LinearLayout(LocalMarksActivity.this);
-   row.setGravity(Gravity.CENTER_VERTICAL);row.setMinimumHeight(dp(74));row.setPadding(dp(18),0,dp(12),0);
+   row.setGravity(Gravity.CENTER_VERTICAL);row.setMinimumHeight(dp(74));
    row.setBackground(new android.graphics.drawable.InsetDrawable(
      WorkspaceUi.panel(LocalMarksActivity.this,0xff2b3527,MultiCam.LINE,10),0,dp(3),0,dp(3)));
+   row.setPadding(dp(18),0,dp(15),0);
    String glyph="folder";
    if(!entry.folder){
     String name=entry.name.toLowerCase(java.util.Locale.ROOT);

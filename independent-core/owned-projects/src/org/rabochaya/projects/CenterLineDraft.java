@@ -51,15 +51,15 @@ final class CenterLineDraft extends LinearLayout {
   bearingMode=DisplayUnits.bearingMode(activity);
   slopeMode=DisplayUnits.slopeMode(activity);
   setOrientation(VERTICAL);
-  setBackgroundColor(0xff232e1e);
+  setBackgroundColor(MultiCam.PANEL);
   LinearLayout header=new LinearLayout(activity);
   header.setGravity(Gravity.CENTER_VERTICAL);
-  header.setBackgroundColor(0xffcacaca);
+  header.setBackground(MultiCam.header(activity));
   addView(header,new LayoutParams(-1,dp(34)));
   boolean route=mark.kind==CenterMark.Kind.ROUTE;
   TextView title=label(route||pointSet?"Управление метками · "+mark.name:mark.name,12);
   title.setTypeface(WorkspaceUi.font(activity),Typeface.ITALIC);
-  title.setTextColor(0xff263020);
+  title.setTextColor(MultiCam.INK);
   title.setGravity(Gravity.CENTER_VERTICAL);
   title.setPadding(dp(8),0,dp(8),0);
   android.graphics.drawable.Drawable icon=MapHud.controlIcon(activity,mark.kind.icon);
@@ -229,7 +229,7 @@ final class CenterLineDraft extends LinearLayout {
   paint.setTypeface(WorkspaceUi.font(activity));
   paint.setTextSize(12*density);
   paint.setTextAlign(Paint.Align.CENTER);
-  paint.setColor(0xffedf1e8);
+  paint.setColor(MultiCam.INK);
   paint.setStyle(Paint.Style.STROKE);
   paint.setStrokeWidth(2*density);
   canvas.drawText(text,x,y,paint);
@@ -253,15 +253,15 @@ final class CenterLineDraft extends LinearLayout {
   view.setText(caption);
   view.setTextSize(size);
   view.setTypeface(WorkspaceUi.font(activity));
-  view.setTextColor(0xffedf1e8);
+  view.setTextColor(MultiCam.INK);
   return view;
  }
 
  private Button button(LinearLayout row,String caption,Runnable action){
   Button button=WorkspaceUi.button(activity,caption,action);
-  button.setTextColor(0xffedf1e8);
+  button.setTextColor(MultiCam.INK);
   button.setTextSize(11);
-  button.setBackground(WorkspaceUi.panel(activity,0xff3a482d,0xff48563d,2));
+  button.setBackground(WorkspaceUi.panel(activity,MultiCam.TILE,MultiCam.LINE,9));
   LayoutParams layout=new LayoutParams(0,dp(40),1);
   layout.setMargins(dp(2),0,dp(2),0);
   row.addView(button,layout);

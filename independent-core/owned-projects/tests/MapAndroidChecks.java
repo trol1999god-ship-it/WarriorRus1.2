@@ -6167,7 +6167,81 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
   }finally{removeMonitor(picker);}
  }
 
+ // A label in the native library is a TextView. The ListView row owns both gestures.
+ private void libraryRow(String name,boolean hold)throws Exception{
+  AccessibilityNodeInfo row=waitText(name);
+  while(row!=null&&!(hold?row.isLongClickable():row.isClickable()))row=row.getParent();
+  int action=hold?AccessibilityNodeInfo.ACTION_LONG_CLICK:AccessibilityNodeInfo.ACTION_CLICK;
+  check(row!=null&&row.isEnabled()&&row.isVisibleToUser()&&row.performAction(action),
+    (hold?"hold ":"tap ")+name+" in the file list");
+  Thread.sleep(600);
+  waitForIdleSync();
+ }
+
+ // Same fictional landscape as the approved tablet concept, only in the test APK.
+ private void multiCamScreens()throws Exception{
+  Context context=getTargetContext();
+  Object store=storeClass.getConstructor(Context.class).newInstance(context);
+  long id=-1;
+  try{
+   Object doc;
+   try(InputStream input=getContext().getAssets().open("multicam.kml")){
+    ByteArrayOutputStream data=new ByteArrayOutputStream();
+    byte[] buffer=new byte[4096];
+    for(int count;(count=input.read(buffer))!=-1;)data.write(buffer,0,count);
+    doc=codec.getMethod("parse",byte[].class).invoke(null,(Object)data.toByteArray());
+   }
+   id=(Long)call(store,"insert",new Class[]{codec,String.class},doc,"Долина реки");
+   File tiles=new File(context.getFilesDir(),"local_basemap_"+id+".mbtiles");
+   try(InputStream input=getContext().getAssets().open("multicam.jpg");
+       SQLiteDatabase db=SQLiteDatabase.openOrCreateDatabase(tiles,null)){
+    Bitmap image=BitmapFactory.decodeStream(input);
+    db.execSQL("CREATE TABLE tiles(zoom_level INTEGER,tile_column INTEGER,tile_row INTEGER,tile_data BLOB,PRIMARY KEY(zoom_level,tile_column,tile_row))");
+    for(int y=0;y<4;y++)for(int x=0;x<6;x++){
+     Bitmap tile=Bitmap.createBitmap(image,x*256,y*256,256,256);
+     ByteArrayOutputStream data=new ByteArrayOutputStream();
+     tile.compress(Bitmap.CompressFormat.JPEG,95,data);
+     db.execSQL("INSERT INTO tiles VALUES(16,?,?,?)",new Object[]{32765+x,32769-y,data.toByteArray()});
+     tile.recycle();
+    }
+    image.recycle();
+   }
+   Activity owner=new MapLayersChecks(this).main(id);
+   setViewport(.5,.5,16);
+   View surface=stableMainMap();
+   float x=surface.getWidth()/2f,y=surface.getHeight()/2f;
+   mapEvidence("mc-01-map","after","Карта","local fixture at zoom 16");
+   tapLocal(x,y);waitText("Новая метка…");
+   mapEvidence("mc-02-center","after","Прицел","three primary actions");
+   click("Новая метка…");waitText("Путевая точка");
+   mapEvidence("mc-03-create","after","Новая метка","local creation commands");
+   sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK);stableMainMap();
+   tapLocal(x,y);click("Инструменты…");waitText("Измерение");
+   mapEvidence("mc-04-tools","after","Инструменты","measurement and coordinate actions");
+   sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK);stableMainMap();
+   clickDescription("Метки");click("Опции");waitText("Названия меток");
+   mapEvidence("mc-05-options","after","Метки","expanded dock");
+   sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK);stableMainMap();
+   double[] centre=(double[])call(map(),"viewport",new Class[]{});
+   check(activity==owner&&Math.abs(centre[0]-.5)<1e-7&&Math.abs(centre[1]-.5)<1e-7,"menus retain the map centre");
+   tapLocal(x+291,y-42);
+   clickDescription("Открыть карточку · Мост");waitText("Центрировать");
+   mapEvidence("mc-06-card","after","Мост","labelled waypoint shortcuts");
+   sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK);stableMainMap();
+   clickDescription("Метки");click("Метки на экране");waitText("Мост");
+   mapEvidence("mc-07-list","after","Метки на экране","single points and a route");
+   click("Мост");waitText("Центрировать");
+   mapEvidence("mc-08-context","after","Мост","selected waypoint commands");
+   sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK);waitText("Метки на экране");
+  }finally{
+   if(activity!=null){Activity current=activity;runOnMainSync(current::finish);activity=null;}
+   if(id>0)call(store,"remove",new Class[]{long.class},id);
+   call(store,"close",new Class[]{});
+  }
+ }
+
  void localMarksStorage()throws Exception{
+  multiCamScreens();
   Context context=getTargetContext();
   Object store=storeClass.getConstructor(Context.class).newInstance(context);
   long id=-1;
@@ -6201,7 +6275,7 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
    check(library.getPreferences(0).getString("deviceTree",null)==null,
      "the chosen media folder is separate from the device folder");
    clickDescription("Меню локальных меток");clickDescription("Мои метки");
-   click("Несортированные метки");waitText("Метки текущего проекта");
+   libraryRow("Несортированные метки",false);waitText("Метки текущего проекта");
    ActivityMonitor projectMarks=addMonitor("org.rabochaya.projects.ObjectManagerActivity",null,false);
    try{
     click("Метки текущего проекта");
@@ -6212,11 +6286,11 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
    }finally{removeMonitor(projectMarks);}
    sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK);
 
-   click("Импортированные метки");
+   libraryRow("Импортированные метки",false);
    createLocalMarksFolder("QA исходная");
-   click("QA исходная");
+   libraryRow("QA исходная",false);
    createLocalMarksFolder("QA вложенная");
-   click("QA вложенная");
+   libraryRow("QA вложенная",false);
    byte[] content=XML.getBytes("UTF-8");
    writeDeviceFixture(LifecycleFixtureProvider.KML,content);
    IntentFilter open=new IntentFilter(Intent.ACTION_OPEN_DOCUMENT);
@@ -6232,9 +6306,13 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
    File source=new File(folder,"QA вложенная/"+file);
    File destination=new File(folder,file);
    check(source.isFile(),"the file was saved in the selected nested app folder");
-   check(waitText(file).performAction(AccessibilityNodeInfo.ACTION_LONG_CLICK),"the file has its own action menu");
+   libraryRow(file,true);
+   waitText("Вырезать");mapEvidence("mc-09-file","after","Файл","separate copy and cut glyphs");
    clickDescription("Вырезать");
    sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK);waitText("QA вложенная");
+   clickDescription("Действия папки");waitText("Вставить здесь");
+   mapEvidence("mc-10-folder","after","Папка","paste with active clipboard");
+   sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK);
    click("Вставить здесь");waitText(file);
    File expected=new File(context.getFilesDir(),"qa-local-marks-original.kml");
    try(FileOutputStream fileOutput=new FileOutputStream(expected)){fileOutput.write(content);}
@@ -6250,7 +6328,7 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
    ActivityMonitor export=addMonitor(save,new ActivityResult(Activity.RESULT_OK,
      new Intent().setData(LifecycleFixtureProvider.COPY_KML)),true);
    try{
-    check(waitText(file).performAction(AccessibilityNodeInfo.ACTION_LONG_CLICK),"the same file can be copied to Android storage");
+    libraryRow(file,true);
     clickDescription("Сохранить копию…");waitText("Копия сохранена");
     try(InputStream input=context.getContentResolver().openInputStream(LifecycleFixtureProvider.COPY_KML)){
      byte[] saved=new byte[content.length];new DataInputStream(input).readFully(saved);
@@ -6268,8 +6346,8 @@ setListingForm("северного моста еж",0,0,0,true,false,0);check(ma
    click("Память устройства");click("Выбрать файл карты");
    waitText("Карты на устройстве");waitText("device-map.mbtiles");waitText("readme.txt");
    mapEvidence("device-map-library","after","Память устройства","embedded browser shows all sibling files from its remembered folder");
-   click("QA-folder");waitText("second-map.mbtiles");
-   click("second-map.mbtiles");waitText("Добавить как слой");click("Отмена");
+   libraryRow("QA-folder",false);waitText("second-map.mbtiles");
+   libraryRow("second-map.mbtiles",false);waitText("Добавить как слой");click("Отмена");
    check(waitText("Выбрать файл карты")!=null,"the selected file returns directly to the existing map import flow");
    click("Выбрать файл карты");waitText("second-map.mbtiles");waitText("neighbor-map.mbtiles");
    mapEvidence("device-map-return-folder","after","Выбрать файл карты","the same subfolder and its neighboring maps reopen");

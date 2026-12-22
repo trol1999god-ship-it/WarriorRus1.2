@@ -185,7 +185,7 @@ final class CoordinateRegions {
    TextView row=old instanceof TextView?(TextView)old:new TextView(owner);
    row.setText(title);
    row.setTextSize(16);
-   row.setTextColor(0xffedf1e8);
+   row.setTextColor(MultiCam.INK);
    row.setTypeface(WorkspaceUi.font(owner));
    row.setGravity(android.view.Gravity.CENTER_VERTICAL);
    row.setMinHeight(WorkspaceUi.dp(owner,44));

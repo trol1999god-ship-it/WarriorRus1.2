@@ -46,7 +46,7 @@ final class WaypointIcons {
     File entry=getItem(position);
     row.setText(entry==null?(category.isEmpty()?"Нет":"Вверх"):entry.getName());
     row.setTextSize(15);
-    row.setTextColor(0xffedf1e8);
+    row.setTextColor(MultiCam.INK);
     row.setTypeface(WorkspaceUi.font(owner));
     row.setGravity(Gravity.CENTER_VERTICAL);
     int size=WorkspaceUi.dp(owner,22),pad=WorkspaceUi.dp(owner,12);

@@ -8,5 +8,5 @@
     android:paddingStart="10dp"
     android:paddingEnd="10dp"
     android:textAllCaps="true"
-    android:textColor="#D0D9C6"
+    android:textColor="#F9D684"
     android:textSize="11sp" />
