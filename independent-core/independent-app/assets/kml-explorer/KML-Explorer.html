@@ -364,7 +364,7 @@ async function openLdk(file){
  const bridge=window.AndroidKmlFiles;
  if(!bridge)throw Error('Открытие LDK доступно в приложении.');
  if(file.size===0)throw Error('Файл LDK пуст.');
- if(file.size>4*1024*1024)throw Error('Файл объектов больше 4 МиБ.');
+ if(file.size>38*1024*1024)throw Error('Файл LDK больше 38 МиБ.');
  const bytes=new Uint8Array(await file.arrayBuffer());
  if(!bridge.beginLdk(bytes.length))throw Error('Не удалось подготовить файл LDK.');
  try{
@@ -375,12 +375,31 @@ async function openLdk(file){
   const result=bridge.finishLdk();
   if(!result)throw Error('Не удалось прочитать файл LDK.');
   if(result.startsWith('!'))throw Error(result.slice(1));
-  return result;
+  if(!result.startsWith('#'))return {xml:result,assets:new Map(),entry:'doc.kml'};
+  const length=Number(result.slice(1));
+  if(!Number.isInteger(length)||length<=0||length>38*1024*1024)throw Error('Повреждены вложения LDK.');
+  const archive=new Uint8Array(length);
+  for(let offset=0;offset<length;offset+=32768){
+   const chunk=atob(bridge.ldkChunk(offset));
+   if(chunk.length!==Math.min(32768,length-offset))throw Error('Не удалось прочитать вложения LDK.');
+   for(let index=0;index<chunk.length;index++)archive[offset+index]=chunk.charCodeAt(index);
+  }
+  return readKmz(archive);
  }finally{bridge.abortLdk()}
 }
+async function readKmz(bytes){
+ const z=await JSZip.loadAsync(bytes);
+ const paths=Object.keys(z.files).filter(k=>!z.files[k].dir);
+ const entry=paths.find(k=>k.toLowerCase()==='doc.kml')||paths.find(k=>/\.kml$/i.test(k));
+ if(!entry)throw Error('В архиве отсутствует KML.');
+ const assets=new Map();
+ for(const path of paths)if(path!==entry)assets.set(path,z.file(path));
+ return {xml:await z.file(entry).async('string'),assets,entry};
+}
 $('#file').onchange=safe(async()=>{const f=$('#file').files[0],i=picking;if(!f||!discard(panels[i]))return;let xml,entry='doc.kml',assets=new Map();
- if(/\.ldk$/i.test(f.name))xml=await openLdk(f);
- else if(/\.kmz$/i.test(f.name)){const z=await JSZip.loadAsync(await f.arrayBuffer());let paths=Object.keys(z.files).filter(k=>!z.files[k].dir);entry=paths.find(k=>k.toLowerCase()==='doc.kml')||paths.find(k=>/\.kml$/i.test(k));if(!entry)throw Error('В архиве отсутствует KML.');xml=await z.file(entry).async('string');for(const path of paths)if(path!==entry)assets.set(path,z.file(path))}else xml=await f.text();
+ if(/\.ldk$/i.test(f.name))({xml,entry,assets}=await openLdk(f));
+ else if(/\.kmz$/i.test(f.name))({xml,entry,assets}=await readKmz(await f.arrayBuffer()));
+ else xml=await f.text();
  panels[i]=project(xml,f.name,assets,entry);active=i;draw();msg('Открыт '+f.name)});
 function dest(p){const n=target(p);p.closed.delete(n);return n}
 function transfer(cut){const p=panels[active],nodes=chosen(p);if(!nodes.length||nodes.includes(p.root))throw Error('Выберите объекты внутри документа.');clip={p,nodes,cut};msg((cut?'К переносу':'К копированию')+' выбрано объектов: '+nodes.length+'. Выберите папку и нажмите «Вставить».')}

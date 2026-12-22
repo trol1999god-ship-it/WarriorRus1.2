@@ -30,11 +30,25 @@ public final class ObjectExchange {
 
  public static KmlProject readForImport(Activity activity,InputStream stream,boolean zip)throws IOException{
   if(zip)return KmlProject.read(stream,true);
-  byte[] payload=bounded(stream);
+  PushbackInputStream input=new PushbackInputStream(stream,4);
+  byte[] signature=new byte[4];
+  int size=0;
+  for(;size<signature.length;size++){
+   int next=input.read();
+   if(next<0)break;
+   signature[size]=(byte)next;
+  }
+  input.unread(signature,0,size);
+  boolean ldk=size==4&&LdkArchive.matches(signature);
+  byte[] payload=bounded(input,ldk?LdkMedia.MAX_BYTES:LIMIT);
   int i=payload.length>=3&&(payload[0]&255)==239&&(payload[1]&255)==187&&(payload[2]&255)==191?3:0;
   while(i<payload.length&&(payload[i]==' '||payload[i]=='\n'||payload[i]=='\r'||payload[i]=='\t'))i++;
   try{
-   if(LdkArchive.matches(payload))return imported(activity,LdkArchive.read(payload));
+   if(ldk){
+    Document landmarks=LdkArchive.read(payload);
+    byte[] kmz=LdkMedia.embeddedKmz(payload);
+    return kmz==null?imported(activity,landmarks):KmlProject.read(new ByteArrayInputStream(kmz),true);
+   }
    if(OziObjectImport.matches(payload,i))return imported(activity,OziObjectImport.read(payload,i));
    if(i<payload.length&&payload[i]=='{')return imported(activity,GeoJsonExchange.read(jsonText(payload,i)));
    XmlPullParser parser=parser(payload);
@@ -70,10 +84,14 @@ public final class ObjectExchange {
  }
 
  static byte[] bounded(InputStream stream)throws IOException{
+  return bounded(stream,LIMIT);
+ }
+
+ private static byte[] bounded(InputStream stream,int limit)throws IOException{
   ByteArrayOutputStream out=new ByteArrayOutputStream();
   byte[] buffer=new byte[16384];int n;
   while((n=stream.read(buffer))!=-1){
-   if(n>LIMIT-out.size())throw invalid("Файл объектов больше 4 МиБ");
+   if(n>limit-out.size())throw invalid("Файл объектов больше "+(limit/(1024*1024))+" МиБ");
    out.write(buffer,0,n);
   }
   return out.toByteArray();

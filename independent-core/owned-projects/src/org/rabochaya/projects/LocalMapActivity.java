@@ -1617,10 +1617,8 @@ public final class LocalMapActivity extends Activity implements LocalMapView.Lis
    worker.execute(()->{
     ProjectStore store=new ProjectStore(this);
     try{
-     Element current=store.load(projectId).root();
-     Set<Element> features=Collections.newSetFromMap(new IdentityHashMap<>());
-     for(String key:ObjectTree.selection(current,keys,version))features.add(ObjectTree.resolve(current,key));
-     byte[] archive=LdkWriter.write(current,features);
+     KmlProject selectedProject=ObjectProjectTransfer.extractMarks(store.load(projectId),keys,version);
+     byte[] archive=LdkWriter.write(selectedProject);
      LocalMarksStorage.Entry file=new LocalMarksStorage(this).exportedLdk(name,archive);
      runOnUiThread(()->{
       if(disposed)return;

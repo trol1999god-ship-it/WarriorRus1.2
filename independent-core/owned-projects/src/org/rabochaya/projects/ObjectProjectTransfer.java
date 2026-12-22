@@ -39,9 +39,29 @@ final class ObjectProjectTransfer {
  }
 
  static KmlProject extract(KmlProject source, String key, String token) throws IOException {
+  return extract(source,Collections.singletonList(key),token);
+ }
+
+ static KmlProject extractMarks(KmlProject snapshot,List<String> keys,String token)throws IOException{
+  Element root=snapshot.root();
+  Set<Node> kept=Collections.newSetFromMap(new IdentityHashMap<>());
+  for(String key:ObjectTree.selection(root,keys,token))
+   for(Node node=ObjectTree.resolve(root,key);node!=root;node=node.getParentNode())kept.add(node);
+  for(ObjectTree.Row row:ObjectTree.rows(root)){
+   Node parent=row.element.getParentNode();
+   if(kept.contains(row.element)||parent!=root&&!kept.contains(parent))continue;
+   row.element.getParentNode().removeChild(row.element);
+  }
+  List<String> retained=new ArrayList<>();
+  for(ObjectTree.Row row:ObjectTree.rows(root))if(row.depth==0)retained.add(row.key);
+  if(retained.isEmpty())throw new IOException("Нет меток для сохранения");
+  return extract(snapshot,retained,ObjectTree.token(root));
+ }
+
+ private static KmlProject extract(KmlProject source,List<String> keys,String token)throws IOException{
   KmlProject output=KmlProject.parse(("<kml xmlns=\""+ObjectExchange.KML+"\"><Document/></kml>")
     .getBytes(java.nio.charset.StandardCharsets.UTF_8));
-  new ObjectProjectTransfer(source, output, true).append(Collections.singletonList(key), token, "");
+  new ObjectProjectTransfer(source, output, true).append(keys, token, "");
   return output;
  }
 

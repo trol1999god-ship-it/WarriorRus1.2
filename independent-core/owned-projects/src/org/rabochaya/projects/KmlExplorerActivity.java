@@ -147,13 +147,15 @@ public final class KmlExplorerActivity extends Activity {
 
  public final class DocumentBridge {
   private ByteArrayOutputStream ldk;
+  private byte[] ldkKmz;
   private File staged;
   private OutputStream output;
   private String title,mime;
   private boolean choosing,disposed;
 
   @JavascriptInterface public synchronized boolean beginLdk(int size){
-   if(disposed||size<=0||size>ObjectExchange.LIMIT)return false;
+   if(disposed||size<=0||size>LdkMedia.MAX_BYTES)return false;
+   ldkKmz=null;
    ldk=new ByteArrayOutputStream(size);
    return true;
   }
@@ -162,7 +164,7 @@ public final class KmlExplorerActivity extends Activity {
    if(ldk==null||encoded==null||encoded.length()>65536)return false;
    try{
     byte[] chunk=Base64.decode(encoded,Base64.DEFAULT);
-    if(chunk.length>ObjectExchange.LIMIT-ldk.size())return false;
+    if(chunk.length>LdkMedia.MAX_BYTES-ldk.size())return false;
     ldk.write(chunk,0,chunk.length);
     return true;
    }catch(IllegalArgumentException failure){return false;}
@@ -174,12 +176,26 @@ public final class KmlExplorerActivity extends Activity {
    ldk=null;
    if(!LdkArchive.matches(bytes))return "";
    try{
+    ldkKmz=LdkMedia.embeddedKmz(bytes);
+    if(ldkKmz!=null){
+     LdkArchive.read(bytes);
+     KmlProject.read(new ByteArrayInputStream(ldkKmz),true);
+     return "#"+ldkKmz.length;
+    }
     KmlProject project=ObjectExchange.read(new ByteArrayInputStream(bytes),false);
     return new String(project.xml(),java.nio.charset.StandardCharsets.UTF_8);
-   }catch(IOException failure){return "!"+failure.getMessage();}
+   }catch(Exception failure){
+    ldkKmz=null;
+    return "!"+(failure.getMessage()==null?"Не удалось прочитать файл LDK.":failure.getMessage());
+   }
   }
 
-  @JavascriptInterface public synchronized void abortLdk(){ldk=null;}
+  @JavascriptInterface public synchronized String ldkChunk(int offset){
+   if(ldkKmz==null||offset<0||offset>=ldkKmz.length)return "";
+   return Base64.encodeToString(ldkKmz,offset,Math.min(32768,ldkKmz.length-offset),Base64.NO_WRAP);
+  }
+
+  @JavascriptInterface public synchronized void abortLdk(){ldk=null;ldkKmz=null;}
 
   @JavascriptInterface public synchronized boolean begin(String name,String type){
    if(disposed||staged!=null||name==null||name.length()>240||name.indexOf('/')>=0||name.indexOf('\\')>=0

@@ -61,6 +61,18 @@ public final class LdkWriterChecks {
   Element contour=ObjectExchange.child(ObjectExchange.child(named(features,"Участок"),"Polygon"),"outerBoundaryIs");
   check("4.0,6.0 6.0,6.0 6.0,8.0 4.0,6.0".equals(coordinates(contour,"LinearRing")),"closed area");
   if(args.length!=0)try(FileOutputStream file=new FileOutputStream(args[0])){file.write(bytes);}
+  check(LdkMedia.embeddedKmz(bytes)==null,"plain LDK has no private block");
+  byte[] media=new byte[5*1024*1024];
+  new java.util.Random(23).nextBytes(media);
+  byte[] combined=LdkMedia.embed(bytes,media);
+  check(java.util.Arrays.equals(media,LdkMedia.embeddedKmz(combined)),"complete binary payload is recovered");
+  check(ObjectExchange.features(LdkArchive.read(combined).getDocumentElement()).size()==6,
+    "native landmark records are still independently readable");
+  combined[combined.length-1]^=1;
+  expectMediaFailure(combined);
+  combined[combined.length-1]^=1;
+  combined[bytes.length-1]^=1;
+  expectMediaFailure(combined);
   ObjectExchange.data(named(ObjectExchange.features(root),"Первая"),"rk-media-00000000-0000-0000-0000-000000000000","photo.png");
   try{
    LdkWriter.write(root,selected);
@@ -68,7 +80,16 @@ public final class LdkWriterChecks {
   }catch(IOException expected){
    check(expected.getMessage().contains("вложения"),"explicit attachment check");
   }
-  System.out.println("PASS LDK writer: five record types, nested folders, selection, metadata, source and attachment guard");
+  System.out.println("PASS LDK writer: five record types, nested groups, selection, metadata, 5 MiB payload and corruption checks");
+ }
+
+ private static void expectMediaFailure(byte[] combined)throws Exception{
+  try{
+   LdkMedia.embeddedKmz(combined);
+   throw new AssertionError("corrupted LDK attachment block accepted");
+  }catch(IOException expected){
+   check(expected.getMessage().contains("Повреждены"),"corruption message");
+  }
  }
 
  private static Element named(List<Element> features,String name){

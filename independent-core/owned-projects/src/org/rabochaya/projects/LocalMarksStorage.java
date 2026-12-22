@@ -196,18 +196,19 @@ final class LocalMarksStorage {
 
  Entry transfer(Entry source,Entry parent,boolean move)throws IOException{
   if(source.folder)return transferFolder(source,parent,move);
+  long limit=source.name.toLowerCase(Locale.ROOT).endsWith(".ldk")?LdkMedia.MAX_BYTES:LIMIT;
   Entry target=create(parent,source.name,mime(source.name));
   try{
    byte[] expected;
    try(InputStream input=open(source);OutputStream output=output(target)){
-    expected=checksum(input,output);
+    expected=checksum(input,output,limit);
    }
    try(InputStream input=open(target)){
-    if(!MessageDigest.isEqual(expected,checksum(input,null)))throw new IOException("Копия файла не прошла проверку");
+    if(!MessageDigest.isEqual(expected,checksum(input,null,limit)))throw new IOException("Копия файла не прошла проверку");
    }
    if(move){
     try(InputStream input=open(source)){
-     if(!MessageDigest.isEqual(expected,checksum(input,null)))throw new IOException("Исходный файл изменился. Повторите перенос.");
+     if(!MessageDigest.isEqual(expected,checksum(input,null,limit)))throw new IOException("Исходный файл изменился. Повторите перенос.");
     }
     if(!delete(source))throw new IOException("Не удалось удалить исходный файл");
    }
@@ -410,10 +411,6 @@ final class LocalMarksStorage {
   if(!canonical.equals(root)&&!canonical.getPath().startsWith(root.getPath()+File.separator))
    throw new IOException("Папка находится за пределами хранилища приложения");
   return canonical;
- }
-
- private static byte[] checksum(InputStream stream,OutputStream output)throws IOException{
-  return checksum(stream,output,LIMIT);
  }
 
  private static byte[] checksum(InputStream stream,OutputStream output,long limit)throws IOException{

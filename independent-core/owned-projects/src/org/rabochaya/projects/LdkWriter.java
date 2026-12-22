@@ -26,14 +26,14 @@ final class LdkWriter {
  private static final int HEADER=48,MAX_BYTES=4*1024*1024;
  private final ByteBuffer archive=ByteBuffer.allocate(MAX_BYTES);
  private final KmlComponentStyle.Resolver styles;
+ private final boolean withFiles;
  private final Set<Element> branches=Collections.newSetFromMap(new IdentityHashMap<>());
- private final Set<Element> selection;
  private final Random random=new Random();
  private final Set<Integer> ids=new HashSet<>();
  private int locations,blocks;
 
- private LdkWriter(Element root,Set<Element> selection){
-  this.selection=selection;
+ private LdkWriter(Element root,Set<Element> selection,boolean withFiles){
+  this.withFiles=withFiles;
   styles=new KmlComponentStyle.Resolver(root.getOwnerDocument());
   for(Element feature:selection)for(Node node=feature;node instanceof Element;node=node.getParentNode()){
    branches.add((Element)node);
@@ -42,8 +42,24 @@ final class LdkWriter {
  }
 
  static byte[] write(Element root,Set<Element> selection)throws IOException{
+  return write(root,selection,false);
+ }
+
+ static byte[] write(KmlProject snapshot)throws IOException{
+  Element root=snapshot.root();
+  Set<Element> selected=Collections.newSetFromMap(new IdentityHashMap<>());
+  selected.addAll(ObjectExchange.features(root));
+  boolean withFiles=!snapshot.assets.isEmpty();
+  byte[] nativeLdk=write(root,selected,withFiles);
+  if(!withFiles)return nativeLdk;
+  ByteArrayOutputStream kmz=new ByteArrayOutputStream();
+  KmzArchive.write(snapshot,snapshot.xml(),kmz);
+  return LdkMedia.embed(nativeLdk,kmz.toByteArray());
+ }
+
+ private static byte[] write(Element root,Set<Element> selection,boolean withFiles)throws IOException{
   if(selection.isEmpty())throw new IOException("Нет меток для сохранения");
-  LdkWriter writer=new LdkWriter(root,selection);
+  LdkWriter writer=new LdkWriter(root,selection,withFiles);
   writer.archive.putInt(MAGIC).putInt(1).putLong(HEADER);
   writer.archive.position(HEADER);
   writer.node(root,0);
@@ -215,17 +231,23 @@ final class LdkWriter {
  private Map<String,Object> properties(Element feature,String kind)throws IOException{
   Map<String,String> ext=ObjectExchange.data(feature);
   for(String key:ext.keySet()){
-   if(MediaLinks.isItemId(key)||"ldk.picture".equals(key)||"ldk.audio".equals(key))
-    throw unsupported(feature,"вложения, доступен экспорт KMZ");
+   if(!withFiles&&MediaLinks.isItemId(key))
+    throw unsupported(feature,"недоступно содержимое вложения");
+   if("ldk.picture".equals(key)||"ldk.audio".equals(key))
+    throw unsupported(feature,"внешние вложения исходного LDK недоступны");
   }
   KmlComponentStyle style=styles.resolve(feature);
   String href=style.symbol.get("href");
-  if(href!=null&&!href.isEmpty())throw unsupported(feature,"файл значка, доступен экспорт KMZ");
+  if(!withFiles&&href!=null&&!href.isEmpty())throw unsupported(feature,"файл значка недоступен");
   Map<String,Object> fields=new LinkedHashMap<>();
   String label=ObjectExchange.text(feature,"name");
   String description=ObjectExchange.text(feature,"description");
-  if(description.matches("(?is).*<[^>]*\\b(?:href|src)\\s*=.*"))
-   throw unsupported(feature,"ссылки в описании, доступен экспорт KMZ");
+  if(description.matches("(?is).*<[^>]*\\b(?:href|src)\\s*=.*")){
+   if(!withFiles)throw unsupported(feature,"ссылки в описании, доступен экспорт KMZ");
+   description=ObjectExchange.description(feature);
+   if(description.matches("(?is).*<[^>]*\\b(?:href|src)\\s*=.*"))
+    description=description.replaceAll("(?is)<[^>]*>","");
+  }
   if(!label.isEmpty())fields.put("name",label);
   if(!description.isEmpty())fields.put("comment",description);
   for(String key:new String[]{"icon","style:wpt","activity","dashes","creator_orig"}){
